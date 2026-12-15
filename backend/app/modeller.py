@@ -2,7 +2,8 @@
 
 Tablolar ve ilişkileri:
 - kullanicilar: herkesin hesabı; rol buradan gelir, e-posta alan adından değil.
-- giris_kodlari: e-postaya giden kodların yalnızca özeti (hash). Bir kullanıcının çok kodu olur.
+- giris_kodlari: e-postaya giden kodların yalnızca özeti (hash). E-posta adresine bağlıdır,
+  çünkü kayıtsız öğrencinin hesabı kod doğrulandıktan sonra açılır.
 - donemler: yıl ve staj türüne göre başvuru dönemi.
 - ayarlar: her dönemin kendi ayarları (dönem -> ayarlar). Bir dönemin ayarı değişince
   başka dönem etkilenmez.
@@ -55,19 +56,27 @@ class Kullanici(Taban):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     eposta: Mapped[str] = mapped_column(String(255), unique=True, index=True)
-    ad_soyad: Mapped[str] = mapped_column(String(200))
+    # Kendiliğinden açılan öğrenci hesabında ilk girişte sorulur, o zamana kadar boştur.
+    ad_soyad: Mapped[str | None] = mapped_column(String(200))
     rol: Mapped[Rol] = mapped_column(Enum(Rol, name="rol"))
     ogrenci_no: Mapped[str | None] = mapped_column(String(20))
     telefon: Mapped[str | None] = mapped_column(String(20))
     whatsapp_izni: Mapped[bool] = mapped_column(Boolean, default=False)
     olusturma: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
+    @property
+    def profil_eksik(self) -> bool:
+        """Öğrencinin ilk girişte doldurması gereken bilgiler eksik mi?"""
+        if self.rol != Rol.ogrenci:
+            return False
+        return not (self.ad_soyad and self.ogrenci_no and self.telefon)
+
 
 class GirisKodu(Taban):
     __tablename__ = "giris_kodlari"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    kullanici_id: Mapped[int] = mapped_column(ForeignKey("kullanicilar.id", ondelete="CASCADE"), index=True)
+    eposta: Mapped[str] = mapped_column(String(255), index=True)
     kod_ozeti: Mapped[str] = mapped_column(String(64))
     olusturma: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     son_gecerlilik: Mapped[datetime] = mapped_column(DateTime(timezone=True))

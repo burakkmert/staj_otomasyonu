@@ -3,7 +3,7 @@
 from datetime import date
 
 from fastapi import Depends, FastAPI, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -22,9 +22,49 @@ def saglik() -> dict:
     return {"durum": "çalışıyor", "ortam": yapilandirma().ortam, "bugun": saat.bugun().isoformat()}
 
 
+def _kullanici_bilgisi(k: Kullanici) -> dict:
+    return {
+        "eposta": k.eposta,
+        "ad_soyad": k.ad_soyad,
+        "ogrenci_no": k.ogrenci_no,
+        "telefon": k.telefon,
+        "rol": k.rol.value,
+        "profil_eksik": k.profil_eksik,
+    }
+
+
 @app.get("/api/ben")
 def ben(kullanici: Kullanici = Depends(gecerli_kullanici)) -> dict:
-    return {"eposta": kullanici.eposta, "ad_soyad": kullanici.ad_soyad, "rol": kullanici.rol.value}
+    return _kullanici_bilgisi(kullanici)
+
+
+class ProfilIstegi(BaseModel):
+    ad_soyad: str = Field(min_length=1, max_length=200)
+    ogrenci_no: str = Field(min_length=1, max_length=20)
+    telefon: str = Field(min_length=1, max_length=20)
+
+
+@app.put("/api/ben/profil")
+def profil_doldur(
+    istek: ProfilIstegi,
+    kullanici: Kullanici = Depends(rol_gerekli(Rol.ogrenci)),
+    db: Session = Depends(db_oturumu),
+) -> dict:
+    """İlk girişte öğrenciye ad soyad, öğrenci no ve telefon sorulur.
+
+    Bilgiler yalnızca eksikken doldurulur; sonradan değiştirmenin kuralı henüz belirlenmedi.
+    """
+    if not kullanici.profil_eksik:
+        raise HTTPException(409, "Bilgileriniz zaten kayıtlı.")
+    degerler = {k: v.strip() for k, v in istek.model_dump().items()}
+    if not all(degerler.values()):
+        raise HTTPException(422, "Bütün alanları doldurun.")
+    kullanici = db.merge(kullanici)
+    kullanici.ad_soyad = degerler["ad_soyad"]
+    kullanici.ogrenci_no = degerler["ogrenci_no"]
+    kullanici.telefon = degerler["telefon"]
+    db.commit()
+    return _kullanici_bilgisi(kullanici)
 
 
 @app.get("/api/yonetim/donemler")

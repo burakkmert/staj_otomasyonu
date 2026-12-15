@@ -3,7 +3,7 @@
 from datetime import date
 from functools import lru_cache
 
-from pydantic import field_validator
+from pydantic import SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -12,9 +12,21 @@ class Yapilandirma(BaseSettings):
 
     ortam: str = "gelistirme"
     database_url: str = "postgresql+psycopg://staj:staj@localhost:5433/staj"
-    staj_claude_key: str = ""
+    # Anahtarlar SecretStr: yazdırılınca ya da günlüğe düşünce '**********' görünür.
+    staj_claude_key: SecretStr = SecretStr("")
+    staj_gemini_key: SecretStr = SecretStr("")
+    # Okuma sağlayıcısı: gemini, claude ya da sahte
+    okuma_saglayici: str = "gemini"
+    okuma_modeli: str = "gemini-3.5-flash-lite"
+    # Boşsa modelin varsayılanı kullanılır (minimal, low, medium, high)
+    okuma_dusunme_seviyesi: str = ""
+    # Bedava katmanın dakikalık sınırı için iki okuma arasında beklenecek süre (saniye)
+    okuma_bekleme_sn: float = 15.0
+    ornek_formlar_klasoru: str = "../ornek_formlar"
     jwt_gizli_anahtar: str
     izinli_alan_adlari: str = "ornek.test"
+    # Bu alan adlarından gelen kayıtsız kişinin hesabı, kod doğrulanınca öğrenci olarak açılır.
+    ogrenci_alan_adlari: str = "ogr.balikesir.edu.tr,ornek.test"
     baskan_eposta: str = "baskan@ornek.test"
     sahte_bugun: date | None = None
     veri_klasoru: str = "../veri"
@@ -30,7 +42,15 @@ class Yapilandirma(BaseSettings):
 
     @property
     def alan_adlari(self) -> set[str]:
-        return {a.strip().lower() for a in self.izinli_alan_adlari.split(",") if a.strip()}
+        return _kume(self.izinli_alan_adlari)
+
+    @property
+    def ogrenci_alan_adlari_kumesi(self) -> set[str]:
+        return _kume(self.ogrenci_alan_adlari) & self.alan_adlari
+
+
+def _kume(metin: str) -> set[str]:
+    return {a.strip().lower() for a in metin.split(",") if a.strip()}
 
 
 @lru_cache

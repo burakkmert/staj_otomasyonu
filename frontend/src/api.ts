@@ -1,7 +1,16 @@
 // Arka uçla konuşan küçük yardımcılar. Çerez tarayıcı tarafından otomatik gönderilir;
 // JWT'yi JavaScript hiç görmez (httpOnly).
 
-export type Kullanici = { eposta: string; ad_soyad: string; rol: string };
+export type Kullanici = {
+  eposta: string;
+  ad_soyad: string | null;
+  ogrenci_no: string | null;
+  telefon: string | null;
+  rol: string;
+  profil_eksik: boolean;
+};
+
+export type Profil = { ad_soyad: string; ogrenci_no: string; telefon: string };
 
 async function istek<T>(yol: string, govde?: unknown, yontem = "POST"): Promise<T> {
   const cevap = await fetch(yol, {
@@ -26,3 +35,5 @@ export const kodGir = (eposta: string, kod: string) =>
 export const cikis = () => istek("/api/giris/cikis");
 
 export const ben = () => istek<Kullanici>("/api/ben", undefined, "GET");
+
+export const profilDoldur = (profil: Profil) => istek<Kullanici>("/api/ben/profil", profil, "PUT");

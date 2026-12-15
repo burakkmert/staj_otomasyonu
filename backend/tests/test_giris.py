@@ -7,7 +7,7 @@ from sqlalchemy import select
 
 from app import giris, saat
 from app.baslangic_verisi import yukle
-from app.modeller import GirisKodu
+from app.modeller import GirisKodu, Kullanici, Rol
 
 OGRENCI = "ogrenci1@ornek.test"
 BASKAN = "baskan@ornek.test"
@@ -70,8 +70,8 @@ def test_izinsiz_alan_adi_reddedilir(istemci):
     assert cevap.status_code == 400
 
 
-def test_kayitsiz_kullaniciya_ayni_mesaj_doner_kod_uretilmez(istemci, db):
-    cevap = istemci.post("/api/giris/kod-iste", json={"eposta": "yok@ornek.test"})
+def test_kayitsiz_personel_alan_adina_ayni_mesaj_doner_kod_uretilmez(istemci, db):
+    cevap = istemci.post("/api/giris/kod-iste", json={"eposta": "yok@balikesir.edu.tr"})
     assert cevap.status_code == 200
     assert cevap.json()["mesaj"] == giris.GENEL_MESAJ
     assert db.scalar(select(GirisKodu)) is None
@@ -190,3 +190,80 @@ def test_bugun_uretimde_ayarlanamaz(istemci, monkeypatch):
     with pytest.raises(PermissionError):
         saat.bugunu_ayarla(date(2027, 6, 1))
     assert saat.bugun() == date.today()
+
+
+# --- Kendiliğinden öğrenci hesabı ---------------------------------------------
+
+YENI = "yeni.ogrenci@ornek.test"
+
+
+def _kullanici(eposta):
+    from app.veritabani import OturumYap
+
+    with OturumYap() as db:
+        return db.scalar(select(Kullanici).where(Kullanici.eposta == eposta))
+
+
+def test_kayitsiz_ogrenci_hesabi_kod_dogrulaninca_acilir(istemci, sabit_kod):
+    istemci.post("/api/giris/kod-iste", json={"eposta": YENI})
+    assert _kullanici(YENI) is None          # kod istemek hesap açmaz
+
+    cevap = istemci.post("/api/giris/kod-gir", json={"eposta": YENI, "kod": sabit_kod})
+    assert cevap.status_code == 200
+    assert cevap.json()["rol"] == "ogrenci"
+    assert cevap.json()["profil_eksik"] is True
+    assert _kullanici(YENI).rol == Rol.ogrenci
+
+
+def test_yanlis_kodla_hesap_acilmaz(istemci, sabit_kod):
+    istemci.post("/api/giris/kod-iste", json={"eposta": YENI})
+    istemci.post("/api/giris/kod-gir", json={"eposta": YENI, "kod": "000000"})
+    assert _kullanici(YENI) is None
+
+
+def test_istekteki_rol_dikkate_alinmaz(istemci, sabit_kod):
+    istemci.post("/api/giris/kod-iste", json={"eposta": YENI, "rol": "baskan"})
+    cevap = istemci.post(
+        "/api/giris/kod-gir", json={"eposta": YENI, "kod": sabit_kod, "rol": "baskan"}
+    )
+    assert cevap.json()["rol"] == "ogrenci"
+    assert istemci.get("/api/yonetim/donemler").status_code == 403
+
+
+def test_ogr_alan_adi_ogrenci_hesabi_acar(istemci, sabit_kod):
+    eposta = "deneme@ogr.balikesir.edu.tr"
+    assert _giris(istemci, eposta, sabit_kod).json()["rol"] == "ogrenci"
+
+
+def test_personel_alan_adinda_hesap_kendiliginden_acilmaz(istemci, sabit_kod):
+    eposta = "yeni.hoca@balikesir.edu.tr"
+    istemci.post("/api/giris/kod-iste", json={"eposta": eposta})
+    cevap = istemci.post("/api/giris/kod-gir", json={"eposta": eposta, "kod": sabit_kod})
+    assert cevap.status_code == 400
+    assert _kullanici(eposta) is None
+
+
+def test_ilk_giriste_profil_doldurulur(istemci, sabit_kod):
+    _giris(istemci, YENI, sabit_kod)
+    assert istemci.get("/api/ben").json()["profil_eksik"] is True
+
+    profil = {"ad_soyad": "Yeni Uydurma", "ogrenci_no": "2023000099", "telefon": "0555 000 00 99"}
+    cevap = istemci.put("/api/ben/profil", json=profil)
+    assert cevap.status_code == 200
+    assert cevap.json()["profil_eksik"] is False
+    assert istemci.get("/api/ben").json()["ad_soyad"] == "Yeni Uydurma"
+
+    # Bilgiler bir kez dolunca bu uç noktadan değişmez.
+    assert istemci.put("/api/ben/profil", json=profil).status_code == 409
+
+
+def test_profil_bos_alan_kabul_etmez(istemci, sabit_kod):
+    _giris(istemci, YENI, sabit_kod)
+    cevap = istemci.put("/api/ben/profil", json={"ad_soyad": "  ", "ogrenci_no": "1", "telefon": "1"})
+    assert cevap.status_code == 422
+
+
+def test_baskan_profil_doldurmaz(istemci, sabit_kod):
+    _giris(istemci, BASKAN, sabit_kod)
+    profil = {"ad_soyad": "X", "ogrenci_no": "1", "telefon": "1"}
+    assert istemci.put("/api/ben/profil", json=profil).status_code == 403

@@ -1,11 +1,16 @@
-"""E-posta koduyla giriş (güncel_ayarlar 4. bölüm, Giriş ayarları).
+"""E-posta koduyla giriş (güncel_ayarlar 4. bölüm, Giriş ayarları ve Hesap açma).
 
 Akış:
-1. Kullanıcı e-postasını yazar. Alan adı izinliyse ve kullanıcı kayıtlıysa 6 haneli kod üretilir.
+1. Kullanıcı e-postasını yazar. Alan adı izinli olmalı. Kod şu iki durumda üretilir:
+   - kullanıcı kayıtlıysa,
+   - kayıtlı değil ama öğrenci alan adından geliyorsa (hesabı 2. adımda açılacak).
    Kodun kendisi saklanmaz, yalnızca özeti (HMAC-SHA256) saklanır. Geliştirmede kod terminale yazılır.
-2. Kullanıcı kodu girer. Doğruysa rol bilgisi taşıyan JWT, httpOnly çereze yazılır.
+2. Kullanıcı kodu girer. Kod doğruysa ve kişi kayıtlı değilse hesabı şimdi açılır; rolü her
+   zaman öğrencidir. Ardından rol bilgisi taşıyan JWT, httpOnly çereze yazılır.
    Sayfadaki JavaScript bu çerezi okuyamaz.
 3. Her istekte çerezdeki JWT doğrulanır; rol veritabanından okunur.
+
+Hoca ve başkan hesapları kendiliğinden açılmaz; başkan ekler.
 """
 
 import hashlib
@@ -48,10 +53,18 @@ def kod_ozeti(kod: str) -> str:
     return hmac.new(anahtar, kod.encode(), hashlib.sha256).hexdigest()
 
 
+def _alan_adi(eposta: str) -> str | None:
+    if eposta.count("@") != 1 or not eposta.split("@")[0]:
+        return None
+    return eposta.rsplit("@", 1)[1]
+
+
 def alan_adi_izinli(eposta: str) -> bool:
-    if eposta.count("@") != 1:
-        return False
-    return eposta.rsplit("@", 1)[1] in yapilandirma().alan_adlari
+    return _alan_adi(eposta) in yapilandirma().alan_adlari
+
+
+def ogrenci_alan_adi_mi(eposta: str) -> bool:
+    return _alan_adi(eposta) in yapilandirma().ogrenci_alan_adlari_kumesi
 
 
 def jwt_uret(kullanici: Kullanici) -> str:
@@ -65,6 +78,10 @@ def jwt_uret(kullanici: Kullanici) -> str:
     return jwt.encode(yuk, yapilandirma().jwt_gizli_anahtar, algorithm=JWT_ALGORITMA)
 
 
+def _kullanici_bul(db: Session, eposta: str) -> Kullanici | None:
+    return db.scalar(select(Kullanici).where(Kullanici.eposta == eposta))
+
+
 # --- Uç noktalar -------------------------------------------------------------
 
 
@@ -73,6 +90,7 @@ class KodIstegi(BaseModel):
 
 
 class KodGirisi(BaseModel):
+    # Yalnızca bu iki alan okunur; istekte "rol" gönderilse de dikkate alınmaz.
     eposta: str
     kod: str
 
@@ -83,8 +101,7 @@ def kod_iste(istek: KodIstegi, db: Session = Depends(db_oturumu)) -> dict:
     if not alan_adi_izinli(eposta):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Okul e-posta adresinizle giriş yapın.")
 
-    kullanici = db.scalar(select(Kullanici).where(Kullanici.eposta == eposta))
-    if kullanici is None:
+    if _kullanici_bul(db, eposta) is None and not ogrenci_alan_adi_mi(eposta):
         # Kimin kayıtlı olduğu dışarıdan anlaşılmasın diye aynı mesaj döner.
         if yapilandirma().gelistirme:
             log.info("[GELİŞTİRME] %s kayıtlı değil, kod üretilmedi.", eposta)
@@ -93,7 +110,7 @@ def kod_iste(istek: KodIstegi, db: Session = Depends(db_oturumu)) -> dict:
     simdi = saat.simdi()
     son_kod = db.scalar(
         select(GirisKodu)
-        .where(GirisKodu.kullanici_id == kullanici.id)
+        .where(GirisKodu.eposta == eposta)
         .order_by(GirisKodu.olusturma.desc())
         .limit(1)
     )
@@ -107,12 +124,12 @@ def kod_iste(istek: KodIstegi, db: Session = Depends(db_oturumu)) -> dict:
     # Yeni kod gelince eskiler geçersiz olur.
     db.execute(
         update(GirisKodu)
-        .where(GirisKodu.kullanici_id == kullanici.id, GirisKodu.kullanildi.is_(False))
+        .where(GirisKodu.eposta == eposta, GirisKodu.kullanildi.is_(False))
         .values(iptal=True)
     )
     kod = f"{secrets.randbelow(10**KOD_HANE):0{KOD_HANE}d}"
     db.add(GirisKodu(
-        kullanici_id=kullanici.id,
+        eposta=eposta,
         kod_ozeti=kod_ozeti(kod),
         olusturma=simdi,
         son_gecerlilik=simdi + KOD_GECERLILIK,
@@ -130,13 +147,10 @@ def kod_gir(istek: KodGirisi, response: Response, db: Session = Depends(db_oturu
     eposta = istek.eposta.strip().lower()
     hata = HTTPException(status.HTTP_400_BAD_REQUEST, "Kod yanlış ya da süresi dolmuş. Yeni kod isteyin.")
 
-    kullanici = db.scalar(select(Kullanici).where(Kullanici.eposta == eposta))
-    if kullanici is None:
-        raise hata
     kayit = db.scalar(
         select(GirisKodu)
         .where(
-            GirisKodu.kullanici_id == kullanici.id,
+            GirisKodu.eposta == eposta,
             GirisKodu.kullanildi.is_(False),
             GirisKodu.iptal.is_(False),
         )
@@ -159,6 +173,14 @@ def kod_gir(istek: KodGirisi, response: Response, db: Session = Depends(db_oturu
         kalan = EN_COK_YANLIS - kayit.yanlis_deneme
         raise HTTPException(status.HTTP_400_BAD_REQUEST, f"Kod yanlış. {kalan} hakkınız kaldı.")
 
+    kullanici = _kullanici_bul(db, eposta)
+    if kullanici is None:
+        if not ogrenci_alan_adi_mi(eposta):
+            raise hata
+        # Hesap ancak kod doğrulandıktan sonra açılır; rol her zaman öğrencidir.
+        kullanici = Kullanici(eposta=eposta, rol=Rol.ogrenci)
+        db.add(kullanici)
+
     kayit.kullanildi = True
     db.commit()
 
@@ -171,7 +193,7 @@ def kod_gir(istek: KodGirisi, response: Response, db: Session = Depends(db_oturu
         secure=not yapilandirma().gelistirme,
         path="/",
     )
-    return {"ad_soyad": kullanici.ad_soyad, "rol": kullanici.rol.value}
+    return {"ad_soyad": kullanici.ad_soyad, "rol": kullanici.rol.value, "profil_eksik": kullanici.profil_eksik}
 
 
 @router.post("/cikis")
