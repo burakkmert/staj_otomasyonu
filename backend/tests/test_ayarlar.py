@@ -1,0 +1,71 @@
+"""Ayarlar ve başlangıç verisi testleri."""
+
+from datetime import date
+
+from sqlalchemy import func, select
+
+from app import ayarlar
+from app.baslangic_verisi import yukle
+from app.modeller import AyarGecmisi, Donem, Kullanici, Rol, StajTuru
+from app.takvim import takvimi_yukle
+from app.tarih import bitis_hesapla
+
+
+def _donem(db, yil):
+    d = Donem(yil=yil, staj_turu=StajTuru.yaz)
+    db.add(d)
+    db.flush()
+    ayarlar.varsayilanlari_yaz(db, d)
+    return d
+
+
+def test_2027_ayari_degisince_2026_degismez(db):
+    d2026, d2027 = _donem(db, 2026), _donem(db, 2027)
+
+    ayarlar.degistir(db, d2027.id, "teslim_suresi_ay", degistiren_id=None, yeni_deger=3)
+    ayarlar.degistir(db, d2027.id, "vlog", degistiren_id=None, yeni_acik=False)
+    db.commit()
+
+    assert ayarlar.deger(db, d2027.id, "teslim_suresi_ay") == 3
+    assert ayarlar.acik_mi(db, d2027.id, "vlog") is False
+    assert ayarlar.deger(db, d2026.id, "teslim_suresi_ay") == 2
+    assert ayarlar.acik_mi(db, d2026.id, "vlog") is True
+
+
+def test_degisiklik_gecmise_yazilir(db):
+    d = _donem(db, 2027)
+    ayarlar.degistir(db, d.id, "staj_suresi_is_gunu", degistiren_id=None, yeni_deger=25)
+    db.commit()
+
+    gecmis = db.scalars(select(AyarGecmisi)).all()
+    assert len(gecmis) == 1
+    assert (gecmis[0].eski_deger, gecmis[0].yeni_deger) == (20, 25)
+    assert gecmis[0].eski_acik is True and gecmis[0].yeni_acik is True
+
+
+def test_baslangic_verisi_iki_kez_calisinca_cogalmaz(db):
+    yukle(db)
+    db.commit()
+    yukle(db)
+    db.commit()
+
+    assert db.scalar(select(func.count()).select_from(Donem)) == 1
+    assert db.scalar(select(func.count()).select_from(Kullanici)) == 3
+
+
+def test_baslangic_verisi_donemi_ve_baskani_dogru(db):
+    yukle(db)
+    db.commit()
+
+    donem = db.scalar(select(Donem))
+    assert (donem.acilis, donem.kapanis) == (date(2027, 5, 24), date(2027, 6, 14))
+    baskan = db.scalar(select(Kullanici).where(Kullanici.rol == Rol.baskan))
+    assert baskan.eposta == "baskan@ornek.test"
+    # Bütün uydurma kullanıcılar @ornek.test adresinde
+    assert all(k.eposta.endswith("@ornek.test") for k in db.scalars(select(Kullanici)))
+
+
+def test_veritabanindaki_takvimle_hesap(db):
+    yukle(db)
+    db.commit()
+    assert bitis_hesapla(date(2027, 7, 5), takvimi_yukle(db)) == date(2027, 8, 2)
