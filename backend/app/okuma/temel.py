@@ -30,6 +30,14 @@ class GunlukSinirDoldu(OkumaHatasi):
     """Sağlayıcının günlük kotası doldu; bugün başka istek gönderilmemeli."""
 
 
+class ServisHatasi(OkumaHatasi):
+    """Sağlayıcıya ulaşılamadı (500, 502, 503, 504 ya da zaman aşımı), yeniden denemeler de olmadı.
+
+    Bu "belge okunamadı" değildir: belge saklanır, başvuru "okuma bekliyor" durumuna geçer,
+    öğrenciden yeni dosya istenmez. Daha sonra yeniden okunur (zamanlayıcı 3. aşamada).
+    """
+
+
 @dataclass
 class Belge:
     """Okunacak belge: yalnızca içerik ve türü. Dosya adı bilerek tutulmaz."""
@@ -54,6 +62,7 @@ class OkumaSonucu:
     giris_token: int = 0
     cikis_token: int = 0
     dusunme_token: int = 0
+    goruntu_token: int = 0
     deneme_sayisi: int = 1
     ham_cevap: dict = field(default_factory=dict)
 

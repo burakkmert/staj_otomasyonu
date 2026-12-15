@@ -14,6 +14,7 @@ Cevaplayici = Callable[[Belge, BelgeTanimi], dict]
 
 def hepsi_bos(_: Belge, tanim: BelgeTanimi) -> dict:
     return {
+        "belge_okunuyor": "evet",
         "alanlar": {a.anahtar: {"durum": "bos", "deger": None, "emin": "evet"} for a in tanim.alanlar},
         "isaretler": {a.anahtar: "yok" for a in tanim.isaretler},
     }

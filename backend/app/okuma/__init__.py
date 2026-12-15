@@ -15,7 +15,10 @@ def okuyucu_olustur(ayar: Yapilandirma | None = None) -> Okuyucu:
         from app.okuma.gemini import GeminiOkuyucu
 
         return GeminiOkuyucu(
-            ayar.staj_gemini_key.get_secret_value(), ayar.okuma_modeli, ayar.okuma_dusunme_seviyesi
+            ayar.staj_gemini_key.get_secret_value(),
+            ayar.okuma_modeli,
+            ayar.okuma_dusunme_seviyesi,
+            cozunurluk=ayar.okuma_cozunurlugu,
         )
     if saglayici == "claude":
         from app.okuma.claude import ClaudeOkuyucu

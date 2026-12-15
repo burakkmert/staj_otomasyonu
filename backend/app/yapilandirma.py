@@ -20,6 +20,8 @@ class Yapilandirma(BaseSettings):
     okuma_modeli: str = "gemini-3.5-flash-lite"
     # Boşsa modelin varsayılanı kullanılır (minimal, low, medium, high)
     okuma_dusunme_seviyesi: str = ""
+    # Görüntü çözünürlüğü: low, medium, high, ultra_high (PDF'te en çok high); boşsa model varsayılanı
+    okuma_cozunurlugu: str = "high"
     # Bedava katmanın dakikalık sınırı için iki okuma arasında beklenecek süre (saniye)
     okuma_bekleme_sn: float = 15.0
     ornek_formlar_klasoru: str = "../ornek_formlar"

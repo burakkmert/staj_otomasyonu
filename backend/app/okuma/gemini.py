@@ -16,29 +16,56 @@ import httpx
 
 from app.okuma.alanlar import BelgeTanimi
 from app.okuma.sema import TALIMAT, alan_listesi_metni, cevabi_dogrula, json_semasi
-from app.okuma.temel import Belge, GunlukSinirDoldu, OkumaHatasi, OkumaSonucu
+from app.okuma.temel import Belge, GunlukSinirDoldu, OkumaHatasi, OkumaSonucu, ServisHatasi
 
 ADRES = "https://generativelanguage.googleapis.com/v1beta/interactions"
 EN_COK_YENIDEN_DENEME = 3
 # 429 gelince beklenecek süreler (saniye). Sunucu Retry-After verirse o kullanılır.
 BEKLEMELER = (20.0, 40.0, 60.0)
+# Sunucu hatası (500, 502, 503, 504) ve zaman aşımında artan bekleme.
+SUNUCU_HATALARI = {500, 502, 503, 504}
+SUNUCU_BEKLEMELERI = (5.0, 15.0, 30.0)
 # 429'un günlük kota anlamına gelen kodu (docs/api-errors)
 GUNLUK_KOTA_KODU = "quota_exceeded"
+# Görüntü çözünürlüğü, her belge parçasına ayrı yazılır (docs/media-resolution).
+# Görüntü: low 280, medium 560, high 1120, ultra_high 2240 token.
+# PDF sayfası: low 280, medium 560, high 1120 token; PDF'te ultra_high yok.
+COZUNURLUKLER = ("low", "medium", "high", "ultra_high")
 
 
-def istek_govdesi(belge: Belge, tanim: BelgeTanimi, model: str, dusunme: str | None) -> dict:
+def belge_cozunurlugu(cozunurluk: str | None, tur: str) -> str | None:
+    if not cozunurluk:
+        return None
+    if cozunurluk not in COZUNURLUKLER:
+        raise OkumaHatasi(f"Geçersiz OKUMA_COZUNURLUGU: {cozunurluk!r} ({', '.join(COZUNURLUKLER)}).")
+    if tur == "document" and cozunurluk == "ultra_high":
+        return "high"          # PDF için en yüksek seviye
+    return cozunurluk
+
+
+def istek_govdesi(
+    belge: Belge,
+    tanim: BelgeTanimi,
+    model: str,
+    dusunme: str | None,
+    cozunurluk: str | None = "high",
+) -> dict:
     """Gönderilecek gövde. Yalnızca belge, alan listesi ve talimat; dosya adı yok."""
     tur = "document" if belge.mime_turu == "application/pdf" else "image"
+    parca = {
+        "type": tur,
+        "data": base64.b64encode(belge.icerik).decode("ascii"),
+        "mime_type": belge.mime_turu,
+    }
+    seviye = belge_cozunurlugu(cozunurluk, tur)
+    if seviye:
+        parca["resolution"] = seviye
     govde = {
         "model": model,
         "system_instruction": TALIMAT,
         "input": [
             {"type": "text", "text": alan_listesi_metni(tanim)},
-            {
-                "type": tur,
-                "data": base64.b64encode(belge.icerik).decode("ascii"),
-                "mime_type": belge.mime_turu,
-            },
+            parca,
         ],
         "response_format": {
             "type": "text",
@@ -95,6 +122,7 @@ class GeminiOkuyucu:
         istemci: httpx.Client | None = None,
         uyu: Callable[[float], None] = time.sleep,
         zaman_asimi: float = 180.0,
+        cozunurluk: str | None = "high",
     ):
         if not anahtar:
             raise OkumaHatasi(
@@ -102,6 +130,8 @@ class GeminiOkuyucu:
             )
         self.model = model
         self.dusunme = dusunme or None
+        self.cozunurluk = cozunurluk or None
+        belge_cozunurlugu(self.cozunurluk, "image")      # geçersiz değer baştan yakalansın
         self._anahtar = anahtar
         self._istemci = istemci or httpx.Client(timeout=zaman_asimi)
         self._uyu = uyu
@@ -110,18 +140,26 @@ class GeminiOkuyucu:
         return f"GeminiOkuyucu(model={self.model!r})"
 
     def oku(self, belge: Belge, tanim: BelgeTanimi) -> OkumaSonucu:
-        govde = istek_govdesi(belge, tanim, self.model, self.dusunme)
+        govde = istek_govdesi(belge, tanim, self.model, self.dusunme, self.cozunurluk)
         basliklar = {"x-goog-api-key": self._anahtar, "Content-Type": "application/json"}
 
         deneme = 0
         baslangic = time.monotonic()
         while True:
             deneme += 1
+            son_deneme = deneme > EN_COK_YENIDEN_DENEME
             try:
                 yanit = self._istemci.post(ADRES, json=govde, headers=basliklar)
-            except httpx.HTTPError as e:
+            except (httpx.TimeoutException, httpx.TransportError) as e:
+                # Zaman aşımı ya da bağlantı kopması: servis sorunu, belge sorunu değil.
                 # İstisna metni isteği (ve başlıkları) içermez; yalnızca türünü yazıyoruz.
-                raise OkumaHatasi(f"Bağlantı hatası: {type(e).__name__}") from None
+                if son_deneme:
+                    raise ServisHatasi(
+                        f"Gemini'ye ulaşılamadı ({type(e).__name__}), "
+                        f"{EN_COK_YENIDEN_DENEME} yeniden denemede de sürdü."
+                    ) from None
+                self._uyu(SUNUCU_BEKLEMELERI[deneme - 1])
+                continue
 
             if yanit.status_code == 200:
                 break
@@ -130,12 +168,20 @@ class GeminiOkuyucu:
             if yanit.status_code == 429:
                 if kod == GUNLUK_KOTA_KODU or "daily" in mesaj.lower() or "per day" in mesaj.lower():
                     raise GunlukSinirDoldu(f"Gemini günlük kotası doldu ({kod}): {mesaj}")
-                if deneme > EN_COK_YENIDEN_DENEME:
+                if son_deneme:
                     raise OkumaHatasi(
                         f"429 hatası {EN_COK_YENIDEN_DENEME} yeniden denemede de sürdü ({kod}). "
                         "Dakikalık sınır aşılıyor olabilir ya da günlük kota dolmuş olabilir."
                     )
-                self._uyu(self._bekleme(yanit, deneme))
+                self._uyu(self._bekleme(yanit, BEKLEMELER[deneme - 1]))
+                continue
+            if yanit.status_code in SUNUCU_HATALARI:
+                if son_deneme:
+                    raise ServisHatasi(
+                        f"Gemini {yanit.status_code} döndü ({kod}), "
+                        f"{EN_COK_YENIDEN_DENEME} yeniden denemede de sürdü: {mesaj}"
+                    )
+                self._uyu(self._bekleme(yanit, SUNUCU_BEKLEMELERI[deneme - 1]))
                 continue
             raise OkumaHatasi(f"Gemini {yanit.status_code} döndü ({kod}): {mesaj}")
 
@@ -151,6 +197,11 @@ class GeminiOkuyucu:
             raise OkumaHatasi("Cevap şemaya uymuyor: " + "; ".join(sorunlar[:5]))
 
         kullanim = ham.get("usage") or {}
+        goruntu = sum(
+            int(m.get("tokens") or 0)
+            for m in kullanim.get("input_tokens_by_modality") or []
+            if isinstance(m, dict) and m.get("modality") == "image"
+        )
         return OkumaSonucu(
             veri=veri,
             saglayici=self.saglayici,
@@ -159,13 +210,15 @@ class GeminiOkuyucu:
             giris_token=int(kullanim.get("total_input_tokens") or 0),
             cikis_token=int(kullanim.get("total_output_tokens") or 0),
             dusunme_token=int(kullanim.get("total_thought_tokens") or 0),
+            goruntu_token=goruntu,
             deneme_sayisi=deneme,
             ham_cevap=ham,
         )
 
     @staticmethod
-    def _bekleme(yanit: httpx.Response, deneme: int) -> float:
+    def _bekleme(yanit: httpx.Response, varsayilan: float) -> float:
+        """Sunucu Retry-After verdiyse ona uyulur, yoksa artan bekleme kullanılır."""
         try:
             return max(1.0, float(yanit.headers.get("retry-after", "")))
         except ValueError:
-            return BEKLEMELER[min(deneme, len(BEKLEMELER)) - 1]
+            return varsayilan
