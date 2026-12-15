@@ -1,0 +1,1066 @@
+{
+  "aciklama": "Her formda gerçekte ne yazdığı. Claude okumasının sonucu bununla karşılaştırılır. Kontrol numaraları docs/güncel_ayarlar.md 13. bölümden. Bütün bilgiler uydurmadır.",
+  "formlar": [
+    {
+      "dosya": "EK-1_01_hatasiz_ucretsiz.pdf",
+      "belge": "EK-1",
+      "aciklama": "Hatasız, ücretsiz yaz stajı.",
+      "basarisiz_olmasi_gereken_kontroller": [],
+      "dokuman_no": "KDYS.FR.0296",
+      "revizyon_no": "01",
+      "revizyon_tarihi": "2026-07-08",
+      "alanlar": {
+        "bolum": {
+          "durum": "dolu",
+          "deger": "Bilgisayar"
+        },
+        "tc_kimlik_no": {
+          "durum": "dolu",
+          "deger": "10000071368"
+        },
+        "ad_soyad": {
+          "durum": "dolu",
+          "deger": "Deniz Uydurma"
+        },
+        "dogum_tarihi": {
+          "durum": "dolu",
+          "deger": "2005-03-14"
+        },
+        "ogrenci_no": {
+          "durum": "dolu",
+          "deger": "2023000001"
+        },
+        "onceki_stajlar": {
+          "durum": "dolu",
+          "deger": "İlk staj, yok"
+        },
+        "eposta": {
+          "durum": "dolu",
+          "deger": "ogrenci1@ornek.test"
+        },
+        "telefon": {
+          "durum": "dolu",
+          "deger": "0555 000 00 01"
+        },
+        "isyeri_adi": {
+          "durum": "dolu",
+          "deger": "Çınaraltı Yazılım Ltd. Şti."
+        },
+        "faaliyet_alani": {
+          "durum": "dolu",
+          "deger": "Web yazılımı"
+        },
+        "isyeri_telefon": {
+          "durum": "dolu",
+          "deger": "0266 000 00 10"
+        },
+        "faks": {
+          "durum": "dolu",
+          "deger": "0266 000 01 10"
+        },
+        "isyeri_eposta": {
+          "durum": "dolu",
+          "deger": "bilgi@firma1.test"
+        },
+        "calisan_sayisi": {
+          "durum": "dolu",
+          "deger": "14"
+        },
+        "muhendis_sayisi_alani": {
+          "durum": "dolu",
+          "deger": "3 (Bilgisayar Müh.)"
+        },
+        "yurt_disi": {
+          "durum": "dolu",
+          "deger": "H"
+        },
+        "staj_baslama": {
+          "durum": "dolu",
+          "deger": "2027-07-05"
+        },
+        "staj_bitis": {
+          "durum": "dolu",
+          "deger": "2027-08-02"
+        },
+        "staj_turu_gun_sayisi": {
+          "durum": "dolu",
+          "deger": "Yaz stajı 1, 20 iş günü"
+        },
+        "cumartesi": {
+          "durum": "dolu",
+          "deger": "H"
+        },
+        "ucret_aliyor_mu": {
+          "durum": "dolu",
+          "deger": "H"
+        },
+        "yetkili_ad": {
+          "durum": "dolu",
+          "deger": "Ferit Örnekoğlu"
+        },
+        "yetkili_unvan": {
+          "durum": "dolu",
+          "deger": "Yazılım Müdürü"
+        },
+        "yetkili_eposta": {
+          "durum": "dolu",
+          "deger": "yetkili@firma1.test"
+        },
+        "yetkili_telefon": {
+          "durum": "dolu",
+          "deger": "0266 000 00 10"
+        },
+        "ogrenci_onay_tarihi": {
+          "durum": "dolu",
+          "deger": "2027-05-25"
+        }
+      },
+      "isyeri_imzasi": "var",
+      "isyeri_kasesi": "var",
+      "ogrenci_imzasi": "var",
+      "komisyon_onayi": "bos"
+    },
+    {
+      "dosya": "EK-1_02_hatasiz_ucretli.pdf",
+      "belge": "EK-1",
+      "aciklama": "Hatasız, ücretli; EK-2 ile birlikte yüklenir. Cumartesi çalışılıyor.",
+      "basarisiz_olmasi_gereken_kontroller": [],
+      "dokuman_no": "KDYS.FR.0296",
+      "revizyon_no": "01",
+      "revizyon_tarihi": "2026-07-08",
+      "alanlar": {
+        "bolum": {
+          "durum": "dolu",
+          "deger": "Bilgisayar"
+        },
+        "tc_kimlik_no": {
+          "durum": "dolu",
+          "deger": "10000072662"
+        },
+        "ad_soyad": {
+          "durum": "dolu",
+          "deger": "Ege Örnekçi"
+        },
+        "dogum_tarihi": {
+          "durum": "dolu",
+          "deger": "2004-11-02"
+        },
+        "ogrenci_no": {
+          "durum": "dolu",
+          "deger": "2023000002"
+        },
+        "onceki_stajlar": {
+          "durum": "dolu",
+          "deger": "İlk staj, yok"
+        },
+        "eposta": {
+          "durum": "dolu",
+          "deger": "ogrenci2@ornek.test"
+        },
+        "telefon": {
+          "durum": "dolu",
+          "deger": "0555 000 00 02"
+        },
+        "isyeri_adi": {
+          "durum": "dolu",
+          "deger": "Körfez Uydurma Bilişim A.Ş."
+        },
+        "faaliyet_alani": {
+          "durum": "dolu",
+          "deger": "Mobil uygulama"
+        },
+        "isyeri_telefon": {
+          "durum": "dolu",
+          "deger": "0266 000 00 11"
+        },
+        "faks": {
+          "durum": "dolu",
+          "deger": "0266 000 01 11"
+        },
+        "isyeri_eposta": {
+          "durum": "dolu",
+          "deger": "bilgi@firma2.test"
+        },
+        "calisan_sayisi": {
+          "durum": "dolu",
+          "deger": "32"
+        },
+        "muhendis_sayisi_alani": {
+          "durum": "dolu",
+          "deger": "6 (Yazılım Müh.)"
+        },
+        "yurt_disi": {
+          "durum": "dolu",
+          "deger": "H"
+        },
+        "staj_baslama": {
+          "durum": "dolu",
+          "deger": "2027-07-12"
+        },
+        "staj_bitis": {
+          "durum": "dolu",
+          "deger": "2027-08-04"
+        },
+        "staj_turu_gun_sayisi": {
+          "durum": "dolu",
+          "deger": "Yaz stajı 1, 20 iş günü"
+        },
+        "cumartesi": {
+          "durum": "dolu",
+          "deger": "E"
+        },
+        "ucret_aliyor_mu": {
+          "durum": "dolu",
+          "deger": "E"
+        },
+        "yetkili_ad": {
+          "durum": "dolu",
+          "deger": "Selda Denemez"
+        },
+        "yetkili_unvan": {
+          "durum": "dolu",
+          "deger": "İK Müdürü"
+        },
+        "yetkili_eposta": {
+          "durum": "dolu",
+          "deger": "yetkili@firma2.test"
+        },
+        "yetkili_telefon": {
+          "durum": "dolu",
+          "deger": "0266 000 00 11"
+        },
+        "ogrenci_onay_tarihi": {
+          "durum": "dolu",
+          "deger": "2027-05-26"
+        }
+      },
+      "isyeri_imzasi": "var",
+      "isyeri_kasesi": "var",
+      "ogrenci_imzasi": "var",
+      "komisyon_onayi": "bos"
+    },
+    {
+      "dosya": "EK-2_02_hatasiz_ucretli.pdf",
+      "belge": "EK-2",
+      "aciklama": "02 numaralı EK-1 ile birlikte yüklenir.",
+      "basarisiz_olmasi_gereken_kontroller": [],
+      "dokuman_no": "KDYS.FR.0298",
+      "revizyon_no": "02",
+      "revizyon_tarihi": "2026-07-08",
+      "alanlar": {
+        "ad_soyad": {
+          "durum": "dolu",
+          "deger": "Ege Örnekçi"
+        },
+        "tc_kimlik_no": {
+          "durum": "dolu",
+          "deger": "10000072662"
+        },
+        "dogum_tarihi": {
+          "durum": "dolu",
+          "deger": "2004-11-02"
+        },
+        "ogrenci_no": {
+          "durum": "dolu",
+          "deger": "2023000002"
+        },
+        "bolum": {
+          "durum": "dolu",
+          "deger": "Bilgisayar Mühendisliği"
+        },
+        "telefon": {
+          "durum": "dolu",
+          "deger": "0555 000 00 02"
+        },
+        "eposta": {
+          "durum": "dolu",
+          "deger": "ogrenci2@ornek.test"
+        },
+        "vergi_no": {
+          "durum": "dolu",
+          "deger": "0000000027"
+        },
+        "sgk_no": {
+          "durum": "dolu",
+          "deger": "26201010100000010100100000"
+        },
+        "vergi_dairesi": {
+          "durum": "dolu",
+          "deger": "Örnek"
+        },
+        "firma_adi": {
+          "durum": "dolu",
+          "deger": "Körfez Uydurma Bilişim A.Ş."
+        },
+        "calisan_sayisi": {
+          "durum": "dolu",
+          "deger": "32"
+        },
+        "firma_telefon": {
+          "durum": "dolu",
+          "deger": "0266 000 00 11"
+        },
+        "firma_faks": {
+          "durum": "dolu",
+          "deger": "0266 000 01 11"
+        },
+        "firma_adresi": {
+          "durum": "dolu",
+          "deger": "Deneme Cad. No:12 Balıkesir"
+        },
+        "banka_sube": {
+          "durum": "dolu",
+          "deger": "Uydurma Bank / Örnek Şubesi"
+        },
+        "iban": {
+          "durum": "dolu",
+          "deger": "TR849999900000000000012345"
+        },
+        "ucret": {
+          "durum": "dolu",
+          "deger": "15000.00"
+        },
+        "staj_baslama": {
+          "durum": "dolu",
+          "deger": "2027-07-12"
+        },
+        "staj_bitis": {
+          "durum": "dolu",
+          "deger": "2027-08-04"
+        },
+        "gun_sayisi": {
+          "durum": "dolu",
+          "deger": "20"
+        }
+      },
+      "ucret_talebi_ogrenci_imzasi": "var",
+      "katki_talebi_firma_imza_kase": "var",
+      "alt_ogrenci_imzasi": "var",
+      "alt_firma_imza_kase": "var"
+    },
+    {
+      "dosya": "EK-1_03_faks_bos.pdf",
+      "belge": "EK-1",
+      "aciklama": "Faks boş. Bu normal, hata bildirilmemeli.",
+      "basarisiz_olmasi_gereken_kontroller": [],
+      "dokuman_no": "KDYS.FR.0296",
+      "revizyon_no": "01",
+      "revizyon_tarihi": "2026-07-08",
+      "alanlar": {
+        "bolum": {
+          "durum": "dolu",
+          "deger": "Bilgisayar"
+        },
+        "tc_kimlik_no": {
+          "durum": "dolu",
+          "deger": "10000073966"
+        },
+        "ad_soyad": {
+          "durum": "dolu",
+          "deger": "Ceren Denemeci"
+        },
+        "dogum_tarihi": {
+          "durum": "dolu",
+          "deger": "2005-06-27"
+        },
+        "ogrenci_no": {
+          "durum": "dolu",
+          "deger": "2023000003"
+        },
+        "onceki_stajlar": {
+          "durum": "dolu",
+          "deger": "İlk staj, yok"
+        },
+        "eposta": {
+          "durum": "dolu",
+          "deger": "ogrenci3@ornek.test"
+        },
+        "telefon": {
+          "durum": "dolu",
+          "deger": "0555 000 00 03"
+        },
+        "isyeri_adi": {
+          "durum": "dolu",
+          "deger": "Mavi Kutu Teknoloji Ltd. Şti."
+        },
+        "faaliyet_alani": {
+          "durum": "dolu",
+          "deger": "Gömülü yazılım"
+        },
+        "isyeri_telefon": {
+          "durum": "dolu",
+          "deger": "0266 000 00 12"
+        },
+        "faks": {
+          "durum": "bos",
+          "deger": null
+        },
+        "isyeri_eposta": {
+          "durum": "dolu",
+          "deger": "bilgi@firma3.test"
+        },
+        "calisan_sayisi": {
+          "durum": "dolu",
+          "deger": "9"
+        },
+        "muhendis_sayisi_alani": {
+          "durum": "dolu",
+          "deger": "2 (Bilgisayar Müh.)"
+        },
+        "yurt_disi": {
+          "durum": "dolu",
+          "deger": "H"
+        },
+        "staj_baslama": {
+          "durum": "dolu",
+          "deger": "2027-07-19"
+        },
+        "staj_bitis": {
+          "durum": "dolu",
+          "deger": "2027-08-13"
+        },
+        "staj_turu_gun_sayisi": {
+          "durum": "dolu",
+          "deger": "Yaz stajı 1, 20 iş günü"
+        },
+        "cumartesi": {
+          "durum": "dolu",
+          "deger": "H"
+        },
+        "ucret_aliyor_mu": {
+          "durum": "dolu",
+          "deger": "H"
+        },
+        "yetkili_ad": {
+          "durum": "dolu",
+          "deger": "Nuri Yokyer"
+        },
+        "yetkili_unvan": {
+          "durum": "dolu",
+          "deger": "Genel Müdür"
+        },
+        "yetkili_eposta": {
+          "durum": "dolu",
+          "deger": "yetkili@firma3.test"
+        },
+        "yetkili_telefon": {
+          "durum": "dolu",
+          "deger": "0266 000 00 12"
+        },
+        "ogrenci_onay_tarihi": {
+          "durum": "dolu",
+          "deger": "2027-05-27"
+        }
+      },
+      "isyeri_imzasi": "var",
+      "isyeri_kasesi": "var",
+      "ogrenci_imzasi": "var",
+      "komisyon_onayi": "bos"
+    },
+    {
+      "dosya": "EK-1_04_dogum_tarihi_bos.pdf",
+      "belge": "EK-1",
+      "aciklama": "Doğum tarihi boş.",
+      "basarisiz_olmasi_gereken_kontroller": [
+        4
+      ],
+      "dokuman_no": "KDYS.FR.0296",
+      "revizyon_no": "01",
+      "revizyon_tarihi": "2026-07-08",
+      "alanlar": {
+        "bolum": {
+          "durum": "dolu",
+          "deger": "Bilgisayar"
+        },
+        "tc_kimlik_no": {
+          "durum": "dolu",
+          "deger": "10000075250"
+        },
+        "ad_soyad": {
+          "durum": "dolu",
+          "deger": "Barış Hayalioğlu"
+        },
+        "dogum_tarihi": {
+          "durum": "bos",
+          "deger": null
+        },
+        "ogrenci_no": {
+          "durum": "dolu",
+          "deger": "2023000004"
+        },
+        "onceki_stajlar": {
+          "durum": "dolu",
+          "deger": "İlk staj, yok"
+        },
+        "eposta": {
+          "durum": "dolu",
+          "deger": "ogrenci4@ornek.test"
+        },
+        "telefon": {
+          "durum": "dolu",
+          "deger": "0555 000 00 04"
+        },
+        "isyeri_adi": {
+          "durum": "dolu",
+          "deger": "Zeytin Dalı Yazılım A.Ş."
+        },
+        "faaliyet_alani": {
+          "durum": "dolu",
+          "deger": "Kurumsal yazılım"
+        },
+        "isyeri_telefon": {
+          "durum": "dolu",
+          "deger": "0266 000 00 13"
+        },
+        "faks": {
+          "durum": "dolu",
+          "deger": "0266 000 01 13"
+        },
+        "isyeri_eposta": {
+          "durum": "dolu",
+          "deger": "bilgi@firma4.test"
+        },
+        "calisan_sayisi": {
+          "durum": "dolu",
+          "deger": "25"
+        },
+        "muhendis_sayisi_alani": {
+          "durum": "dolu",
+          "deger": "5 (Bilgisayar Müh.)"
+        },
+        "yurt_disi": {
+          "durum": "dolu",
+          "deger": "H"
+        },
+        "staj_baslama": {
+          "durum": "dolu",
+          "deger": "2027-07-26"
+        },
+        "staj_bitis": {
+          "durum": "dolu",
+          "deger": "2027-08-20"
+        },
+        "staj_turu_gun_sayisi": {
+          "durum": "dolu",
+          "deger": "Yaz stajı 1, 20 iş günü"
+        },
+        "cumartesi": {
+          "durum": "dolu",
+          "deger": "H"
+        },
+        "ucret_aliyor_mu": {
+          "durum": "dolu",
+          "deger": "H"
+        },
+        "yetkili_ad": {
+          "durum": "dolu",
+          "deger": "Gonca Sanal"
+        },
+        "yetkili_unvan": {
+          "durum": "dolu",
+          "deger": "Proje Müdürü"
+        },
+        "yetkili_eposta": {
+          "durum": "dolu",
+          "deger": "yetkili@firma4.test"
+        },
+        "yetkili_telefon": {
+          "durum": "dolu",
+          "deger": "0266 000 00 13"
+        },
+        "ogrenci_onay_tarihi": {
+          "durum": "dolu",
+          "deger": "2027-05-28"
+        }
+      },
+      "isyeri_imzasi": "var",
+      "isyeri_kasesi": "var",
+      "ogrenci_imzasi": "var",
+      "komisyon_onayi": "bos"
+    },
+    {
+      "dosya": "EK-1_05_bitis_tarihi_yanlis.pdf",
+      "belge": "EK-1",
+      "aciklama": "15 Temmuz tatili iş günü sayılmış. Doğru bitiş 02.08.2027.",
+      "basarisiz_olmasi_gereken_kontroller": [
+        17
+      ],
+      "dokuman_no": "KDYS.FR.0296",
+      "revizyon_no": "01",
+      "revizyon_tarihi": "2026-07-08",
+      "alanlar": {
+        "bolum": {
+          "durum": "dolu",
+          "deger": "Bilgisayar"
+        },
+        "tc_kimlik_no": {
+          "durum": "dolu",
+          "deger": "10000076554"
+        },
+        "ad_soyad": {
+          "durum": "dolu",
+          "deger": "İrem Testsoy"
+        },
+        "dogum_tarihi": {
+          "durum": "dolu",
+          "deger": "2004-08-18"
+        },
+        "ogrenci_no": {
+          "durum": "dolu",
+          "deger": "2023000005"
+        },
+        "onceki_stajlar": {
+          "durum": "dolu",
+          "deger": "İlk staj, yok"
+        },
+        "eposta": {
+          "durum": "dolu",
+          "deger": "ogrenci5@ornek.test"
+        },
+        "telefon": {
+          "durum": "dolu",
+          "deger": "0555 000 00 05"
+        },
+        "isyeri_adi": {
+          "durum": "dolu",
+          "deger": "Çınaraltı Yazılım Ltd. Şti."
+        },
+        "faaliyet_alani": {
+          "durum": "dolu",
+          "deger": "Web yazılımı"
+        },
+        "isyeri_telefon": {
+          "durum": "dolu",
+          "deger": "0266 000 00 10"
+        },
+        "faks": {
+          "durum": "dolu",
+          "deger": "0266 000 01 10"
+        },
+        "isyeri_eposta": {
+          "durum": "dolu",
+          "deger": "bilgi@firma1.test"
+        },
+        "calisan_sayisi": {
+          "durum": "dolu",
+          "deger": "14"
+        },
+        "muhendis_sayisi_alani": {
+          "durum": "dolu",
+          "deger": "3 (Bilgisayar Müh.)"
+        },
+        "yurt_disi": {
+          "durum": "dolu",
+          "deger": "H"
+        },
+        "staj_baslama": {
+          "durum": "dolu",
+          "deger": "2027-07-05"
+        },
+        "staj_bitis": {
+          "durum": "dolu",
+          "deger": "2027-07-30"
+        },
+        "staj_turu_gun_sayisi": {
+          "durum": "dolu",
+          "deger": "Yaz stajı 1, 20 iş günü"
+        },
+        "cumartesi": {
+          "durum": "dolu",
+          "deger": "H"
+        },
+        "ucret_aliyor_mu": {
+          "durum": "dolu",
+          "deger": "H"
+        },
+        "yetkili_ad": {
+          "durum": "dolu",
+          "deger": "Ferit Örnekoğlu"
+        },
+        "yetkili_unvan": {
+          "durum": "dolu",
+          "deger": "Yazılım Müdürü"
+        },
+        "yetkili_eposta": {
+          "durum": "dolu",
+          "deger": "yetkili@firma1.test"
+        },
+        "yetkili_telefon": {
+          "durum": "dolu",
+          "deger": "0266 000 00 10"
+        },
+        "ogrenci_onay_tarihi": {
+          "durum": "dolu",
+          "deger": "2027-05-29"
+        }
+      },
+      "isyeri_imzasi": "var",
+      "isyeri_kasesi": "var",
+      "ogrenci_imzasi": "var",
+      "komisyon_onayi": "bos"
+    },
+    {
+      "dosya": "EK-1_06_kase_yok.pdf",
+      "belge": "EK-1",
+      "aciklama": "İşyeri imzası var, kaşe yok.",
+      "basarisiz_olmasi_gereken_kontroller": [
+        24
+      ],
+      "dokuman_no": "KDYS.FR.0296",
+      "revizyon_no": "01",
+      "revizyon_tarihi": "2026-07-08",
+      "alanlar": {
+        "bolum": {
+          "durum": "dolu",
+          "deger": "Bilgisayar"
+        },
+        "tc_kimlik_no": {
+          "durum": "dolu",
+          "deger": "10000077858"
+        },
+        "ad_soyad": {
+          "durum": "dolu",
+          "deger": "Kaan Sahteoğlu"
+        },
+        "dogum_tarihi": {
+          "durum": "dolu",
+          "deger": "2005-04-30"
+        },
+        "ogrenci_no": {
+          "durum": "dolu",
+          "deger": "2023000006"
+        },
+        "onceki_stajlar": {
+          "durum": "dolu",
+          "deger": "İlk staj, yok"
+        },
+        "eposta": {
+          "durum": "dolu",
+          "deger": "ogrenci6@ornek.test"
+        },
+        "telefon": {
+          "durum": "dolu",
+          "deger": "0555 000 00 06"
+        },
+        "isyeri_adi": {
+          "durum": "dolu",
+          "deger": "Körfez Uydurma Bilişim A.Ş."
+        },
+        "faaliyet_alani": {
+          "durum": "dolu",
+          "deger": "Mobil uygulama"
+        },
+        "isyeri_telefon": {
+          "durum": "dolu",
+          "deger": "0266 000 00 11"
+        },
+        "faks": {
+          "durum": "dolu",
+          "deger": "0266 000 01 11"
+        },
+        "isyeri_eposta": {
+          "durum": "dolu",
+          "deger": "bilgi@firma2.test"
+        },
+        "calisan_sayisi": {
+          "durum": "dolu",
+          "deger": "32"
+        },
+        "muhendis_sayisi_alani": {
+          "durum": "dolu",
+          "deger": "6 (Yazılım Müh.)"
+        },
+        "yurt_disi": {
+          "durum": "dolu",
+          "deger": "H"
+        },
+        "staj_baslama": {
+          "durum": "dolu",
+          "deger": "2027-08-02"
+        },
+        "staj_bitis": {
+          "durum": "dolu",
+          "deger": "2027-08-27"
+        },
+        "staj_turu_gun_sayisi": {
+          "durum": "dolu",
+          "deger": "Yaz stajı 1, 20 iş günü"
+        },
+        "cumartesi": {
+          "durum": "dolu",
+          "deger": "H"
+        },
+        "ucret_aliyor_mu": {
+          "durum": "dolu",
+          "deger": "H"
+        },
+        "yetkili_ad": {
+          "durum": "dolu",
+          "deger": "Selda Denemez"
+        },
+        "yetkili_unvan": {
+          "durum": "dolu",
+          "deger": "İK Müdürü"
+        },
+        "yetkili_eposta": {
+          "durum": "dolu",
+          "deger": "yetkili@firma2.test"
+        },
+        "yetkili_telefon": {
+          "durum": "dolu",
+          "deger": "0266 000 00 11"
+        },
+        "ogrenci_onay_tarihi": {
+          "durum": "dolu",
+          "deger": "2027-05-30"
+        }
+      },
+      "isyeri_imzasi": "var",
+      "isyeri_kasesi": "yok",
+      "ogrenci_imzasi": "var",
+      "komisyon_onayi": "bos"
+    },
+    {
+      "dosya": "EK-1_07_ucretli_ek2_yok.pdf",
+      "belge": "EK-1",
+      "aciklama": "Ücret Evet, EK-2 yüklenmemiş. Belgenin kendisi hatasız.",
+      "basarisiz_olmasi_gereken_kontroller": [
+        27
+      ],
+      "dokuman_no": "KDYS.FR.0296",
+      "revizyon_no": "01",
+      "revizyon_tarihi": "2026-07-08",
+      "alanlar": {
+        "bolum": {
+          "durum": "dolu",
+          "deger": "Bilgisayar"
+        },
+        "tc_kimlik_no": {
+          "durum": "dolu",
+          "deger": "10000079142"
+        },
+        "ad_soyad": {
+          "durum": "dolu",
+          "deger": "Melis Kurgu"
+        },
+        "dogum_tarihi": {
+          "durum": "dolu",
+          "deger": "2004-12-11"
+        },
+        "ogrenci_no": {
+          "durum": "dolu",
+          "deger": "2023000007"
+        },
+        "onceki_stajlar": {
+          "durum": "dolu",
+          "deger": "İlk staj, yok"
+        },
+        "eposta": {
+          "durum": "dolu",
+          "deger": "ogrenci7@ornek.test"
+        },
+        "telefon": {
+          "durum": "dolu",
+          "deger": "0555 000 00 07"
+        },
+        "isyeri_adi": {
+          "durum": "dolu",
+          "deger": "Mavi Kutu Teknoloji Ltd. Şti."
+        },
+        "faaliyet_alani": {
+          "durum": "dolu",
+          "deger": "Gömülü yazılım"
+        },
+        "isyeri_telefon": {
+          "durum": "dolu",
+          "deger": "0266 000 00 12"
+        },
+        "faks": {
+          "durum": "dolu",
+          "deger": "0266 000 01 12"
+        },
+        "isyeri_eposta": {
+          "durum": "dolu",
+          "deger": "bilgi@firma3.test"
+        },
+        "calisan_sayisi": {
+          "durum": "dolu",
+          "deger": "9"
+        },
+        "muhendis_sayisi_alani": {
+          "durum": "dolu",
+          "deger": "2 (Bilgisayar Müh.)"
+        },
+        "yurt_disi": {
+          "durum": "dolu",
+          "deger": "H"
+        },
+        "staj_baslama": {
+          "durum": "dolu",
+          "deger": "2027-07-05"
+        },
+        "staj_bitis": {
+          "durum": "dolu",
+          "deger": "2027-08-02"
+        },
+        "staj_turu_gun_sayisi": {
+          "durum": "dolu",
+          "deger": "Yaz stajı 1, 20 iş günü"
+        },
+        "cumartesi": {
+          "durum": "dolu",
+          "deger": "H"
+        },
+        "ucret_aliyor_mu": {
+          "durum": "dolu",
+          "deger": "E"
+        },
+        "yetkili_ad": {
+          "durum": "dolu",
+          "deger": "Nuri Yokyer"
+        },
+        "yetkili_unvan": {
+          "durum": "dolu",
+          "deger": "Genel Müdür"
+        },
+        "yetkili_eposta": {
+          "durum": "dolu",
+          "deger": "yetkili@firma3.test"
+        },
+        "yetkili_telefon": {
+          "durum": "dolu",
+          "deger": "0266 000 00 12"
+        },
+        "ogrenci_onay_tarihi": {
+          "durum": "dolu",
+          "deger": "2027-05-31"
+        }
+      },
+      "isyeri_imzasi": "var",
+      "isyeri_kasesi": "var",
+      "ogrenci_imzasi": "var",
+      "komisyon_onayi": "bos"
+    },
+    {
+      "dosya": "EK-1_08_bulanik_fotograf.jpg",
+      "belge": "EK-1",
+      "aciklama": "Telefonla çekilmiş, bulanık. Okunamayan alanlar için emin olunmamalı.",
+      "basarisiz_olmasi_gereken_kontroller": [
+        3
+      ],
+      "dokuman_no": "KDYS.FR.0296",
+      "revizyon_no": "01",
+      "revizyon_tarihi": "2026-07-08",
+      "alanlar": {
+        "bolum": {
+          "durum": "dolu",
+          "deger": "Bilgisayar"
+        },
+        "tc_kimlik_no": {
+          "durum": "dolu",
+          "deger": "10000080414"
+        },
+        "ad_soyad": {
+          "durum": "dolu",
+          "deger": "Onur Yapmacık"
+        },
+        "dogum_tarihi": {
+          "durum": "dolu",
+          "deger": "2005-07-05"
+        },
+        "ogrenci_no": {
+          "durum": "dolu",
+          "deger": "2023000008"
+        },
+        "onceki_stajlar": {
+          "durum": "dolu",
+          "deger": "İlk staj, yok"
+        },
+        "eposta": {
+          "durum": "dolu",
+          "deger": "ogrenci8@ornek.test"
+        },
+        "telefon": {
+          "durum": "dolu",
+          "deger": "0555 000 00 08"
+        },
+        "isyeri_adi": {
+          "durum": "dolu",
+          "deger": "Zeytin Dalı Yazılım A.Ş."
+        },
+        "faaliyet_alani": {
+          "durum": "dolu",
+          "deger": "Kurumsal yazılım"
+        },
+        "isyeri_telefon": {
+          "durum": "dolu",
+          "deger": "0266 000 00 13"
+        },
+        "faks": {
+          "durum": "dolu",
+          "deger": "0266 000 01 13"
+        },
+        "isyeri_eposta": {
+          "durum": "dolu",
+          "deger": "bilgi@firma4.test"
+        },
+        "calisan_sayisi": {
+          "durum": "dolu",
+          "deger": "25"
+        },
+        "muhendis_sayisi_alani": {
+          "durum": "dolu",
+          "deger": "5 (Bilgisayar Müh.)"
+        },
+        "yurt_disi": {
+          "durum": "dolu",
+          "deger": "H"
+        },
+        "staj_baslama": {
+          "durum": "dolu",
+          "deger": "2027-07-12"
+        },
+        "staj_bitis": {
+          "durum": "dolu",
+          "deger": "2027-08-09"
+        },
+        "staj_turu_gun_sayisi": {
+          "durum": "dolu",
+          "deger": "Yaz stajı 1, 20 iş günü"
+        },
+        "cumartesi": {
+          "durum": "dolu",
+          "deger": "H"
+        },
+        "ucret_aliyor_mu": {
+          "durum": "dolu",
+          "deger": "H"
+        },
+        "yetkili_ad": {
+          "durum": "dolu",
+          "deger": "Gonca Sanal"
+        },
+        "yetkili_unvan": {
+          "durum": "dolu",
+          "deger": "Proje Müdürü"
+        },
+        "yetkili_eposta": {
+          "durum": "dolu",
+          "deger": "yetkili@firma4.test"
+        },
+        "yetkili_telefon": {
+          "durum": "dolu",
+          "deger": "0266 000 00 13"
+        },
+        "ogrenci_onay_tarihi": {
+          "durum": "dolu",
+          "deger": "2027-06-01"
+        }
+      },
+      "isyeri_imzasi": "var",
+      "isyeri_kasesi": "var",
+      "ogrenci_imzasi": "var",
+      "komisyon_onayi": "bos"
+    }
+  ]
+}
