@@ -22,6 +22,8 @@ VARSAYILAN_AYARLAR: list[tuple[str, Any, bool]] = [
     ("basvuru_acilis_is_gunu", 30, True),
     ("basvuru_kapanis_is_gunu", 15, True),
     ("donem_ici_basvuru_son_gun", 10, True),
+    # Belge okuma: alanların bu yüzdesinden fazlası okunamadı ya da emin değilse belge okunamadı sayılır
+    ("belge_okunamadi_esik_yuzde", 20, True),
     # EK-2
     ("net_asgari_ucret", None, True),           # girilmedi; 31. kontrol hocaya düşer
     ("ucret_alt_sinir_yuzde", 30, True),

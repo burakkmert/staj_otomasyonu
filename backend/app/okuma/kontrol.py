@@ -1,0 +1,118 @@
+"""Okuma sonucunun güvenilirlik kontrolü. Sağlayıcıdan bağımsızdır, kararı kod verir.
+
+Modelin "emin" demesine tek başına güvenilmez (güncel_ayarlar 9. bölüm).
+
+Belge kontrolü: şunlardan biri varsa belge "okunamadı" sayılır:
+  - model belge_okunuyor "hayir" dedi,
+  - doküman no okunamadı ya da emin değil,
+  - alanların eşikten (varsayılan %20) fazlası okunamadı ya da emin değil.
+  O zaman okunan hiçbir değer kullanılmaz, EK-3'e geçmez, öğrenciden net bir dosya istenir.
+  Doküman no net okunmuş ama tanınmıyorsa bu "okunamadı" değildir; 1 numaralı kontroldür.
+
+Alan kontrolü: emin değil ya da okunamadı denen alan EK-3'te boş ve sarı gelir, öğrenci yazar.
+  Modelin okuduğu değer ayrıca saklanır, hoca görür. Biçimi tutmayan değer (SGK no 26 hane
+  değil; TC, IBAN ya da vergi no kontrolü geçmiyor) model "evet" dese bile emin değil sayılır.
+"""
+
+from dataclasses import dataclass, field
+
+from app.dogrulama import BICIM_KONTROLLERI
+from app.okuma.alanlar import BelgeTanimi
+
+VARSAYILAN_ESIK_YUZDE = 20
+
+# Alanın neden emin değil sayıldığı
+OKUNAMADI = "okunamadi"
+MODEL_EMIN_DEGIL = "model_emin_degil"
+BICIM_TUTMUYOR = "bicim_tutmuyor"
+
+OGRENCIYE_MESAJ = (
+    "Yüklediğiniz {belge} okunamadı. Lütfen belgenin tamamının göründüğü, net ve düz "
+    "bir tarama ya da PDF yükleyin."
+)
+
+
+@dataclass
+class AlanSonucu:
+    anahtar: str
+    model_durumu: str           # dolu / bos / okunamadi
+    model_degeri: str | None    # her zaman saklanır, hoca görür
+    model_emin: bool
+    neden: str | None = None    # emin değilse neden: okunamadi / model_emin_degil / bicim_tutmuyor
+
+    @property
+    def emin(self) -> bool:
+        return self.neden is None
+
+    @property
+    def sari(self) -> bool:
+        """EK-3'te sarı ve boş gelir; öğrenci kendisi yazar."""
+        return not self.emin
+
+    @property
+    def ek3_degeri(self) -> str | None:
+        """EK-3'e geçecek değer: yalnızca emin olunan dolu alanlar."""
+        return self.model_degeri if self.emin and self.model_durumu == "dolu" else None
+
+
+@dataclass
+class BelgeKontrolu:
+    belge: str
+    okunuyor: bool
+    nedenler: list[str] = field(default_factory=list)
+    belirsiz_alan: int = 0
+    toplam_alan: int = 0
+    esik_yuzde: float = VARSAYILAN_ESIK_YUZDE
+    # Belge okunamadıysa boştur: okunan hiçbir değer kullanılmaz.
+    alanlar: list[AlanSonucu] = field(default_factory=list)
+
+    @property
+    def belirsiz_oran(self) -> float:
+        return 100 * self.belirsiz_alan / self.toplam_alan if self.toplam_alan else 0.0
+
+    @property
+    def ogrenciye_mesaj(self) -> str | None:
+        return None if self.okunuyor else OGRENCIYE_MESAJ.format(belge=self.belge)
+
+
+def alani_degerlendir(anahtar: str, okunan: dict) -> AlanSonucu:
+    durum = okunan.get("durum")
+    deger = okunan.get("deger")
+    model_emin = okunan.get("emin") == "evet"
+    sonuc = AlanSonucu(anahtar, durum, deger, model_emin)
+
+    if durum == OKUNAMADI:
+        sonuc.neden = OKUNAMADI
+    elif not model_emin:
+        sonuc.neden = MODEL_EMIN_DEGIL
+    elif durum == "dolu" and anahtar in BICIM_KONTROLLERI and not BICIM_KONTROLLERI[anahtar](deger or ""):
+        sonuc.neden = BICIM_TUTMUYOR
+    return sonuc
+
+
+def belge_kontrolu(veri: dict, tanim: BelgeTanimi, esik_yuzde: float = VARSAYILAN_ESIK_YUZDE) -> BelgeKontrolu:
+    alanlar = [alani_degerlendir(a.anahtar, veri["alanlar"][a.anahtar]) for a in tanim.alanlar]
+    belirsiz = sum(not a.emin for a in alanlar)
+    kontrol = BelgeKontrolu(
+        belge=tanim.belge,
+        okunuyor=True,
+        belirsiz_alan=belirsiz,
+        toplam_alan=len(alanlar),
+        esik_yuzde=esik_yuzde,
+    )
+
+    if veri.get("belge_okunuyor") != "evet":
+        kontrol.nedenler.append("Model belgenin okunmadığını söyledi.")
+    dokuman_no = next(a for a in alanlar if a.anahtar == "dokuman_no")
+    if dokuman_no.model_durumu != "dolu" or not dokuman_no.emin:
+        kontrol.nedenler.append("Doküman no okunamadı ya da emin değil.")
+    if kontrol.belirsiz_oran > esik_yuzde:
+        kontrol.nedenler.append(
+            f"Alanların %{kontrol.belirsiz_oran:.0f}'i okunamadı ya da emin değil (eşik %{esik_yuzde:g})."
+        )
+
+    if kontrol.nedenler:
+        kontrol.okunuyor = False
+    else:
+        kontrol.alanlar = alanlar
+    return kontrol
