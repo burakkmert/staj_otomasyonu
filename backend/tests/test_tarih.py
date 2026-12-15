@@ -22,6 +22,7 @@ from app.tarih import (
     bitis_hesapla,
     donem_ici_baslangic_kontrol,
     en_erken_baslangic,
+    okunur_tarih,
     son_teslim,
     yaz_baslangic_kontrol,
 )
@@ -60,6 +61,7 @@ def test_28_haziran_bütünleme_haftası_basvuru_durur(takvim):
     sonuc = yaz_baslangic_kontrol(date(2027, 6, 28), BUTUNLEME_SON, takvim)
     assert sonuc.basvuru_durur
     assert "butunleme_bitmedi" in sonuc.kodlar()
+    assert "5 Temmuz 2027 Pazartesi" in sonuc.sorunlar[0].mesaj
 
 
 def test_6_temmuz_sali_izin_yok_basvuru_durur(takvim):
@@ -77,7 +79,8 @@ def test_6_temmuz_sali_izin_var_bitis_3_agustos(takvim):
 def test_30_agustos_resmi_tatil_basvuru_durur(takvim):
     sonuc = yaz_baslangic_kontrol(date(2027, 8, 30), BUTUNLEME_SON, takvim)
     assert sonuc.basvuru_durur
-    assert sonuc.kodlar() == {"tatil_pazartesi"}
+    assert sonuc.kodlar() == {"is_gunu_degil"}
+    assert sonuc.sorunlar[0].uygun_ilk_gun == date(2027, 9, 6)
 
 
 def test_butunleme_2_temmuz_onerilen_donem_24_mayis_14_haziran(takvim):
@@ -165,9 +168,60 @@ def test_hoca_izni_olsa_bile_hafta_sonu_yaz_staji_baslayamaz(takvim, baslangic):
 
 
 def test_donem_ici_butunleme_kuralinin_disinda(takvim):
-    assert donem_ici_baslangic_kontrol(date(2027, 3, 1), takvim).uygun
-    assert donem_ici_baslangic_kontrol(date(2027, 3, 2), takvim).kodlar() == {"izin_gerekli"}
-    assert donem_ici_baslangic_kontrol(date(2027, 3, 2), takvim, hoca_izni=True).uygun
+    assert donem_ici_baslangic_kontrol(date(2027, 3, 1), takvim, HAFTA_ICI).uygun
+    assert donem_ici_baslangic_kontrol(date(2027, 3, 2), takvim, HAFTA_ICI).kodlar() == {"izin_gerekli"}
+    assert donem_ici_baslangic_kontrol(date(2027, 3, 2), takvim, HAFTA_ICI, hoca_izni=True).uygun
+
+
+# --- Başlangıç, o stajda iş günü sayılan bir gün olmalı ----------------------
+
+
+@pytest.mark.parametrize("izin, uygun_gun", [(False, date(2027, 3, 15)), (True, date(2027, 3, 12))])
+def test_8_mart_yarim_gun_izinle_de_reddedilir(takvim, izin, uygun_gun):
+    sonuc = donem_ici_baslangic_kontrol(date(2027, 3, 8), takvim, HAFTA_ICI, hoca_izni=izin)
+    assert sonuc.basvuru_durur
+    assert sonuc.kodlar() == {"is_gunu_degil"}
+    # İzinsiz: ilk çalışılan pazartesi. İzinli: ilk iş günü (9-11 Mart bayram).
+    assert sonuc.sorunlar[0].uygun_ilk_gun == uygun_gun
+    assert okunur_tarih(uygun_gun) in sonuc.sorunlar[0].mesaj
+
+
+@pytest.mark.parametrize("izin", [False, True])
+def test_9_mart_resmi_tatil_izinle_de_reddedilir(takvim, izin):
+    # 9 Mart 2027 Ramazan Bayramı (9-11 Mart). Kural gereği izinle de kabul edilmez.
+    sonuc = donem_ici_baslangic_kontrol(date(2027, 3, 9), takvim, HAFTA_ICI, hoca_izni=izin)
+    assert sonuc.kodlar() == {"is_gunu_degil"}
+
+
+def test_salı_izinsiz_reddedilir_izinle_gecer(takvim):
+    izinsiz = donem_ici_baslangic_kontrol(date(2027, 3, 16), takvim, HAFTA_ICI)
+    assert izinsiz.kodlar() == {"izin_gerekli"}
+    assert izinsiz.sorunlar[0].uygun_ilk_gun == date(2027, 3, 22)
+    assert donem_ici_baslangic_kontrol(date(2027, 3, 16), takvim, HAFTA_ICI, hoca_izni=True).uygun
+
+
+def test_ek1a_isaretsiz_gun_izinle_de_reddedilir(takvim):
+    gunler = frozenset({PAZARTESI, SALI, CARSAMBA})
+    # 4 Mart perşembe işaretli değil. Sonraki uygun gün: 5 Mart cuma işaretsiz,
+    # 8 Mart yarım gün, 9-10 Mart bayram, 15 Mart pazartesi.
+    sonuc = donem_ici_baslangic_kontrol(date(2027, 3, 4), takvim, gunler, hoca_izni=True)
+    assert sonuc.kodlar() == {"is_gunu_degil"}
+    assert sonuc.sorunlar[0].uygun_ilk_gun == date(2027, 3, 15)
+
+
+def test_yaz_cumartesi_calisilsa_da_cumartesi_baslanamaz(takvim):
+    sonuc = yaz_baslangic_kontrol(
+        date(2027, 7, 10), BUTUNLEME_SON, takvim, hoca_izni=True, sayilan_gunler=HAFTA_ICI_VE_CUMARTESI
+    )
+    assert sonuc.kodlar() == {"hafta_sonu"}
+    assert sonuc.sorunlar[0].uygun_ilk_gun == date(2027, 7, 12)
+
+
+def test_yaz_tatile_denk_gelen_izinli_gun_reddedilir(takvim):
+    # 15 Temmuz 2027 perşembe resmi tatil.
+    sonuc = yaz_baslangic_kontrol(date(2027, 7, 15), BUTUNLEME_SON, takvim, hoca_izni=True)
+    assert sonuc.kodlar() == {"is_gunu_degil"}
+    assert sonuc.sorunlar[0].uygun_ilk_gun == date(2027, 7, 16)
 
 
 def test_tatili_girilmemis_yil_hesaplanmaz(takvim):
