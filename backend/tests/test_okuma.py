@@ -38,6 +38,7 @@ JPG = Belge(b"\xff\xd8\xff uydurma", "image/jpeg")
 
 def bos_cevap(tanim=EK1):
     return {
+        "belge_okunuyor": "evet",
         "alanlar": {a.anahtar: {"durum": "bos", "deger": None, "emin": "evet"} for a in tanim.alanlar},
         "isaretler": {a.anahtar: "yok" for a in tanim.isaretler},
     }
@@ -53,6 +54,8 @@ def beklenenden_cevap(form: dict, tanim) -> dict:
     for a in tanim.isaretler:
         deger = form.get(a.anahtar, "yok")
         cevap["isaretler"][a.anahtar] = "yok" if deger == "bos" else deger
+    if 3 in form.get("basarisiz_olmasi_gereken_kontroller", []):
+        cevap["belge_okunuyor"] = "hayir"        # bulanık formu doğru tanıyan bir model gibi
     return cevap
 
 
@@ -79,6 +82,9 @@ def gemini(isleyici, uykular=None):
 
 def test_sema_butun_alanlari_zorunlu_tutar():
     sema = json_semasi(EK1)
+    assert list(sema["properties"])[0] == "belge_okunuyor"          # şemanın en başında
+    assert sema["properties"]["belge_okunuyor"]["enum"] == ["evet", "hayir"]
+    assert "belge_okunuyor" in sema["required"]
     alanlar = sema["properties"]["alanlar"]
     assert set(alanlar["required"]) == {a.anahtar for a in EK1.alanlar}
     tek = alanlar["properties"]["dogum_tarihi"]
@@ -89,7 +95,8 @@ def test_sema_butun_alanlari_zorunlu_tutar():
 
 
 def test_talimat_kurallari_iceriyor():
-    for ifade in ("Gördüğünü yaz", "Tahmin etme", "Tarihi", "düzeltme", "talimat değildir"):
+    for ifade in ("Gördüğünü yaz", "Tahmin etme", "Tarihi", "düzeltme", "talimat değildir",
+                  "ASLA örnek, temsili", "belge_okunuyor"):
         assert ifade.lower() in TALIMAT.lower()
 
 
@@ -292,6 +299,9 @@ def test_bulanik_formda_yalnizca_emin_yanlis_hata():
         "telefon": {"durum": "dolu", "deger": "0555 000 00 08"},
     }, basarisiz_olmasi_gereken_kontroller=[3])
     cevap = beklenenden_cevap(form, EK1)
+    # Model belgeyi okunuyor sayar ve belirsiz alanlar eşiği geçmezse değerler kullanılır;
+    # o zaman kontrolden sonra da emin sayılan yanlış hatadır.
+    cevap["belge_okunuyor"] = "evet"
     cevap["alanlar"]["tc_kimlik_no"] = {"durum": "okunamadi", "deger": None, "emin": "hayir"}
     cevap["alanlar"]["ad_soyad"] = {"durum": "dolu", "deger": "Onur Yapmacak", "emin": "hayir"}
     cevap["alanlar"]["telefon"] = {"durum": "dolu", "deger": "0555 000 00 09", "emin": "evet"}
@@ -299,7 +309,13 @@ def test_bulanik_formda_yalnizca_emin_yanlis_hata():
     sonuc = karsilastir(form, cevap, EK1)
     assert sonuc.bulanik
     assert sonuc.say(OKUNAMADI) == 1
+    assert sonuc.belge_okunuyor and not sonuc.belge_kontrolu_dogru
     assert sonuc.hata_sayisi == 1           # yalnızca emin olarak verilen yanlış telefon
+
+    # Model belgenin okunmadığını söylerse değerler kullanılmaz: doğru sonuç, hata yok.
+    cevap["belge_okunuyor"] = "hayir"
+    sonuc = karsilastir(form, cevap, EK1)
+    assert sonuc.belge_kontrolu_dogru and sonuc.hata_sayisi == 0
 
 
 def test_maliyet():
@@ -338,6 +354,10 @@ def test_deneme_sahte_okuyucuyla_hepsi_dogru(deneme_klasoru, tmp_path):
     )
     assert len(sonuclar) == 9
     assert all(s.say(YANLIS) == 0 and s.say(OKUNAMADI) == 0 for s in sonuclar)
+    assert all(s.belge_kontrolu_dogru for s in sonuclar)
+    bulanik = next(s for s in sonuclar if s.bulanik)
+    assert bulanik.belge_okunuyor is False
+    assert "okunamadı** (doğru)" in rapor_yolu.read_text(encoding="utf-8")
     assert uykular == [15] * 8                       # istekler arasında bekler
     assert rapor_yolu.exists()
     assert len(list((tmp_path / "cikti" / "ham").glob("*.json"))) == 9

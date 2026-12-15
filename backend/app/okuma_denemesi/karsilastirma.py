@@ -1,8 +1,10 @@
 """Okuma sonucunu beklenen.json ile karşılaştırır.
 
-Tarih, telefon, IBAN, tutar ve boşluk farkları biçim farkıdır; hata sayılmaz.
-08 numaralı bulanık formda "okunamadi" demek doğrudur; yalnızca emin olarak verilen
-yanlış değer hatadır.
+Tarih, telefon, IBAN, tutar, boşluk ve Türkçe büyük/küçük harf farkları biçim farkıdır;
+hata sayılmaz.
+
+Her formda belge kontrolü de yapılır (app.okuma.kontrol). 08 numaralı bulanık formun
+"okunamadı" çıkması doğru sonuçtur; o zaman okunan değerler kullanılmaz ve hata sayılmaz.
 """
 
 import re
@@ -10,6 +12,7 @@ from dataclasses import dataclass, field
 from datetime import date
 
 from app.okuma.alanlar import BelgeTanimi
+from app.okuma.kontrol import VARSAYILAN_ESIK_YUZDE, alani_degerlendir, belge_kontrolu
 
 DOGRU, YANLIS, OKUNAMADI = "dogru", "yanlis", "okunamadi"
 
@@ -22,6 +25,11 @@ def _bosluksuz(metin: str) -> str:
 
 def _tek_bosluk(metin: str) -> str:
     return re.sub(r"\s+", " ", metin).strip()
+
+
+def tr_kucuk(metin: str) -> str:
+    """Türkçe küçük harf: İ -> i, I -> ı (Python'un lower() fonksiyonu bunu yanlış yapar)."""
+    return metin.replace("İ", "i").replace("I", "ı").lower()
 
 
 def tarih_coz(metin: str) -> date | None:
@@ -80,6 +88,8 @@ def degerler_ayni(beklenen: str, okunan: str, tur: str) -> tuple[bool, bool]:
         return True, beklenen != okunan
     if _bosluksuz(beklenen) == _bosluksuz(okunan):
         return True, True
+    if tr_kucuk(_bosluksuz(beklenen)) == tr_kucuk(_bosluksuz(okunan)):
+        return True, True
     if tur == "tarih":
         b, o = tarih_coz(beklenen), tarih_coz(okunan)
         return (b is not None and b == o), True
@@ -105,13 +115,21 @@ class Kalem:
     okunan: str | None
     beklenen_durum: str
     okunan_durum: str
-    emin: bool
+    emin: bool                # modelin dediği
     sonuc: str                # dogru / yanlis / okunamadi
     bicim_farki: bool = False
+    kod_emin: bool | None = None   # kod kontrolünden sonra (biçim tutmuyorsa emin değil)
 
     @property
     def emin_ama_yanlis(self) -> bool:
+        """Model emin dedi ama yanlış."""
         return self.sonuc == YANLIS and self.emin
+
+    @property
+    def kontrolden_sonra_emin_ama_yanlis(self) -> bool:
+        """Kod kontrolünden sonra da emin sayılan yanlış değer: EK-3'e sarı olmadan geçerdi."""
+        emin = self.emin if self.kod_emin is None else self.kod_emin
+        return self.sonuc == YANLIS and emin
 
 
 @dataclass
@@ -121,11 +139,22 @@ class FormSonucu:
     bulanik: bool
     kalemler: list[Kalem] = field(default_factory=list)
     hata: str | None = None
+    servis_hatasi: bool = False
+    belge_okunuyor: bool | None = None       # kod belge kontrolünün sonucu
+    belge_nedenleri: list[str] = field(default_factory=list)
     sure_sn: float = 0.0
     giris_token: int = 0
     cikis_token: int = 0
     dusunme_token: int = 0
+    goruntu_token: int = 0
     deneme_sayisi: int = 0
+
+    @property
+    def belge_kontrolu_dogru(self) -> bool | None:
+        """Bulanık form okunamadı, diğerleri okunuyor çıkmalı."""
+        if self.belge_okunuyor is None:
+            return None
+        return self.belge_okunuyor != self.bulanik
 
     def say(self, sonuc: str) -> int:
         return sum(k.sonuc == sonuc for k in self.kalemler)
@@ -139,9 +168,16 @@ class FormSonucu:
         return sum(k.bicim_farki and k.sonuc == DOGRU for k in self.kalemler)
 
     @property
+    def kontrolden_sonra_emin_ama_yanlis(self) -> int:
+        return sum(k.kontrolden_sonra_emin_ama_yanlis for k in self.kalemler)
+
+    @property
     def hata_sayisi(self) -> int:
-        """Bulanık formda yalnızca emin olarak verilen yanlışlar; diğerlerinde bütün yanlışlar."""
-        return self.emin_ama_yanlis if self.bulanik else self.say(YANLIS)
+        """Bulanık form okunamadı çıktıysa hata yoktur (değerler kullanılmaz). Okunuyor çıktıysa
+        kod kontrolünden sonra emin sayılan yanlışlar hatadır. Diğer formlarda bütün yanlışlar."""
+        if self.bulanik:
+            return 0 if self.belge_okunuyor is False else self.kontrolden_sonra_emin_ama_yanlis
+        return self.say(YANLIS)
 
 
 def bulanik_mi(form: dict) -> bool:
@@ -161,8 +197,13 @@ def _beklenen_isaret(deger: str) -> str:
     return "yok" if deger == "bos" else deger
 
 
-def karsilastir(form: dict, okunan: dict, tanim: BelgeTanimi) -> FormSonucu:
+def karsilastir(
+    form: dict, okunan: dict, tanim: BelgeTanimi, esik_yuzde: float = VARSAYILAN_ESIK_YUZDE
+) -> FormSonucu:
     sonuc = FormSonucu(dosya=form["dosya"], belge=form["belge"], bulanik=bulanik_mi(form))
+    kontrol = belge_kontrolu(okunan, tanim, esik_yuzde)
+    sonuc.belge_okunuyor = kontrol.okunuyor
+    sonuc.belge_nedenleri = kontrol.nedenler
     beklenenler = _beklenen_alanlar(form, tanim)
 
     for alan in tanim.alanlar:
@@ -173,6 +214,7 @@ def karsilastir(form: dict, okunan: dict, tanim: BelgeTanimi) -> FormSonucu:
         emin = o["emin"] == "evet"
         b_deger = None if b.get("deger") is None else str(b["deger"])
         kalem = Kalem(alan.anahtar, "alan", b_deger, o["deger"], b["durum"], o["durum"], emin, YANLIS)
+        kalem.kod_emin = alani_degerlendir(alan.anahtar, o).emin
 
         if o["durum"] == "okunamadi":
             kalem.sonuc = OKUNAMADI

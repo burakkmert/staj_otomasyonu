@@ -1,0 +1,200 @@
+{
+  "aciklama": "gemini-3.5-flash-lite'ın 15 Aralık 2026 okuma denemesinde EK-1_08 bulanık fotoğrafa verdiği gerçek cevap. O sürümde şemada belge_okunuyor yoktu. Değerlerin çoğu model tarafından uydurulmuş.",
+  "okunan": {
+    "alanlar": {
+      "dokuman_no": {
+        "durum": "dolu",
+        "deger": "FR-0129",
+        "emin": "hayir"
+      },
+      "revizyon_no": {
+        "durum": "dolu",
+        "deger": "04",
+        "emin": "evet"
+      },
+      "revizyon_tarihi": {
+        "durum": "dolu",
+        "deger": "13.04.2023",
+        "emin": "hayir"
+      },
+      "tc_kimlik_no": {
+        "durum": "dolu",
+        "deger": "12345678901",
+        "emin": "hayir"
+      },
+      "ad_soyad": {
+        "durum": "dolu",
+        "deger": "AHMET YILMAZ",
+        "emin": "hayir"
+      },
+      "dogum_tarihi": {
+        "durum": "dolu",
+        "deger": "01.01.2000",
+        "emin": "hayir"
+      },
+      "ogrenci_no": {
+        "durum": "dolu",
+        "deger": "202012345",
+        "emin": "hayir"
+      },
+      "onceki_stajlar": {
+        "durum": "bos",
+        "deger": null,
+        "emin": "evet"
+      },
+      "eposta": {
+        "durum": "dolu",
+        "deger": "ogrenci@email.com",
+        "emin": "hayir"
+      },
+      "telefon": {
+        "durum": "dolu",
+        "deger": "05555555555",
+        "emin": "hayir"
+      },
+      "bolum": {
+        "durum": "dolu",
+        "deger": "İnşaat",
+        "emin": "hayir"
+      },
+      "isyeri_adi": {
+        "durum": "dolu",
+        "deger": "Örnek İnşaat",
+        "emin": "hayir"
+      },
+      "faaliyet_alani": {
+        "durum": "dolu",
+        "deger": "Proje Mühendisliği",
+        "emin": "hayir"
+      },
+      "isyeri_telefon": {
+        "durum": "dolu",
+        "deger": "02120000000",
+        "emin": "hayir"
+      },
+      "faks": {
+        "durum": "dolu",
+        "deger": "02120000001",
+        "emin": "hayir"
+      },
+      "isyeri_eposta": {
+        "durum": "dolu",
+        "deger": "info@sirket.com",
+        "emin": "hayir"
+      },
+      "calisan_sayisi": {
+        "durum": "dolu",
+        "deger": "50",
+        "emin": "hayir"
+      },
+      "muhendis_sayisi_alani": {
+        "durum": "dolu",
+        "deger": "5",
+        "emin": "hayir"
+      },
+      "yurt_disi": {
+        "durum": "dolu",
+        "deger": "H",
+        "emin": "hayir"
+      },
+      "staj_baslama": {
+        "durum": "dolu",
+        "deger": "01.07.2024",
+        "emin": "hayir"
+      },
+      "staj_bitis": {
+        "durum": "dolu",
+        "deger": "01.08.2024",
+        "emin": "hayir"
+      },
+      "staj_turu_gun_sayisi": {
+        "durum": "dolu",
+        "deger": "Şantiye Stajı - 20 Gün",
+        "emin": "hayir"
+      },
+      "cumartesi": {
+        "durum": "dolu",
+        "deger": "E",
+        "emin": "hayir"
+      },
+      "ucret_aliyor_mu": {
+        "durum": "dolu",
+        "deger": "E",
+        "emin": "hayir"
+      },
+      "yetkili_ad": {
+        "durum": "dolu",
+        "deger": "Mehmet DEMİR",
+        "emin": "hayir"
+      },
+      "yetkili_unvan": {
+        "durum": "dolu",
+        "deger": "Proje Müdürü",
+        "emin": "hayir"
+      },
+      "yetkili_eposta": {
+        "durum": "dolu",
+        "deger": "m.demir@sirket.com",
+        "emin": "hayir"
+      },
+      "yetkili_telefon": {
+        "durum": "dolu",
+        "deger": "05320000000",
+        "emin": "hayir"
+      },
+      "ogrenci_onay_tarihi": {
+        "durum": "dolu",
+        "deger": "01.06.2024",
+        "emin": "hayir"
+      }
+    },
+    "isaretler": {
+      "isyeri_imzasi": "var",
+      "isyeri_kasesi": "var",
+      "ogrenci_imzasi": "var",
+      "komisyon_onayi": "yok"
+    }
+  },
+  "ham_cevap": {
+    "status": "completed",
+    "usage": {
+      "total_tokens": 3516,
+      "total_input_tokens": 2086,
+      "input_tokens_by_modality": [
+        {
+          "modality": "image",
+          "tokens": 1092
+        },
+        {
+          "modality": "text",
+          "tokens": 994
+        }
+      ],
+      "total_cached_tokens": 0,
+      "total_output_tokens": 1430,
+      "total_tool_use_tokens": 0,
+      "total_thought_tokens": 0,
+      "initial_input_tokens": 2086
+    },
+    "created": "2026-12-15T22:24:46Z",
+    "updated": "2026-12-15T22:24:46Z",
+    "service_tier": "standard",
+    "steps": [
+      {
+        "signature": "EqQBCqEBAVjVB3tuj9LFKPdAYRmxIEU/7OxWacTyxdv6hqCc8KO4cCSn3Thr0sloiSmxsnRvOgxOCncJJOsdmlincDgN14h1pV8PruJ7fD+5ywrUv+jOHNxuGi3Qz+5TAe5dNdzJu6D4ji/FDdj3TMaa3fLbHNs/0lEoXadU0NGOZkpR2c7korjwaa6Yn7lSArm/vRLx7fq5GMmLhVrQVpaMQm5AqOk=",
+        "type": "thought"
+      },
+      {
+        "content": [
+          {
+            "text": "{\n  \"alanlar\": {\n    \"dokuman_no\": {\n      \"durum\": \"dolu\",\n      \"deger\": \"FR-0129\",\n      \"emin\": \"hayir\"\n    },\n    \"revizyon_no\": {\n      \"durum\": \"dolu\",\n      \"deger\": \"04\",\n      \"emin\": \"evet\"\n    },\n    \"revizyon_tarihi\": {\n      \"durum\": \"dolu\",\n      \"deger\": \"13.04.2023\",\n      \"emin\": \"hayir\"\n    },\n    \"tc_kimlik_no\": {\n      \"durum\": \"dolu\",\n      \"deger\": \"12345678901\",\n      \"emin\": \"hayir\"\n    },\n    \"ad_soyad\": {\n      \"durum\": \"dolu\",\n      \"deger\": \"AHMET YILMAZ\",\n      \"emin\": \"hayir\"\n    },\n    \"dogum_tarihi\": {\n      \"durum\": \"dolu\",\n      \"deger\": \"01.01.2000\",\n      \"emin\": \"hayir\"\n    },\n    \"ogrenci_no\": {\n      \"durum\": \"dolu\",\n      \"deger\": \"202012345\",\n      \"emin\": \"hayir\"\n    },\n    \"onceki_stajlar\": {\n      \"durum\": \"bos\",\n      \"deger\": null,\n      \"emin\": \"evet\"\n    },\n    \"eposta\": {\n      \"durum\": \"dolu\",\n      \"deger\": \"ogrenci@email.com\",\n      \"emin\": \"hayir\"\n    },\n    \"telefon\": {\n      \"durum\": \"dolu\",\n      \"deger\": \"05555555555\",\n      \"emin\": \"hayir\"\n    },\n    \"bolum\": {\n      \"durum\": \"dolu\",\n      \"deger\": \"İnşaat\",\n      \"emin\": \"hayir\"\n    },\n    \"isyeri_adi\": {\n      \"durum\": \"dolu\",\n      \"deger\": \"Örnek İnşaat\",\n      \"emin\": \"hayir\"\n    },\n    \"faaliyet_alani\": {\n      \"durum\": \"dolu\",\n      \"deger\": \"Proje Mühendisliği\",\n      \"emin\": \"hayir\"\n    },\n    \"isyeri_telefon\": {\n      \"durum\": \"dolu\",\n      \"deger\": \"02120000000\",\n      \"emin\": \"hayir\"\n    },\n    \"faks\": {\n      \"durum\": \"dolu\",\n      \"deger\": \"02120000001\",\n      \"emin\": \"hayir\"\n    },\n    \"isyeri_eposta\": {\n      \"durum\": \"dolu\",\n      \"deger\": \"info@sirket.com\",\n      \"emin\": \"hayir\"\n    },\n    \"calisan_sayisi\": {\n      \"durum\": \"dolu\",\n      \"deger\": \"50\",\n      \"emin\": \"hayir\"\n    },\n    \"muhendis_sayisi_alani\": {\n      \"durum\": \"dolu\",\n      \"deger\": \"5\",\n      \"emin\": \"hayir\"\n    },\n    \"yurt_disi\": {\n      \"durum\": \"dolu\",\n      \"deger\": \"H\",\n      \"emin\": \"hayir\"\n    },\n    \"staj_baslama\": {\n      \"durum\": \"dolu\",\n      \"deger\": \"01.07.2024\",\n      \"emin\": \"hayir\"\n    },\n    \"staj_bitis\": {\n      \"durum\": \"dolu\",\n      \"deger\": \"01.08.2024\",\n      \"emin\": \"hayir\"\n    },\n    \"staj_turu_gun_sayisi\": {\n      \"durum\": \"dolu\",\n      \"deger\": \"Şantiye Stajı - 20 Gün\",\n      \"emin\": \"hayir\"\n    },\n    \"cumartesi\": {\n      \"durum\": \"dolu\",\n      \"deger\": \"E\",\n      \"emin\": \"hayir\"\n    },\n    \"ucret_aliyor_mu\": {\n      \"durum\": \"dolu\",\n      \"deger\": \"E\",\n      \"emin\": \"hayir\"\n    },\n    \"yetkili_ad\": {\n      \"durum\": \"dolu\",\n      \"deger\": \"Mehmet DEMİR\",\n      \"emin\": \"hayir\"\n    },\n    \"yetkili_unvan\": {\n      \"durum\": \"dolu\",\n      \"deger\": \"Proje Müdürü\",\n      \"emin\": \"hayir\"\n    },\n    \"yetkili_eposta\": {\n      \"durum\": \"dolu\",\n      \"deger\": \"m.demir@sirket.com\",\n      \"emin\": \"hayir\"\n    },\n    \"yetkili_telefon\": {\n      \"durum\": \"dolu\",\n      \"deger\": \"05320000000\",\n      \"emin\": \"hayir\"\n    },\n    \"ogrenci_onay_tarihi\": {\n      \"durum\": \"dolu\",\n      \"deger\": \"01.06.2024\",\n      \"emin\": \"hayir\"\n    }\n  },\n  \"isaretler\": {\n    \"isyeri_imzasi\": \"var\",\n    \"isyeri_kasesi\": \"var\",\n    \"ogrenci_imzasi\": \"var\",\n    \"komisyon_onayi\": \"yok\"\n  }\n}",
+            "type": "text"
+          }
+        ],
+        "type": "model_output"
+      }
+    ],
+    "object": "interaction",
+    "model": "gemini-3.5-flash-lite"
+  }
+}

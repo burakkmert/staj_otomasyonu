@@ -1,7 +1,7 @@
 .env
 .env.*
 !.env.example
-veri/
+/veri/
 *.db
 __pycache__/
 *.pyc
