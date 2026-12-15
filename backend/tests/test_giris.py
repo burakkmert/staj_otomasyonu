@@ -267,3 +267,37 @@ def test_baskan_profil_doldurmaz(istemci, sabit_kod):
     _giris(istemci, BASKAN, sabit_kod)
     profil = {"ad_soyad": "X", "ogrenci_no": "1", "telefon": "1"}
     assert istemci.put("/api/ben/profil", json=profil).status_code == 403
+
+
+# --- Profil: telefon değişir, ad soyad ve öğrenci no kilitli ----------------------
+
+PROFIL = {"ad_soyad": "Yeni Uydurma", "ogrenci_no": "2023000099", "telefon": "0555 000 00 99"}
+
+
+def test_ogrenci_telefonunu_degistirebilir(istemci, sabit_kod):
+    _giris(istemci, YENI, sabit_kod)
+    istemci.put("/api/ben/profil", json=PROFIL)
+    cevap = istemci.put("/api/ben/telefon", json={"telefon": "0555 000 00 98"})
+    assert cevap.status_code == 200
+    assert istemci.get("/api/ben").json()["telefon"] == "0555 000 00 98"
+
+
+def test_ad_soyad_ve_ogrenci_no_ilk_giristen_sonra_kilitli(istemci, sabit_kod):
+    _giris(istemci, YENI, sabit_kod)
+    istemci.put("/api/ben/profil", json=PROFIL)
+    degisik = {**PROFIL, "ad_soyad": "Başka Ad", "ogrenci_no": "2023000100"}
+    cevap = istemci.put("/api/ben/profil", json=degisik)
+    assert cevap.status_code == 409
+    assert "komisyon başkanı" in cevap.json()["detail"]
+    ben = istemci.get("/api/ben").json()
+    assert (ben["ad_soyad"], ben["ogrenci_no"]) == ("Yeni Uydurma", "2023000099")
+
+
+def test_bos_telefon_kabul_edilmez(istemci, sabit_kod):
+    _giris(istemci, YENI, sabit_kod)
+    assert istemci.put("/api/ben/telefon", json={"telefon": "   "}).status_code == 422
+
+
+def test_baskan_telefon_ucunu_kullanamaz(istemci, sabit_kod):
+    _giris(istemci, BASKAN, sabit_kod)
+    assert istemci.put("/api/ben/telefon", json={"telefon": "1"}).status_code == 403

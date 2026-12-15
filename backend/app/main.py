@@ -52,10 +52,15 @@ def profil_doldur(
 ) -> dict:
     """İlk girişte öğrenciye ad soyad, öğrenci no ve telefon sorulur.
 
-    Bilgiler yalnızca eksikken doldurulur; sonradan değiştirmenin kuralı henüz belirlenmedi.
+    Ad soyad ve öğrenci no ilk girişten sonra kilitlenir; düzeltmeyi komisyon başkanı yapar.
+    Telefon /api/ben/telefon ile her zaman değişir.
     """
     if not kullanici.profil_eksik:
-        raise HTTPException(409, "Bilgileriniz zaten kayıtlı.")
+        raise HTTPException(
+            409,
+            "Ad soyad ve öğrenci numarası kilitli; düzeltme için komisyon başkanına başvurun. "
+            "Telefonunuzu değiştirebilirsiniz.",
+        )
     degerler = {k: v.strip() for k, v in istek.model_dump().items()}
     if not all(degerler.values()):
         raise HTTPException(422, "Bütün alanları doldurun.")
@@ -63,6 +68,25 @@ def profil_doldur(
     kullanici.ad_soyad = degerler["ad_soyad"]
     kullanici.ogrenci_no = degerler["ogrenci_no"]
     kullanici.telefon = degerler["telefon"]
+    db.commit()
+    return _kullanici_bilgisi(kullanici)
+
+
+class TelefonIstegi(BaseModel):
+    telefon: str = Field(min_length=1, max_length=20)
+
+
+@app.put("/api/ben/telefon")
+def telefon_degistir(
+    istek: TelefonIstegi,
+    kullanici: Kullanici = Depends(rol_gerekli(Rol.ogrenci)),
+    db: Session = Depends(db_oturumu),
+) -> dict:
+    """Öğrenci telefonunu her zaman değiştirebilir."""
+    telefon = istek.telefon.strip()
+    if not telefon:
+        raise HTTPException(422, "Telefon numarasını yazın.")
+    kullanici.telefon = telefon
     db.commit()
     return _kullanici_bilgisi(kullanici)
 

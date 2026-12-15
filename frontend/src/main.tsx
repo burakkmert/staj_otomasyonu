@@ -1,6 +1,6 @@
 import { StrictMode, useEffect, useState, type FormEvent } from "react";
 import { createRoot } from "react-dom/client";
-import { ben, cikis, kodGir, kodIste, profilDoldur, type Kullanici } from "./api";
+import { ben, cikis, kodGir, kodIste, profilDoldur, telefonDegistir, type Kullanici } from "./api";
 import "./stil.css";
 
 const ROL_ADI: Record<string, string> = {
@@ -114,6 +114,36 @@ function IlkGiris({ kaydedildi }: { kaydedildi: (k: Kullanici) => void }) {
   );
 }
 
+function Telefon({ kullanici, degisti }: { kullanici: Kullanici; degisti: (k: Kullanici) => void }) {
+  const [telefon, setTelefon] = useState(kullanici.telefon ?? "");
+  const [mesaj, setMesaj] = useState("");
+  const [hata, setHata] = useState("");
+
+  async function gonder(e: FormEvent) {
+    e.preventDefault();
+    setHata("");
+    setMesaj("");
+    try {
+      degisti(await telefonDegistir(telefon));
+      setMesaj("Telefon kaydedildi.");
+    } catch (err) {
+      setHata((err as Error).message);
+    }
+  }
+
+  return (
+    <form onSubmit={gonder} className="satir">
+      <label>
+        Cep telefonu
+        <input type="tel" value={telefon} onChange={(e) => setTelefon(e.target.value)} required />
+      </label>
+      <button type="submit">Telefonu kaydet</button>
+      {mesaj && <p className="bilgi">{mesaj}</p>}
+      {hata && <p className="hata">{hata}</p>}
+    </form>
+  );
+}
+
 function Uygulama() {
   const [kullanici, setKullanici] = useState<Kullanici | null>(null);
   const [yukleniyor, setYukleniyor] = useState(true);
@@ -131,6 +161,15 @@ function Uygulama() {
       <h1>Hoş geldiniz</h1>
       <p>{kullanici.ad_soyad}</p>
       <p className="bilgi">{kullanici.eposta} · {ROL_ADI[kullanici.rol] ?? kullanici.rol}</p>
+      {kullanici.rol === "ogrenci" && (
+        <>
+          <p className="bilgi">
+            Öğrenci no: {kullanici.ogrenci_no}. Ad soyad ve öğrenci numarası değiştirilemez;
+            düzeltme için komisyon başkanına başvurun.
+          </p>
+          <Telefon kullanici={kullanici} degisti={setKullanici} />
+        </>
+      )}
       <button onClick={() => cikis().finally(() => setKullanici(null))}>Çıkış</button>
     </div>
   );

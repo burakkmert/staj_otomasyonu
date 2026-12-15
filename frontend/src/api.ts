@@ -37,3 +37,6 @@ export const cikis = () => istek("/api/giris/cikis");
 export const ben = () => istek<Kullanici>("/api/ben", undefined, "GET");
 
 export const profilDoldur = (profil: Profil) => istek<Kullanici>("/api/ben/profil", profil, "PUT");
+
+export const telefonDegistir = (telefon: string) =>
+  istek<Kullanici>("/api/ben/telefon", { telefon }, "PUT");
