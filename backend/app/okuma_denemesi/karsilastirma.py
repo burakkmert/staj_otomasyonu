@@ -11,8 +11,9 @@ import re
 from dataclasses import dataclass, field
 from datetime import date
 
+from app.metin import bolum_ayni, tr_kucuk
 from app.okuma.alanlar import BelgeTanimi
-from app.okuma.kontrol import VARSAYILAN_ESIK_YUZDE, alani_degerlendir, belge_kontrolu
+from app.okuma.kontrol import VARSAYILAN_ESIK_YUZDE, alani_degerlendir, belge_kontrolu, isaret_degerlendir
 
 DOGRU, YANLIS, OKUNAMADI = "dogru", "yanlis", "okunamadi"
 
@@ -27,13 +28,8 @@ def _tek_bosluk(metin: str) -> str:
     return re.sub(r"\s+", " ", metin).strip()
 
 
-def tr_kucuk(metin: str) -> str:
-    """Türkçe küçük harf: İ -> i, I -> ı (Python'un lower() fonksiyonu bunu yanlış yapar)."""
-    return metin.replace("İ", "i").replace("I", "ı").lower()
-
-
-def tarih_coz(metin: str) -> date | None:
-    metin = metin.strip()
+def tarih_coz(metin: str | None) -> date | None:
+    metin = (metin or "").strip()
     m = re.fullmatch(r"(\d{4})-(\d{1,2})-(\d{1,2})", metin)
     if m:
         y, a, g = map(int, m.groups())
@@ -90,6 +86,8 @@ def degerler_ayni(beklenen: str, okunan: str, tur: str) -> tuple[bool, bool]:
         return True, True
     if tr_kucuk(_bosluksuz(beklenen)) == tr_kucuk(_bosluksuz(okunan)):
         return True, True
+    if tur == "bolum" and bolum_ayni(beklenen, okunan):
+        return True, True          # "Bilgisayar" ile "Bilgisayar Mühendisliği" aynı bölüm
     if tur == "tarih":
         b, o = tarih_coz(beklenen), tarih_coz(okunan)
         return (b is not None and b == o), True
@@ -233,7 +231,8 @@ def karsilastir(
         if b_ham is None:
             continue
         b = _beklenen_isaret(b_ham)
-        o = okunan["isaretler"][isaret.anahtar]
+        # Kaşe "var" denip metni boşsa ya da firma adıyla uyuşmuyorsa kod "emin değil" sayar.
+        o = isaret_degerlendir(isaret.anahtar, okunan, tanim)
         if o == "emin_degil":
             durum = OKUNAMADI
         else:

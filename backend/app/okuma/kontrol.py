@@ -9,6 +9,9 @@ Belge kontrolü: şunlardan biri varsa belge "okunamadı" sayılır:
   O zaman okunan hiçbir değer kullanılmaz, EK-3'e geçmez, öğrenciden net bir dosya istenir.
   Doküman no net okunmuş ama tanınmıyorsa bu "okunamadı" değildir; 1 numaralı kontroldür.
 
+Kaşe kontrolü: model kaşe "var" dediği halde kaşede okunan metin boşsa ya da firma adıyla
+  uyuşmuyorsa kod bunu "emin değil" sayar; karar hocaya düşer.
+
 Alan kontrolü: emin değil ya da okunamadı denen alan EK-3'te boş ve sarı gelir, öğrenci yazar.
   Modelin okuduğu değer ayrıca saklanır, hoca görür. Biçimi tutmayan değer (SGK no 26 hane
   değil; TC, IBAN ya da vergi no kontrolü geçmiyor) model "evet" dese bile emin değil sayılır.
@@ -17,7 +20,8 @@ Alan kontrolü: emin değil ya da okunamadı denen alan EK-3'te boş ve sarı ge
 from dataclasses import dataclass, field
 
 from app.dogrulama import BICIM_KONTROLLERI
-from app.okuma.alanlar import BelgeTanimi
+from app.metin import kase_firmayla_uyusuyor
+from app.okuma.alanlar import BelgeTanimi, kaseler
 
 VARSAYILAN_ESIK_YUZDE = 20
 
@@ -116,3 +120,22 @@ def belge_kontrolu(veri: dict, tanim: BelgeTanimi, esik_yuzde: float = VARSAYILA
     else:
         kontrol.alanlar = alanlar
     return kontrol
+
+
+# Firma adının okunduğu alan, belge türüne göre
+FIRMA_ADI_ALANI = {"EK-1": "isyeri_adi", "EK-2": "firma_adi"}
+
+
+def isaret_degerlendir(anahtar: str, veri: dict, tanim: BelgeTanimi, firma_adi: str | None = None) -> str:
+    """İşaretin kod kontrolünden sonraki değeri: var / yok / emin_degil.
+
+    firma_adi verilmezse belgede okunan firma adı kullanılır.
+    """
+    deger = (veri.get("isaretler") or {}).get(anahtar, "emin_degil")
+    if deger != "var" or anahtar not in kaseler(tanim):
+        return deger
+    if firma_adi is None:
+        alan = (veri.get("alanlar") or {}).get(FIRMA_ADI_ALANI.get(tanim.belge, ""), {})
+        firma_adi = alan.get("deger")
+    metin = (veri.get("kase_metinleri") or {}).get(anahtar)
+    return deger if kase_firmayla_uyusuyor(metin, firma_adi) else "emin_degil"

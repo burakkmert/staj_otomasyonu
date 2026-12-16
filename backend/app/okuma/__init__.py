@@ -25,7 +25,7 @@ def okuyucu_olustur(ayar: Yapilandirma | None = None) -> Okuyucu:
 
         return ClaudeOkuyucu(ayar.staj_claude_key.get_secret_value(), ayar.okuma_modeli)
     if saglayici == "sahte":
-        from app.okuma.sahte import SahteOkuyucu
+        from app.okuma.sahte import SahteOkuyucu, ornek_form_cevaplayici
 
-        return SahteOkuyucu()
+        return SahteOkuyucu(ornek_form_cevaplayici(ayar.ornek_formlar_klasoru))
     raise OkumaHatasi(f"Bilinmeyen okuma sağlayıcısı: {saglayici!r} (gemini, claude ya da sahte olmalı).")

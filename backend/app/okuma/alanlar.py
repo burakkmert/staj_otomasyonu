@@ -11,7 +11,8 @@ from dataclasses import dataclass
 class Alan:
     anahtar: str
     aciklama: str
-    # Karşılaştırmada biçim farkını tanımak için: metin, tarih, telefon, iban, tutar
+    # Karşılaştırmada biçim farkını tanımak için: metin, tarih, telefon, iban, tutar, bolum.
+    # İşaretlerde "kase": kaşe de aranır, kaşede okunan metin ayrıca istenir.
     tur: str = "metin"
 
 
@@ -41,7 +42,7 @@ EK1 = BelgeTanimi(
         Alan("onceki_stajlar", "'Daha Önce kabul edilen Staj Gün Sayıları ve Türleri' kutusu"),
         Alan("eposta", "'E-Posta Adresi / Telefon No' satırındaki e-posta adresi"),
         Alan("telefon", "'E-Posta Adresi / Telefon No' satırındaki telefon numarası", "telefon"),
-        Alan("bolum", "Formun giriş metninde öğrencinin öğrenim gördüğü bölümün adı (ör. '... Mühendisliği Bölümünde' ifadesindeki ilk kelime)"),
+        Alan("bolum", "Formun giriş metninde öğrencinin öğrenim gördüğü bölümün adı (ör. '... Mühendisliği Bölümünde' ifadesindeki ilk kelime)", "bolum"),
         # STAJ YAPILAN YERİN
         Alan("isyeri_adi", "'Staj Yapılan Yerin' bölümünde 'Adı'"),
         Alan("faaliyet_alani", "'Faaliyet Alanı'"),
@@ -66,7 +67,7 @@ EK1 = BelgeTanimi(
     ),
     isaretler=(
         Alan("isyeri_imzasi", "'İmza / Kaşe' kutusunda işyeri yetkilisinin imzası"),
-        Alan("isyeri_kasesi", "'İmza / Kaşe' kutusunda işyerinin kaşesi (damga)"),
+        Alan("isyeri_kasesi", "'İmza / Kaşe' kutusunda işyerinin kaşesi (basılı damga)", "kase"),
         Alan("ogrenci_imzasi", "'Öğrencinin Onayı' bölümünde öğrencinin imzası"),
         Alan("komisyon_onayi", "'Bölüm Staj Komisyon Yetkilisi Onayı' bölümünde imza"),
     ),
@@ -81,7 +82,7 @@ EK2 = BelgeTanimi(
         Alan("tc_kimlik_no", "'T.C. Kimlik No'"),
         Alan("dogum_tarihi", "'Doğum Tarihi (Gün-Ay-Yıl)'", "tarih"),
         Alan("ogrenci_no", "'Öğrenci No'"),
-        Alan("bolum", "'Bölüm'"),
+        Alan("bolum", "'Bölüm'", "bolum"),
         Alan("telefon", "'Telefon ve E-posta' satırındaki telefon numarası", "telefon"),
         Alan("eposta", "'Telefon ve E-posta' satırındaki e-posta adresi"),
         # İŞLETME VE ZORUNLU STAJA AİT BİLGİLER
@@ -102,10 +103,15 @@ EK2 = BelgeTanimi(
     ),
     isaretler=(
         Alan("ucret_talebi_ogrenci_imzasi", "'Staj karşılığında firmadan ücret talep etmekteyim' satırında öğrencinin imzası"),
-        Alan("katki_talebi_firma_imza_kase", "'... hak talep etmekteyiz' satırında firma kaşesi ve yetkili imzası"),
+        Alan("katki_talebi_firma_imza_kase", "'... hak talep etmekteyiz' satırında firma kaşesi ve yetkili imzası", "kase"),
         Alan("alt_ogrenci_imzasi", "Sayfanın altında 'Stajyer Öğrenci Adı Soyadı İmza' kutusunda imza"),
-        Alan("alt_firma_imza_kase", "Sayfanın altında 'Firma Kaşe İmza Tarih' kutusunda kaşe ve imza"),
+        Alan("alt_firma_imza_kase", "Sayfanın altında 'Firma Kaşe İmza Tarih' kutusunda kaşe ve imza", "kase"),
     ),
 )
 
 BELGELER: dict[str, BelgeTanimi] = {b.belge: b for b in (EK1, EK2)}
+
+
+def kaseler(tanim: BelgeTanimi) -> list[str]:
+    """Kaşe aranan işaretlerin anahtarları; bunlarda kaşede okunan metin de istenir."""
+    return [a.anahtar for a in tanim.isaretler if a.tur == "kase"]

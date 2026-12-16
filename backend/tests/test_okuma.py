@@ -14,7 +14,7 @@ import pytest
 from app.okuma import okuyucu_olustur
 from app.okuma.alanlar import BELGELER, EK1, EK2
 from app.okuma.gemini import ADRES, GeminiOkuyucu, istek_govdesi
-from app.okuma.sahte import SahteOkuyucu
+from app.okuma.sahte import SahteOkuyucu, beklenenden_cevap, hepsi_bos
 from app.okuma.sema import TALIMAT, json_semasi
 from app.okuma.temel import Belge, GunlukSinirDoldu, OkumaHatasi
 from app.okuma_denemesi.__main__ import denemeyi_calistir
@@ -37,26 +37,7 @@ JPG = Belge(b"\xff\xd8\xff uydurma", "image/jpeg")
 
 
 def bos_cevap(tanim=EK1):
-    return {
-        "belge_okunuyor": "evet",
-        "alanlar": {a.anahtar: {"durum": "bos", "deger": None, "emin": "evet"} for a in tanim.alanlar},
-        "isaretler": {a.anahtar: "yok" for a in tanim.isaretler},
-    }
-
-
-def beklenenden_cevap(form: dict, tanim) -> dict:
-    """beklenen.json'daki bir formu, doğru okunmuş gibi cevaba çevirir."""
-    cevap = bos_cevap(tanim)
-    for anahtar, d in form["alanlar"].items():
-        cevap["alanlar"][anahtar] = {"durum": d["durum"], "deger": d.get("deger"), "emin": "evet"}
-    for ust in ("dokuman_no", "revizyon_no", "revizyon_tarihi"):
-        cevap["alanlar"][ust] = {"durum": "dolu", "deger": form[ust], "emin": "evet"}
-    for a in tanim.isaretler:
-        deger = form.get(a.anahtar, "yok")
-        cevap["isaretler"][a.anahtar] = "yok" if deger == "bos" else deger
-    if 3 in form.get("basarisiz_olmasi_gereken_kontroller", []):
-        cevap["belge_okunuyor"] = "hayir"        # bulanık formu doğru tanıyan bir model gibi
-    return cevap
+    return hepsi_bos(None, tanim)
 
 
 def gemini_cevabi(veri: dict, usage=None) -> dict:
@@ -231,7 +212,8 @@ def test_saglayici_ayardan_secilir():
 
 
 def test_varsayilan_saglayici_gemini():
-    assert Yapilandirma(jwt_gizli_anahtar="x").okuma_saglayici == "gemini"
+    # Testler OKUMA_SAGLAYICI=sahte ile çalışır; burada koddaki varsayılana bakılır.
+    assert Yapilandirma.model_fields["okuma_saglayici"].default == "gemini"
 
 
 # --- Biçim farkları ----------------------------------------------------------
@@ -254,7 +236,8 @@ def test_bicim_cozumleri():
 def _form(alanlar, **ek):
     form = {"dosya": "EK-1_99_deneme.pdf", "belge": "EK-1", "basarisiz_olmasi_gereken_kontroller": [],
             "dokuman_no": "KDYS.FR.0296", "revizyon_no": "01", "revizyon_tarihi": "2026-07-08",
-            "alanlar": alanlar, "isyeri_imzasi": "var", "isyeri_kasesi": "var",
+            "alanlar": {"isyeri_adi": {"durum": "dolu", "deger": "Deneme Uydurma Ltd. Şti."}, **alanlar},
+            "isyeri_imzasi": "var", "isyeri_kasesi": "var",
             "ogrenci_imzasi": "var", "komisyon_onayi": "bos"}
     form.update(ek)
     return form
@@ -298,7 +281,7 @@ def test_bulanik_formda_yalnizca_emin_yanlis_hata():
         "ad_soyad": {"durum": "dolu", "deger": "Onur Yapmacık"},
         "telefon": {"durum": "dolu", "deger": "0555 000 00 08"},
     }, basarisiz_olmasi_gereken_kontroller=[3])
-    cevap = beklenenden_cevap(form, EK1)
+    cevap = beklenenden_cevap({**form, "basarisiz_olmasi_gereken_kontroller": []}, EK1)
     # Model belgeyi okunuyor sayar ve belirsiz alanlar eşiği geçmezse değerler kullanılır;
     # o zaman kontrolden sonra da emin sayılan yanlış hatadır.
     cevap["belge_okunuyor"] = "evet"
@@ -353,8 +336,10 @@ def test_deneme_sahte_okuyucuyla_hepsi_dogru(deneme_klasoru, tmp_path):
         okuyucu, klasor, tmp_path / "cikti", bekleme_sn=15, uyu=uykular.append, yaz=lambda _: None
     )
     assert len(sonuclar) == 9
-    assert all(s.say(YANLIS) == 0 and s.say(OKUNAMADI) == 0 for s in sonuclar)
-    assert all(s.belge_kontrolu_dogru for s in sonuclar)
+    # Bulanık formda doğru davranan model hiçbir alanı okumaz; diğerlerinde her şey doğru.
+    assert all(s.say(YANLIS) == 0 for s in sonuclar)
+    assert all(s.say(OKUNAMADI) == 0 for s in sonuclar if not s.bulanik)
+    assert all(s.belge_kontrolu_dogru and s.hata_sayisi == 0 for s in sonuclar)
     bulanik = next(s for s in sonuclar if s.bulanik)
     assert bulanik.belge_okunuyor is False
     assert "okunamadı** (doğru)" in rapor_yolu.read_text(encoding="utf-8")
