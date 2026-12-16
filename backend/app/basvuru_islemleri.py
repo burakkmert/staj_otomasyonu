@@ -1,0 +1,553 @@
+"""Başvurunun iş kuralları: günler, belge, düzeltme, EK-3, onay, gönderim ve durum.
+
+Uç noktalar (app.basvuru_api) yalnızca bu fonksiyonları çağırır. Her değişiklikten sonra
+kontroller yeniden çalışır ve başvurunun durumu yeniden hesaplanır. Her durum geçişi,
+yükleme, düzeltme ve onay işlem kaydına kim, ne zaman, neden bilgisiyle yazılır.
+"""
+
+from dataclasses import dataclass
+from datetime import date
+
+from sqlalchemy import delete, select
+from sqlalchemy.orm import Session
+
+from app import ayarlar, saat
+from app.gecerli import BELIRSIZ, GecerliBelge, gecerli_belge
+from app.kontrol_listesi import donem_maddeleri
+from app.kontroller import ENGELLEYEN, Baglam, Kontrolcu, MaddeSonucu
+from app.modeller import (
+    OGRENCIDE_DURUMLAR,
+    AkademikTakvim,
+    Basvuru,
+    BasvuruDurumu,
+    Belge,
+    Donem,
+    IslemKaydi,
+    Izin,
+    KontrolSonucuKaydi,
+    Kullanici,
+    Onay,
+    StajTuru,
+)
+from app.takvim import bahar_butunlemesi_son_gun, takvimi_yukle
+from app.tarih import (
+    HAFTA_ICI,
+    HAFTA_ICI_VE_CUMARTESI,
+    PAZARTESI,
+    TakvimEksikHatasi,
+    bitis_hesapla,
+    yaz_baslangic_kontrol,
+)
+
+
+class IsKuraliHatasi(Exception):
+    """Öğrencinin isteği kurala uymuyor; mesaj öğrenciye gösterilir."""
+
+    def __init__(self, durum_kodu: int, mesaj: str, ayrinti: dict | None = None):
+        self.durum_kodu = durum_kodu
+        self.ayrinti = ayrinti or {}
+        super().__init__(mesaj)
+
+
+BELGE_TURLERI = ("EK-1", "EK-2")
+
+# EK-3 sütunları (güncel_ayarlar 6. bölüm). A (sıra no) Excel alınırken verilir.
+EK3_OGRENCI = [
+    ("B", "Adı soyadı", "EK-1", "ad_soyad"),
+    ("C", "T.C. kimlik no", "EK-1", "tc_kimlik_no"),
+    ("D", "Bölümü", "EK-1", "bolum"),
+    ("E", "Öğrenci numarası", "EK-1", "ogrenci_no"),
+    ("F", "Cep telefonu", "EK-1", "telefon"),
+    ("G", "Doğum tarihi", "EK-1", "dogum_tarihi"),
+    ("H", "Cumartesi dahil mi", "EK-1", "cumartesi"),
+    ("I", "Başlangıç tarihi", "EK-1", "staj_baslama"),
+    ("J", "Bitiş tarihi", "EK-1", "staj_bitis"),
+    ("K", "Gün sayısı", "EK-1", "gun_sayisi"),
+    ("L", "E-posta", "EK-1", "eposta"),
+    ("M", "Stajın adı", "EK-1", "staj_adi"),
+]
+# Yalnızca ücretli stajda; ücretsiz stajda işletme bölümü yoktur.
+EK3_ISLETME = [
+    ("N", "İşletme adı", "EK-1", "isyeri_adi"),
+    ("O", "İşletme adresi", "EK-2", "firma_adresi"),
+    ("P", "Çalışan sayısı", "EK-1", "calisan_sayisi"),
+    ("Q", "İlgili kişi telefonu", "EK-1", "yetkili_telefon"),
+    ("R", "Vergi numarası", "EK-2", "vergi_no"),
+    ("S", "Vergi dairesi", "EK-2", "vergi_dairesi"),
+    ("T", "Banka adı", "EK-2", "banka_sube"),
+    ("U", "IBAN", "EK-2", "iban"),
+]
+
+DURUM_METINLERI = {
+    "taslak": "Taslak", "eksik_var": "Eksik var", "onay_bekliyor": "Onay bekliyor",
+    "komisyonda": "Komisyonda", "duzeltme_istendi": "Düzeltme istendi", "onaylandi": "Onaylandı",
+    "buroda": "Büroda", "stajda": "Stajda", "belgeler_bekleniyor": "Belgeler bekleniyor",
+    "degerlendirmede": "Değerlendirmede", "tamamlandi": "Tamamlandı", "reddedildi": "Reddedildi",
+    "iptal": "İptal",
+}
+
+
+# --- işlem kaydı ------------------------------------------------------------------
+
+
+def islem_yaz(
+    db: Session, islem: str, *, kullanici_id: int | None, basvuru_id: int | None = None,
+    belge_id: int | None = None, eski=None, yeni=None, neden: str | None = None, ayrinti=None,
+) -> None:
+    db.add(IslemKaydi(
+        kullanici_id=kullanici_id, basvuru_id=basvuru_id, belge_id=belge_id, islem=islem,
+        eski=None if eski is None else str(eski)[:100], yeni=None if yeni is None else str(yeni)[:100],
+        neden=neden, ayrinti=ayrinti, zaman=saat.simdi(),
+    ))
+
+
+# --- dönem ve günler ----------------------------------------------------------------
+
+
+def yaz_donemi(db: Session, yil: int) -> Donem:
+    donem = db.scalar(select(Donem).where(Donem.yil == yil, Donem.staj_turu == StajTuru.yaz))
+    if donem is None:
+        raise IsKuraliHatasi(422, f"{yil} yaz stajı dönemi tanımlı değil.")
+    return donem
+
+
+def akademik_yil(yil: int) -> str:
+    return f"{yil - 1}-{yil}"
+
+
+def sayilan_gunler(cumartesi: bool) -> frozenset[int]:
+    return HAFTA_ICI_VE_CUMARTESI if cumartesi else HAFTA_ICI
+
+
+def gunleri_hesapla(db: Session, donem: Donem, baslangic: date, cumartesi: bool) -> tuple[date, bool]:
+    """Başlangıç gününü sabit kurallara göre kontrol eder, bitişi hesaplar.
+
+    Döner: (bitiş, hoca izni gerekiyor mu). Hafta sonu, tatil, bütünleme bitmeden başlangıç
+    gibi izinle de aşılamayan durumlarda hata verir; hata uygun ilk günü söyler.
+    """
+    takvim = takvimi_yukle(db)
+    butunleme = bahar_butunlemesi_son_gun(db, akademik_yil(donem.yil))
+    if butunleme is None:
+        raise IsKuraliHatasi(422, "Bahar bütünlemesinin tarihi takvimde yok; staj günü seçilemez.")
+    try:
+        sonuc = yaz_baslangic_kontrol(baslangic, butunleme, takvim, False, sayilan_gunler(cumartesi))
+        engel = [s for s in sonuc.sorunlar if s.kod != "izin_gerekli"]
+        if engel:
+            uygun = engel[0].uygun_ilk_gun
+            raise IsKuraliHatasi(422, engel[0].mesaj, {
+                "kod": engel[0].kod, "uygun_ilk_gun": uygun.isoformat() if uygun else None,
+            })
+        gun_sayisi = ayarlar.deger(db, donem.id, "staj_suresi_is_gunu")
+        bitis = bitis_hesapla(baslangic, takvim, sayilan_gunler(cumartesi), gun_sayisi)
+    except TakvimEksikHatasi as e:
+        raise IsKuraliHatasi(422, str(e)) from None
+    return bitis, baslangic.weekday() != PAZARTESI
+
+
+def _izni_guncelle(db: Session, basvuru: Basvuru, izin_gerekli: bool, kullanici_id: int) -> None:
+    """Pazartesi dışı gün için izin isteği açar; gün değişince eski bekleyen isteği iptal eder."""
+    bekleyenler = db.scalars(select(Izin).where(
+        Izin.basvuru_id == basvuru.id, Izin.tur == "farkli_gun", Izin.durum == "bekliyor"
+    )).all()
+    for izin in bekleyenler:
+        if not izin_gerekli or izin.istenen_gun != basvuru.baslangic:
+            izin.durum = "iptal"
+            islem_yaz(db, "izin_iptal", kullanici_id=kullanici_id, basvuru_id=basvuru.id,
+                      neden="Staj günü değişti.")
+    if izin_gerekli:
+        var = db.scalar(select(Izin).where(
+            Izin.basvuru_id == basvuru.id, Izin.tur == "farkli_gun",
+            Izin.istenen_gun == basvuru.baslangic, Izin.durum.in_(("bekliyor", "onaylandi")),
+        ))
+        if var is None:
+            db.add(Izin(
+                basvuru_id=basvuru.id, ogrenci_id=basvuru.ogrenci_id, tur="farkli_gun",
+                istenen_gun=basvuru.baslangic, durum="bekliyor",
+                aciklama="Staj pazartesi dışında bir günde başlıyor.",
+            ))
+            islem_yaz(db, "izin_istendi", kullanici_id=kullanici_id, basvuru_id=basvuru.id,
+                      yeni=basvuru.baslangic.isoformat(), neden="Pazartesi dışı başlangıç günü.")
+
+
+def basvuru_olustur(
+    db: Session, ogrenci: Kullanici, staj_turu: str, kacinci_staj: int, baslangic: date, cumartesi: bool,
+) -> Basvuru:
+    if staj_turu == StajTuru.donem_ici.value:
+        raise IsKuraliHatasi(422, "Dönem içi staj başvurusu henüz açık değil.")
+    if staj_turu != StajTuru.yaz.value:
+        raise IsKuraliHatasi(422, "Staj türü yaz ya da dönem içi olmalı.")
+    if ogrenci.profil_eksik:
+        raise IsKuraliHatasi(409, "Önce ad soyad, öğrenci numarası ve telefon bilgilerini doldur.")
+    donem = yaz_donemi(db, baslangic.year)
+    _kacinci_kontrol(db, donem, kacinci_staj)
+    bitis, izin_gerekli = gunleri_hesapla(db, donem, baslangic, cumartesi)
+    basvuru = Basvuru(
+        donem_id=donem.id, ogrenci_id=ogrenci.id, staj_turu=staj_turu, kacinci_staj=kacinci_staj,
+        baslangic=baslangic, bitis=bitis, cumartesi=cumartesi, durum=BasvuruDurumu.taslak.value,
+    )
+    db.add(basvuru)
+    db.flush()
+    islem_yaz(db, "basvuru_olusturuldu", kullanici_id=ogrenci.id, basvuru_id=basvuru.id,
+              yeni=BasvuruDurumu.taslak.value, ayrinti={"baslangic": baslangic.isoformat(),
+                                                       "bitis": bitis.isoformat(), "cumartesi": cumartesi})
+    _izni_guncelle(db, basvuru, izin_gerekli, ogrenci.id)
+    yeniden_kontrol(db, basvuru, ogrenci.id, "Başvuru oluşturuldu.")
+    return basvuru
+
+
+def _kacinci_kontrol(db: Session, donem: Donem, kacinci: int) -> None:
+    en_cok = ayarlar.deger(db, donem.id, "zorunlu_staj_sayisi")
+    if not 1 <= kacinci <= en_cok:
+        raise IsKuraliHatasi(422, f"Kaçıncı staj 1 ile {en_cok} arasında olmalı.")
+
+
+def gunleri_degistir(
+    db: Session, basvuru: Basvuru, ogrenci: Kullanici, kacinci_staj: int, baslangic: date, cumartesi: bool,
+) -> Basvuru:
+    _degistirilebilir_mi(basvuru)
+    donem = basvuru.donem
+    if baslangic.year != donem.yil:
+        donem = yaz_donemi(db, baslangic.year)
+    _kacinci_kontrol(db, donem, kacinci_staj)
+    bitis, izin_gerekli = gunleri_hesapla(db, donem, baslangic, cumartesi)
+    eski = f"{basvuru.baslangic.isoformat()} {basvuru.bitis.isoformat()} cmt:{basvuru.cumartesi}"
+    basvuru.donem_id, basvuru.kacinci_staj = donem.id, kacinci_staj
+    basvuru.baslangic, basvuru.bitis, basvuru.cumartesi = baslangic, bitis, cumartesi
+    db.flush()
+    db.refresh(basvuru, ["donem"])
+    islem_yaz(db, "gunler_degisti", kullanici_id=ogrenci.id, basvuru_id=basvuru.id, eski=eski,
+              yeni=f"{baslangic.isoformat()} {bitis.isoformat()} cmt:{cumartesi}")
+    _izni_guncelle(db, basvuru, izin_gerekli, ogrenci.id)
+    onay_sifirla(db, basvuru, ogrenci.id, "Staj günleri değişti.")
+    yeniden_kontrol(db, basvuru, ogrenci.id, "Staj günleri değişti.")
+    return basvuru
+
+
+def _degistirilebilir_mi(basvuru: Basvuru) -> None:
+    if BasvuruDurumu(basvuru.durum) not in OGRENCIDE_DURUMLAR:
+        raise IsKuraliHatasi(409, "Başvuru gönderildi; artık değişiklik yapamazsın.")
+
+
+# --- belgeler ---------------------------------------------------------------------
+
+
+def gecerli_belgeler(basvuru: Basvuru) -> dict[str, Belge]:
+    """Her türde son yüklenen belge geçerlidir; eskiler silinmez."""
+    sonuc: dict[str, Belge] = {}
+    for belge in sorted(basvuru.belgeler, key=lambda b: b.id):
+        sonuc[belge.tur] = belge
+    return sonuc
+
+
+def belge_ekle(
+    db: Session, basvuru: Basvuru, ogrenci: Kullanici, tur: str, dosya_adi: str, ozgun_ad: str | None,
+    ozet: str, mime: str, boyut: int,
+) -> Belge:
+    belge = Belge(
+        basvuru_id=basvuru.id, tur=tur, dosya_adi=dosya_adi, ozgun_ad=ozgun_ad, ozet=ozet,
+        mime_turu=mime, boyut=boyut, yukleyen_id=ogrenci.id, yukleme=saat.simdi(), okuma_durumu="sirada",
+    )
+    db.add(belge)
+    db.flush()
+    db.refresh(basvuru, ["belgeler"])
+    islem_yaz(db, "belge_yuklendi", kullanici_id=ogrenci.id, basvuru_id=basvuru.id, belge_id=belge.id,
+              yeni=tur, ayrinti={"boyut": boyut, "tur": mime})
+    onay_sifirla(db, basvuru, ogrenci.id, f"{tur} yeniden yüklendi.")
+    yeniden_kontrol(db, basvuru, ogrenci.id, f"{tur} yüklendi.")
+    return belge
+
+
+def belge_yuklenebilir_mi(db: Session, basvuru: Basvuru, tur: str) -> None:
+    _degistirilebilir_mi(basvuru)
+    if tur not in BELGE_TURLERI:
+        raise IsKuraliHatasi(422, "Belge türü EK-1 ya da EK-2 olmalı.")
+    if tur == "EK-2" and not ayarlar.acik_mi(db, basvuru.donem_id, "ek2"):
+        raise IsKuraliHatasi(409, "Bu dönemde EK-2 istenmiyor.")
+
+
+# --- düzeltme ---------------------------------------------------------------------
+
+
+def duzelt(db: Session, basvuru: Basvuru, ogrenci: Kullanici, tur: str, alan: str, deger: str | None) -> None:
+    """Öğrenci "yanlış okunmuş" deyip doğrusunu yazar ya da "formumda var" der.
+
+    deger None ise düzeltme geri alınır. Okunan değer her zaman saklı kalır; düzeltilen
+    bilgi yeniden kontrol edilir ve hocaya okunan değerle birlikte işaretli gider.
+    """
+    from app.gecerli import duzeltilebilir_alanlar, duzeltilebilir_isaretler
+
+    _degistirilebilir_mi(basvuru)
+    belge = gecerli_belgeler(basvuru).get(tur)
+    if belge is None:
+        raise IsKuraliHatasi(404, f"{tur} yüklenmemiş.")
+    gb = gecerli_belge(belge, _esik(db, basvuru))
+    if gb.okunuyor is None:
+        raise IsKuraliHatasi(409, f"{tur} henüz okunmadı.")
+    if not gb.okunuyor:
+        raise IsKuraliHatasi(409, f"{tur} okunamadı; düzeltme yerine net bir belge yükle.")
+    isaret_mi = alan in duzeltilebilir_isaretler(tur)
+    if not isaret_mi and alan not in duzeltilebilir_alanlar(tur):
+        raise IsKuraliHatasi(422, f"{tur} belgesinde '{alan}' adlı bir bilgi yok.")
+    if deger is not None:
+        deger = deger.strip()
+        if isaret_mi and deger != "var":
+            raise IsKuraliHatasi(422, "İmza ve kaşe için yalnızca \"formumda var\" denebilir.")
+        if not deger:
+            raise IsKuraliHatasi(422, "Doğru değeri yaz.")
+        if len(deger) > 300:
+            raise IsKuraliHatasi(422, "Değer çok uzun.")
+
+    okuma = belge.okuma
+    duzeltmeler = dict(okuma.duzeltmeler or {})
+    eski = duzeltmeler.get(alan, {}).get("deger")
+    okunan = gb.isaretler[alan].okunan if isaret_mi else gb.alanlar[alan].okunan
+    if deger is None:
+        duzeltmeler.pop(alan, None)
+    else:
+        duzeltmeler[alan] = {"deger": deger, "zaman": saat.simdi().isoformat()}
+    okuma.duzeltmeler = duzeltmeler        # JSON alanı yeni nesneyle değişince kaydedilir
+    islem_yaz(db, "duzeltme" if deger is not None else "duzeltme_geri_alindi", kullanici_id=ogrenci.id,
+              basvuru_id=basvuru.id, belge_id=belge.id, eski=eski, yeni=deger,
+              ayrinti={"belge": tur, "alan": alan, "okunan": okunan})
+    onay_sifirla(db, basvuru, ogrenci.id, f"{tur} bilgisi düzeltildi.")
+    yeniden_kontrol(db, basvuru, ogrenci.id, f"{tur} bilgisi düzeltildi.")
+
+
+# --- bağlam, kontroller ve durum -----------------------------------------------------
+
+
+def _esik(db: Session, basvuru: Basvuru) -> float:
+    return ayarlar.deger(db, basvuru.donem_id, "belge_okunamadi_esik_yuzde")
+
+
+@dataclass
+class Durum:
+    ek1: GecerliBelge | None
+    ek2: GecerliBelge | None
+    sonuclar: list[MaddeSonucu]
+    gecerli_onay: Onay | None
+
+
+def gecerli_onay(db: Session, basvuru: Basvuru) -> Onay | None:
+    return db.scalar(select(Onay).where(Onay.basvuru_id == basvuru.id, Onay.gecerli.is_(True))
+                     .order_by(Onay.id.desc()))
+
+
+def _baglam(db: Session, basvuru: Basvuru, ek1, ek2, onay) -> Baglam:
+    donem = basvuru.donem
+    yil = donem.yil
+    guz = db.scalar(select(AkademikTakvim).where(
+        AkademikTakvim.akademik_yil == f"{yil}-{yil + 1}", AkademikTakvim.olay == "guz_yariyili"
+    ))
+    izinler = db.scalars(select(Izin).where(Izin.basvuru_id == basvuru.id, Izin.durum == "onaylandi")).all()
+    digerleri = db.scalars(select(Basvuru).where(
+        Basvuru.ogrenci_id == basvuru.ogrenci_id, Basvuru.id != basvuru.id,
+        Basvuru.durum.notin_((BasvuruDurumu.iptal.value, BasvuruDurumu.reddedildi.value)),
+    )).all()
+    ogrenci = basvuru.ogrenci
+    asgari = ayarlar.deger(db, donem.id, "net_asgari_ucret")
+    return Baglam(
+        kacinci_staj=basvuru.kacinci_staj, baslangic=basvuru.baslangic, bitis=basvuru.bitis,
+        cumartesi=basvuru.cumartesi, hesap_ad=ogrenci.ad_soyad, hesap_no=ogrenci.ogrenci_no,
+        ek1=ek1, ek2=ek2, takvim=takvimi_yukle(db),
+        butunleme_son_gun=bahar_butunlemesi_son_gun(db, akademik_yil(yil)),
+        guz_baslangic=guz.baslangic if guz else None, bugun=saat.bugun(),
+        acilis=donem.acilis, kapanis=donem.kapanis,
+        onceden_gonderildi=basvuru.gonderim_zamani is not None,
+        gec_basvuru_izni=any(i.tur == "gec_basvuru" for i in izinler),
+        farkli_gun_izni=any(i.tur == "farkli_gun" and i.istenen_gun == basvuru.baslangic for i in izinler),
+        cakisan_basvurular=[(d.baslangic, d.bitis) for d in digerleri
+                            if d.baslangic <= basvuru.bitis and basvuru.baslangic <= d.bitis],
+        gun_sayisi=ayarlar.deger(db, donem.id, "staj_suresi_is_gunu"),
+        form_surumleri=ayarlar.deger(db, donem.id, "form_surumleri") or {},
+        ek2_istenir_mi=ayarlar.acik_mi(db, donem.id, "ek2"),
+        net_asgari_ucret=None if asgari in (None, "") else float(asgari),
+        ucret_alt_sinir_yuzde=ayarlar.deger(db, donem.id, "ucret_alt_sinir_yuzde"),
+        onay_kutusu_acik=ayarlar.acik_mi(db, donem.id, "ek3_onay_kutusu"),
+        gecerli_onay=onay is not None,
+    )
+
+
+def durum_hesapla(db: Session, basvuru: Basvuru, gonderim: bool = False) -> Durum:
+    belgeler = gecerli_belgeler(basvuru)
+    esik = _esik(db, basvuru)
+    ek1 = gecerli_belge(belgeler["EK-1"], esik) if "EK-1" in belgeler else None
+    ek2 = gecerli_belge(belgeler["EK-2"], esik) if "EK-2" in belgeler else None
+    onay = gecerli_onay(db, basvuru)
+    baglam = _baglam(db, basvuru, ek1, ek2, onay)
+    sonuclar = Kontrolcu(baglam, donem_maddeleri(db, basvuru.donem_id), gonderim).calistir()
+    return Durum(ek1, ek2, sonuclar, onay)
+
+
+def _okuma_bitti(gb: GecerliBelge | None) -> bool:
+    return gb is not None and (gb.okunuyor is not None or gb.okuma_durumu == "hata")
+
+
+def yeniden_kontrol(db: Session, basvuru: Basvuru, kullanici_id: int | None, neden: str,
+                    gonderim: bool = False) -> Durum:
+    """Kontrolleri çalıştırır, sonuçları kaydeder, öğrencideki başvurunun durumunu günceller."""
+    durum = durum_hesapla(db, basvuru, gonderim)
+    db.execute(delete(KontrolSonucuKaydi).where(KontrolSonucuKaydi.basvuru_id == basvuru.id))
+    for s in durum.sonuclar:
+        db.add(KontrolSonucuKaydi(
+            basvuru_id=basvuru.id, madde_no=s.no, sonuc=s.sonuc, mesaj=s.mesaj, alanlar=s.alanlar,
+            duzeltilebilir=s.duzeltilebilir, zaman=saat.simdi(),
+        ))
+
+    simdiki = BasvuruDurumu(basvuru.durum)
+    if simdiki in OGRENCIDE_DURUMLAR and simdiki != BasvuruDurumu.duzeltme_istendi:
+        hazir = _okuma_bitti(durum.ek1) and (durum.ek2 is None or _okuma_bitti(durum.ek2))
+        engel = [s for s in durum.sonuclar if s.sonuc in ENGELLEYEN and s.no != 33]
+        if not hazir:
+            yeni = BasvuruDurumu.taslak
+        elif engel:
+            yeni = BasvuruDurumu.eksik_var
+        else:
+            yeni = BasvuruDurumu.onay_bekliyor
+        durum_degistir(db, basvuru, yeni, kullanici_id, neden)
+    db.flush()
+    return durum
+
+
+def durum_degistir(db: Session, basvuru: Basvuru, yeni: BasvuruDurumu, kullanici_id: int | None,
+                   neden: str) -> None:
+    if basvuru.durum == yeni.value:
+        return
+    islem_yaz(db, "durum", kullanici_id=kullanici_id, basvuru_id=basvuru.id, eski=basvuru.durum,
+              yeni=yeni.value, neden=neden)
+    basvuru.durum = yeni.value
+
+
+# --- EK-3 -------------------------------------------------------------------------
+
+
+def ucretli_mi(ek1: GecerliBelge | None) -> bool:
+    if not (ek1 and ek1.kullanilabilir):
+        return False
+    return (ek1.deger("ucret_aliyor_mu") or "").strip().upper().startswith("E")
+
+
+def ek3_olustur(durum: Durum) -> dict:
+    """EK-3'ü geçerli değerlerden oluşturur. Belirsiz alan boş ve sarı gelir."""
+    belgeler = {"EK-1": durum.ek1, "EK-2": durum.ek2}
+    ucretli = ucretli_mi(durum.ek1)
+
+    def hucre(sutun, baslik, tur, alan) -> dict:
+        gb = belgeler[tur]
+        if not (gb and gb.kullanilabilir) or alan not in gb.alanlar:
+            return {"sutun": sutun, "baslik": baslik, "belge": tur, "alan": alan, "deger": None,
+                    "okunan": None, "sari": False, "duzeltildi": False, "belge_hazir": False}
+        a = gb.alanlar[alan]
+        return {"sutun": sutun, "baslik": baslik, "belge": tur, "alan": alan, "deger": a.deger,
+                "okunan": a.okunan, "sari": a.durum == BELIRSIZ, "duzeltildi": a.duzeltildi,
+                "belge_hazir": True}
+
+    ogrenci = [hucre(*s) for s in EK3_OGRENCI]
+    isletme = [hucre(*s) for s in EK3_ISLETME] if ucretli else []
+    hepsi = ogrenci + isletme
+    return {
+        "ucretli": ucretli,
+        "ogrenci_bilgileri": ogrenci,
+        "isletme_bilgileri": isletme,         # ücretsiz stajda boş liste
+        "sari_alanlar": [h["sutun"] for h in hepsi if h["sari"]],
+        "tamam": all(h["belge_hazir"] for h in hepsi) and not any(h["sari"] for h in hepsi),
+    }
+
+
+def _ek3_ozeti(ek3: dict) -> list[list]:
+    return [[h["sutun"], h["deger"]] for h in ek3["ogrenci_bilgileri"] + ek3["isletme_bilgileri"]]
+
+
+# --- onay ve gönderim ---------------------------------------------------------------
+
+
+def onay_sifirla(db: Session, basvuru: Basvuru, kullanici_id: int | None, neden: str) -> None:
+    onay = gecerli_onay(db, basvuru)
+    if onay is None:
+        return
+    onay.gecerli = False
+    onay.sifirlanma_zamani = saat.simdi()
+    onay.sifirlanma_nedeni = neden
+    islem_yaz(db, "onay_sifirlandi", kullanici_id=kullanici_id, basvuru_id=basvuru.id, neden=neden)
+    db.flush()
+
+
+def onayla(db: Session, basvuru: Basvuru, ogrenci: Kullanici) -> Onay:
+    _degistirilebilir_mi(basvuru)
+    durum = durum_hesapla(db, basvuru)
+    if not _okuma_bitti(durum.ek1) or (durum.ek2 is not None and not _okuma_bitti(durum.ek2)):
+        raise IsKuraliHatasi(409, "Belgeler okunmadan EK-3 onaylanamaz.")
+    ek3 = ek3_olustur(durum)
+    if ek3["sari_alanlar"]:
+        raise IsKuraliHatasi(409, "Sarı alanları formuna bakıp doldurmadan onaylayamazsın.",
+                             {"sari_alanlar": ek3["sari_alanlar"]})
+    if not ek3["tamam"]:
+        raise IsKuraliHatasi(409, "EK-3 için gereken belgeler henüz tamam değil.")
+    onay_sifirla(db, basvuru, ogrenci.id, "Yeniden onaylandı.")
+    onay = Onay(
+        basvuru_id=basvuru.id, ogrenci_id=ogrenci.id, zaman=saat.simdi(), bilgiler=_ek3_ozeti(ek3),
+        belge_idleri={t: b.id for t, b in gecerli_belgeler(basvuru).items()}, gecerli=True,
+    )
+    db.add(onay)
+    db.flush()
+    islem_yaz(db, "onay", kullanici_id=ogrenci.id, basvuru_id=basvuru.id, neden="EK-3 okundu, onaylandı.")
+    yeniden_kontrol(db, basvuru, ogrenci.id, "EK-3 onaylandı.")
+    return onay
+
+
+def gonderim_engelleri(db: Session, basvuru: Basvuru, durum: Durum) -> list[str]:
+    """Gönderimi engelleyen her şey; boşsa gönderilebilir. Hepsi sunucuda hesaplanır."""
+    engeller = []
+    if BasvuruDurumu(basvuru.durum) not in OGRENCIDE_DURUMLAR:
+        return ["Başvuru zaten gönderildi."]
+    if durum.ek1 is None:
+        engeller.append("EK-1 yüklenmedi.")
+    elif not _okuma_bitti(durum.ek1) or (durum.ek2 is not None and not _okuma_bitti(durum.ek2)):
+        engeller.append("Belgeler henüz okunuyor.")
+    ek3 = ek3_olustur(durum)
+    if durum.ek1 is not None and ek3["sari_alanlar"]:
+        engeller.append("EK-3'te sarı alanlar dolmadı: " + ", ".join(ek3["sari_alanlar"]) + ".")
+    for s in durum.sonuclar:
+        if s.sonuc in ENGELLEYEN:
+            engeller.append(f"{s.no}. madde: {s.mesaj}")
+    return engeller
+
+
+def gonder(db: Session, basvuru: Basvuru, ogrenci: Kullanici) -> Basvuru:
+    _degistirilebilir_mi(basvuru)
+    onay = gecerli_onay(db, basvuru)
+    if onay is not None:
+        # Onay, o anki bilgilerle kaydedildi; bilgi ya da belge değiştiyse geçersizdir.
+        durum = durum_hesapla(db, basvuru)
+        belge_idleri = {t: b.id for t, b in gecerli_belgeler(basvuru).items()}
+        if onay.bilgiler != _ek3_ozeti(ek3_olustur(durum)) or onay.belge_idleri != belge_idleri:
+            onay_sifirla(db, basvuru, ogrenci.id, "Onaydan sonra bilgiler değişti.")
+    durum = yeniden_kontrol(db, basvuru, ogrenci.id, "Gönderim denendi.", gonderim=True)
+    engeller = gonderim_engelleri(db, basvuru, durum)
+    if engeller:
+        db.commit()
+        raise IsKuraliHatasi(409, "Başvuru gönderilemedi.", {"engeller": engeller})
+    basvuru.gonderim_zamani = saat.simdi()
+    durum_degistir(db, basvuru, BasvuruDurumu.komisyonda, ogrenci.id, "Öğrenci başvuruyu gönderdi.")
+    return basvuru
+
+
+def hocaya_isaretli(durum: Durum) -> bool:
+    """Öğrencinin düzelttiği bilgi ya da hocaya düşen madde varsa başvuru hocaya işaretli gider."""
+    for gb in (durum.ek1, durum.ek2):
+        if gb and (any(a.duzeltildi for a in gb.alanlar.values()) or any(i.duzeltildi for i in gb.isaretler.values())):
+            return True
+    return any(s.sonuc == "hocaya_duser" for s in durum.sonuclar)
+
+
+def duzeltilen_bilgiler(durum: Durum) -> list[dict]:
+    cikti = []
+    for gb in (durum.ek1, durum.ek2):
+        if not gb:
+            continue
+        cikti += [{"belge": gb.tur, "alan": a.anahtar, "okunan": a.okunan, "duzeltilen": a.deger}
+                  for a in gb.alanlar.values() if a.duzeltildi]
+        cikti += [{"belge": gb.tur, "alan": i.anahtar, "okunan": i.okunan, "duzeltilen": i.deger}
+                  for i in gb.isaretler.values() if i.duzeltildi]
+    return cikti
+
