@@ -81,7 +81,30 @@ Son teslim sütunu, cumartesi sayılmayan bitişe göredir. Son teslim, bitişe 
 | Staj defteri ve vlog | Öğrenci | Herkes, staj bitiminden sonra 2 ay içinde | - |
 | Sicil fişi | İşyeri doldurur, komisyon yükler | Herkes, kapalı zarfla elden | 15.02.2023 |
 
-Eski form kontrolü, formun sağ üstündeki doküman no ve revizyon bilgisinden yapılır.
+Eski form kontrolü, formun sağ üstündeki doküman no ve revizyon bilgisinden yapılır. Güncel sürümler dönemin ayarıdır, panelden değişir.
+
+**Kapsam (3. aşama):** Şimdilik yalnızca yaz stajı (EK-1, EK-2, EK-3). Dönem içi staj (EK-1A) sonra eklenecek; staj türü alanı vardır, dönem içi seçilince "henüz açık değil" denir. **Karar**
+
+**Staj günleri:** Öğrenci kaçıncı staj olduğunu, başlangıç gününü ve cumartesi çalışılıp çalışılmadığını seçer; bitişi sistem hesaplar. İzinle de aşılamayan gün (hafta sonu, resmi tatil, yarım gün, bütünleme bitmeden) kabul edilmez, hata uygun ilk günü söyler. Pazartesi dışı bir hafta içi gün seçilirse hocaya izin isteği açılır (cevabı 4. aşamada); izin gelene kadar 15 numaralı madde başvuruyu durdurur. Gün değişince bekleyen eski istek iptal olur. **Karar**
+
+**Yükleme:** **Karar**
+
+- PDF, JPG ya da PNG; en çok 10 MB (dönemin ayarı). Tür, uzantıya değil dosyanın içeriğine bakılarak anlaşılır; adı .pdf olan başka bir dosya reddedilir.
+- Dosya `veri/` altında rastgele bir adla saklanır. Öğrencinin verdiği ad yalnızca ekranda gösterilir.
+- Belgeyi yalnızca sahibi ve komisyon (başkan, danışman) açabilir; her açılış işlem kaydına yazılır.
+- Eski belge silinmez, aynı türde son yüklenen geçerlidir.
+- Okuma arka planda yapılır, durumu sorulabilir. Aynı dosya aynı ayarlarla (sağlayıcı, model, çözünürlük, talimat ve şema) yeniden yüklenirse sağlayıcıya gidilmez, önceki okuma kullanılır.
+- Okuma kuyruğu veritabanında durur; uygulama kapanıp açılınca yarım kalan okuma yeniden sıraya girer. "Okuma bekliyor" belgelerini zamanlayıcı (APScheduler) yeniden dener.
+
+**Yanlış okuma başvuruyu kilitlemez:** **Karar**
+
+- Kontroller "geçerli değer" üzerinden çalışır: öğrencinin düzeltmesi varsa o, yoksa okunan değer.
+- Hata çıkan her alanda iki yol vardır: yeni belge yüklemek ya da "yanlış okunmuş" deyip doğrusunu yazmak. Alan boş ya da imza/kaşe yok denmişse öğrenci "formumda var" diyebilir.
+- Düzeltilen her bilgi aynı kontrollerden yeniden geçer ve okunan değeriyle birlikte hocaya işaretli gider.
+- Sabit kurallar (15, 19), başvuru dönemi (18), iki stajın çakışması (23) ve belgenin okunamaması (3) düzeltmeyle aşılamaz.
+- Okunamayan belgede düzeltme yapılamaz; net bir belge yüklenir.
+
+**Gönderim:** Engelleyen madde kalmamış, EK-3'teki sarı alanlar dolmuş, onay verilmiş ve dönem açıksa başvuru gönderilir; hepsi sunucuda kontrol edilir. Gönderilen başvuru öğrenciye kilitlenir: belge, bilgi ve gün değiştirilemez. Ad soyad ve öğrenci numarası hesaptakinden farklıysa 6 numaralı madde çalışır. **Karar**
 
 **EK-1'deki komisyon imzası:** Hoca onayladığı EK-1'leri toplu yazdırıp imzalar, tek dosya olarak tarar; sistem öğrencilere göre ayırıp dağıtır. **Karar**
 
@@ -120,6 +143,8 @@ Eski form kontrolü, formun sağ üstündeki doküman no ve revizyon bilgisinden
 - Emin olunmayan ya da okunamayan alan EK-3'te boş ve sarı gelir, öğrenci kendisi yazar (9. bölümdeki alan kontrolü). **Karar**
 - Ekranlarda belge adları açıkça yazar: EK-1, EK-1A, EK-2, EK-3. **Karar**
 - Onaydan sonra belge değişirse onay sıfırlanır. **Karar**
+- Onay, o anki EK-3 bilgileri ve belgelerle kaydedilir. Belge yüklenir, bilgi düzeltilir ya da staj günleri değişirse onay sıfırlanır; öğrenci yeniden onaylar. **Karar**
+- EK-3 geçerli değerlerden oluşur. Ücretsiz stajda işletme bölümü (N-U) yoktur. Sarı alanlar dolmadan onay verilemez. **Karar**
 
 | EK-3 sütunu | Nereden dolar |
 |---|---|
@@ -192,9 +217,11 @@ Belge okunamadıysa okunan hiçbir değer kullanılmaz, EK-3'e geçmez; öğrenc
 
 **Alan kontrolü.** Emin değil ya da okunamadı denen alan EK-3'te boş ve sarı gelir, öğrenci yazar. Modelin okuduğu değer ayrıca saklanır, hoca görür. Biçimi tutmayan değer model "evet" dese bile emin değil sayılır: SGK işyeri no 26 hane değilse; TC kimlik no, IBAN ya da vergi no doğrulama algoritmasından geçmiyorsa.
 
+**İmza ve kaşe.** Talimatta ikisi ayrılır: imza elle atılmış çizgi, kaşe firma bilgisi yazan basılı damgadır. Model kaşe için var/yok yanında kaşede okuduğu metni de yazar. Kaşe "var" denip metin boşsa ya da firma adıyla uyuşmuyorsa (firma adının ayırt edici kelimelerinin en az yarısı geçmiyorsa) kod bunu "emin değil" sayar, karar hocaya düşer. **Karar**
+
 **Görüntü çözünürlüğü.** `.env`'deki ayardan değişir (low, medium, high, ultra_high); varsayılan high. PDF'te en yüksek seviye high'dır. **Karar**
 
-**Servis hatası.** 500, 502, 503, 504 ve zaman aşımında artan beklemeyle en çok 3 kez yeniden denenir. Yine olmazsa bu "belge okunamadı" değildir: belge saklanır, okuma durumu "okuma bekliyor" olur, öğrenciden yeni dosya istenmez; sonra yeniden okunur (zamanlayıcı 3. aşamada). 429'da da en çok 3 kez yeniden denenir; günlük kota dolduysa durulur. **Karar**
+**Servis hatası.** 500, 502, 503, 504 ve zaman aşımında artan beklemeyle en çok 3 kez yeniden denenir. Yine olmazsa bu "belge okunamadı" değildir: belge saklanır, okuma durumu "okuma bekliyor" olur, öğrenciden yeni dosya istenmez; zamanlayıcı 10 dakika sonra yeniden dener (`.env`: `OKUMA_YENIDEN_DENEME_DK`). 429'da da en çok 3 kez yeniden denenir; günlük kota dolduysa durulur. **Karar**
 
 Gerçek formla testte rıza yazılı alınmalı, işyeri yetkilisinin bilgileri ve IBAN kapatılmalı; öğrencinin rızası yalnızca kendi bilgilerini kapsar.
 
@@ -309,6 +336,24 @@ Hocanın 24 maddesi şimdilik atlandı; gelirse eksikler panelden eklenir. "Mesa
 | 43 | Genel | Defter ve sicil fişi süresinde teslim edilmiş | Kod | Hocaya düşer | Açık |
 
 Taranmış belgede imzanın varlığına bakılır. Islak imza olduğu taramadan kanıtlanamaz.
+
+**Kontrollerin sonucu.** Her madde dört sonuçtan birini verir ve öğrencinin anlayacağı kısa bir mesaj yazar: **Karar**
+
+| Sonuç | Anlamı |
+|---|---|
+| Geçti | Sorun yok |
+| Öğrenci düzeltmeli | "Mesaj" ve "Soru" maddeleri; gönderimi engeller |
+| Hocaya düşer | Gönderimi engellemez, başvuru hocaya işaretli gider |
+| Durur | Gönderimi engeller |
+
+- Kapalı madde çalışmaz. Belirsiz (sarı) alana bağlı madde, öğrenci alanı yazana kadar çalışmaz.
+- Formdaki tarihler öğrencinin seçtiği günlerle de karşılaştırılır: başlama tarihi ve cumartesi cevabı farklıysa 14, bitiş gün sayısıyla tutmuyorsa 17 numaralı madde.
+- 10 numaralı maddeye (işyerinin alanı) her başvuruda hoca bakar. Güz döneminin başlangıcı takvimde yoksa 20 numaralı madde hocaya düşer. Net asgari ücret girilmemişse 31 hocaya düşer.
+- 24: İmza ya da kaşe yoksa öğrenci düzeltir; emin olunamıyorsa hocaya düşer. 29: Katkı kutusu boşsa hocaya düşer, o zaman banka ve IBAN boş kalabilir.
+- 30: "Bilgisayar" ile "Bilgisayar Mühendisliği" aynı bölüm sayılır.
+- 33 gönderim anında çalışır; EK-3 onay kutusu panelden kapatılırsa aranmaz.
+
+**Başvuru durumları** (yol haritası 7. bölüm): Belgeler yüklenirken ya da okunurken "Taslak"; engelleyen madde varsa "Eksik var"; yoksa "Onay bekliyor"; gönderilince "Komisyonda". Her geçiş kim, ne zaman, neden bilgisiyle işlem kaydına yazılır; okuma bitince yapılan geçişte "kim" sistemdir. **Karar**
 
 ## 14. Takvim verileri
 
