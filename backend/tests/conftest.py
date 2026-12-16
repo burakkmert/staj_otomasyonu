@@ -15,6 +15,8 @@ os.environ.setdefault("JWT_GIZLI_ANAHTAR", "yalnizca-test-icin-anahtar-" + "x" *
 os.environ["BASKAN_EPOSTA"] = "baskan@ornek.test"
 os.environ["IZINLI_ALAN_ADLARI"] = "balikesir.edu.tr,ogr.balikesir.edu.tr,ornek.test"
 os.environ["SAHTE_BUGUN"] = ""
+os.environ["OKUMA_ZAMANLAYICI"] = "0"           # testlerde okuma elle çalıştırılır
+os.environ["OKUMA_SAGLAYICI"] = "sahte"         # testler internete çıkmaz
 
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402

@@ -1,0 +1,354 @@
+"""Başvuru uç noktaları (öğrenci). Ekranlar 3. aşamanın B parçasında gelecek.
+
+Ekranlar ve kullandıkları uçlar (docs/taslaklar):
+1. Ana sayfa: GET /api/basvurular, GET /api/basvuru-donemi
+2. Staj günleri: GET /api/basvuru-donemi, GET /api/takvim/staj-gunleri,
+   POST /api/basvurular, PUT /api/basvurular/{id}/gunler
+3. EK-1 ve EK-2 yükleme: POST /api/basvurular/{id}/belgeler/{tur}, GET /api/belgeler/{id},
+   GET /api/belgeler/{id}/dosya, GET /api/basvurular/{id}, PUT /api/basvurular/{id}/duzeltme
+4. EK-3 onayı: GET /api/basvurular/{id}/ek3, PUT /api/basvurular/{id}/duzeltme,
+   POST /api/basvurular/{id}/onay, POST /api/basvurular/{id}/gonder
+
+Öğrenci yalnızca kendi başvurusunu ve belgesini görür; belgeyi sahibi ve komisyon açabilir.
+"""
+
+from datetime import date, timedelta
+
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi.responses import FileResponse, JSONResponse
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app import ayarlar, basvuru_islemleri as bi, belge_dosyasi, okuma_isi, saat
+from app.giris import gecerli_kullanici, rol_gerekli
+from app.kontrol_listesi import donem_maddeleri
+from app.modeller import Basvuru, Belge, Izin, KontrolSonucuKaydi, Kullanici, Rol, Tatil
+from app.takvim import bahar_butunlemesi_son_gun, takvimi_yukle
+from app.tarih import PAZARTESI, TakvimEksikHatasi, en_erken_baslangic, sayilir_mi
+from app.veritabani import db_oturumu
+
+router = APIRouter(prefix="/api")
+
+KOMISYON = (Rol.baskan, Rol.danisman)
+OGRENCI = rol_gerekli(Rol.ogrenci)
+
+SIRADAKI_ADIM = {
+    "taslak": "EK-1'i yükle",
+    "eksik_var": "Eksikleri düzelt",
+    "onay_bekliyor": "EK-3'ü kontrol edip onayla, sonra gönder",
+    "komisyonda": "Hocan inceliyor",
+    "duzeltme_istendi": "Hocanın istediği düzeltmeyi yap",
+}
+
+
+def _hata(e: bi.IsKuraliHatasi) -> HTTPException:
+    return HTTPException(e.durum_kodu, {"mesaj": str(e), **e.ayrinti})
+
+
+def _kendi_basvurusu(db: Session, basvuru_id: int, kullanici: Kullanici) -> Basvuru:
+    basvuru = db.get(Basvuru, basvuru_id)
+    if basvuru is None or basvuru.ogrenci_id != kullanici.id:
+        raise HTTPException(404, "Başvuru bulunamadı.")
+    return basvuru
+
+
+# --- dönem ve takvim ---------------------------------------------------------------
+
+
+@router.get("/basvuru-donemi")
+def basvuru_donemi(
+    _: Kullanici = Depends(gecerli_kullanici), db: Session = Depends(db_oturumu)
+) -> dict:
+    """Ana sayfa ve staj günleri ekranı için: dönemin tarihleri, en erken başlangıç, seçenekler."""
+    bugun = saat.bugun()
+    yil = bugun.year if bugun.month <= 9 else bugun.year + 1
+    try:
+        donem = bi.yaz_donemi(db, yil)
+    except bi.IsKuraliHatasi as e:
+        raise _hata(e)
+    butunleme = bahar_butunlemesi_son_gun(db, bi.akademik_yil(yil))
+    en_erken = en_erken_baslangic(butunleme) if butunleme else None
+    secenekler = []
+    if en_erken:
+        takvim = takvimi_yukle(db)
+        gun = en_erken
+        while gun.year == yil and gun.month <= 8:
+            try:
+                if sayilir_mi(gun, takvim, frozenset({PAZARTESI})):
+                    secenekler.append(gun.isoformat())
+            except TakvimEksikHatasi:
+                break
+            gun += timedelta(days=7)
+    acik = donem.acilis is not None and donem.acilis <= bugun <= donem.kapanis
+    return {
+        "yil": donem.yil,
+        "staj_turleri": [{"tur": "yaz", "acik": True},
+                         {"tur": "donem_ici", "acik": False, "mesaj": "Dönem içi staj henüz açık değil."}],
+        "acilis": donem.acilis, "kapanis": donem.kapanis, "acik": acik,
+        "kalan_gun": (donem.kapanis - bugun).days if acik else None,
+        "en_erken_baslangic": en_erken,
+        "baslangic_secenekleri": secenekler,
+        "zorunlu_staj_sayisi": ayarlar.deger(db, donem.id, "zorunlu_staj_sayisi"),
+        "bugun": bugun,
+    }
+
+
+@router.get("/takvim/staj-gunleri")
+def staj_gunleri(
+    baslangic: date, cumartesi: bool = False,
+    _: Kullanici = Depends(gecerli_kullanici), db: Session = Depends(db_oturumu),
+) -> dict:
+    """Seçilen başlangıçla bitişi ve takvimdeki her günün sayılıp sayılmadığını gösterir."""
+    try:
+        donem = bi.yaz_donemi(db, baslangic.year)
+        bitis, izin_gerekli = bi.gunleri_hesapla(db, donem, baslangic, cumartesi)
+    except bi.IsKuraliHatasi as e:
+        raise _hata(e)
+    takvim = takvimi_yukle(db)
+    tatil_adlari = {t.tarih: t.ad for t in db.scalars(select(Tatil))}
+    gunler, sira, gun = [], 0, baslangic - timedelta(days=baslangic.weekday())
+    son = bitis + timedelta(days=6 - bitis.weekday())
+    while gun <= son:
+        sayilir = baslangic <= gun <= bitis and sayilir_mi(gun, takvim, bi.sayilan_gunler(cumartesi))
+        sira += sayilir
+        gunler.append({"tarih": gun, "sayilir": sayilir, "sira": sira if sayilir else None,
+                       "tatil": tatil_adlari.get(gun)})
+        gun += timedelta(days=1)
+    return {"baslangic": baslangic, "bitis": bitis, "cumartesi": cumartesi,
+            "izin_gerekli": izin_gerekli, "gunler": gunler}
+
+
+# --- başvurular --------------------------------------------------------------------
+
+
+class GunlerIstegi(BaseModel):
+    kacinci_staj: int = Field(ge=1, le=9)
+    baslangic: date
+    cumartesi: bool = False
+
+
+class BasvuruIstegi(GunlerIstegi):
+    staj_turu: str = "yaz"
+
+
+def _belge_bilgisi(belge: Belge | None) -> dict | None:
+    if belge is None:
+        return None
+    return {
+        "id": belge.id, "tur": belge.tur, "ad": belge.ozgun_ad, "yukleme": belge.yukleme,
+        "okuma_durumu": belge.okuma_durumu, "okuma_hatasi": None if belge.okuma_durumu != "hata" else belge.okuma_hatasi,
+        "sonraki_deneme": belge.sonraki_deneme,
+    }
+
+
+def _ozet(db: Session, basvuru: Basvuru) -> dict:
+    belgeler = bi.gecerli_belgeler(basvuru)
+    sonuclar = db.scalars(select(KontrolSonucuKaydi).where(KontrolSonucuKaydi.basvuru_id == basvuru.id)).all()
+    return {
+        "id": basvuru.id, "staj_turu": basvuru.staj_turu, "kacinci_staj": basvuru.kacinci_staj,
+        "baslangic": basvuru.baslangic, "bitis": basvuru.bitis, "cumartesi": basvuru.cumartesi,
+        "durum": basvuru.durum, "durum_metni": bi.DURUM_METINLERI[basvuru.durum],
+        "siradaki_adim": SIRADAKI_ADIM.get(basvuru.durum),
+        "donem_kapanis": basvuru.donem.kapanis,
+        "belgeler": {t: _belge_bilgisi(belgeler.get(t)) for t in bi.BELGE_TURLERI},
+        "eksik_sayisi": sum(s.sonuc in ("ogrenci_duzeltmeli", "durur") for s in sonuclar),
+        "gonderim_zamani": basvuru.gonderim_zamani,
+    }
+
+
+@router.get("/basvurular")
+def basvurularim(kullanici: Kullanici = Depends(OGRENCI), db: Session = Depends(db_oturumu)) -> list[dict]:
+    basvurular = db.scalars(select(Basvuru).where(Basvuru.ogrenci_id == kullanici.id).order_by(Basvuru.id))
+    return [_ozet(db, b) for b in basvurular]
+
+
+@router.post("/basvurular", status_code=201)
+def basvuru_ac(istek: BasvuruIstegi, kullanici: Kullanici = Depends(OGRENCI),
+               db: Session = Depends(db_oturumu)) -> dict:
+    try:
+        basvuru = bi.basvuru_olustur(db, kullanici, istek.staj_turu, istek.kacinci_staj,
+                                     istek.baslangic, istek.cumartesi)
+    except bi.IsKuraliHatasi as e:
+        db.rollback()
+        raise _hata(e)
+    db.commit()
+    return basvuru_detay(db, basvuru)
+
+
+@router.put("/basvurular/{basvuru_id}/gunler")
+def gunler(basvuru_id: int, istek: GunlerIstegi, kullanici: Kullanici = Depends(OGRENCI),
+           db: Session = Depends(db_oturumu)) -> dict:
+    basvuru = _kendi_basvurusu(db, basvuru_id, kullanici)
+    try:
+        bi.gunleri_degistir(db, basvuru, kullanici, istek.kacinci_staj, istek.baslangic, istek.cumartesi)
+    except bi.IsKuraliHatasi as e:
+        db.rollback()
+        raise _hata(e)
+    db.commit()
+    return basvuru_detay(db, basvuru)
+
+
+def basvuru_detay(db: Session, basvuru: Basvuru) -> dict:
+    durum = bi.durum_hesapla(db, basvuru)
+    maddeler = donem_maddeleri(db, basvuru.donem_id)
+    kayitli = db.scalars(select(KontrolSonucuKaydi).where(KontrolSonucuKaydi.basvuru_id == basvuru.id)
+                         .order_by(KontrolSonucuKaydi.madde_no)).all()
+    izinler = db.scalars(select(Izin).where(Izin.basvuru_id == basvuru.id).order_by(Izin.id)).all()
+    engeller = bi.gonderim_engelleri(db, basvuru, durum)
+    # 33 numaralı madde gönderimde çalışır; ekranda onay eksikliğini önceden de gösteriyoruz.
+    onay_gerekli = ayarlar.acik_mi(db, basvuru.donem_id, "ek3_onay_kutusu")
+    if onay_gerekli and durum.gecerli_onay is None and engeller != ["Başvuru zaten gönderildi."]:
+        engeller.append("EK-3'ü okuyup onay kutusunu işaretlemelisin.")
+    belgeler = {}
+    for tur, gb in (("EK-1", durum.ek1), ("EK-2", durum.ek2)):
+        bilgi = _belge_bilgisi(gb.belge if gb else None)
+        if bilgi and gb.okunuyor is not None:
+            bilgi["okunabildi"] = gb.okunuyor
+            bilgi["okunamama_nedenleri"] = gb.nedenler
+            if gb.okunuyor:
+                bilgi["alanlar"] = {k: {"deger": a.deger, "okunan": a.okunan, "durum": a.durum,
+                                        "duzeltildi": a.duzeltildi} for k, a in gb.alanlar.items()}
+                bilgi["isaretler"] = {k: {"deger": i.deger, "okunan": i.okunan, "duzeltildi": i.duzeltildi}
+                                      for k, i in gb.isaretler.items()}
+        belgeler[tur] = bilgi
+    return {
+        **_ozet(db, basvuru),
+        "belgeler": belgeler,
+        "ek2_gerekli": bi.ucretli_mi(durum.ek1) and ayarlar.acik_mi(db, basvuru.donem_id, "ek2"),
+        "kontroller": [{
+            "no": k.madde_no, "aciklama": maddeler[k.madde_no].aciklama, "sonuc": k.sonuc, "mesaj": k.mesaj,
+            "alanlar": k.alanlar, "duzeltilebilir": k.duzeltilebilir,
+        } for k in kayitli],
+        "izinler": [{"tur": i.tur, "istenen_gun": i.istenen_gun, "durum": i.durum} for i in izinler],
+        "onay": None if durum.gecerli_onay is None else {"zaman": durum.gecerli_onay.zaman},
+        "onay_gerekli": onay_gerekli,
+        "gonderilebilir": not engeller,
+        "engeller": engeller,
+        "hocaya_isaretli": bi.hocaya_isaretli(durum),
+        "duzeltilen_bilgiler": bi.duzeltilen_bilgiler(durum),
+    }
+
+
+@router.get("/basvurular/{basvuru_id}")
+def basvuru(basvuru_id: int, kullanici: Kullanici = Depends(OGRENCI), db: Session = Depends(db_oturumu)) -> dict:
+    return basvuru_detay(db, _kendi_basvurusu(db, basvuru_id, kullanici))
+
+
+# --- belgeler ----------------------------------------------------------------------
+
+
+@router.post("/basvurular/{basvuru_id}/belgeler/{tur}", status_code=202)
+async def belge_yukle(
+    basvuru_id: int, tur: str, dosya: UploadFile = File(...),
+    kullanici: Kullanici = Depends(OGRENCI), db: Session = Depends(db_oturumu),
+) -> dict:
+    """Belge yüklenir, okuma arka planda yapılır. Durum GET /api/belgeler/{id} ile sorulur."""
+    basvuru = _kendi_basvurusu(db, basvuru_id, kullanici)
+    tur = tur.upper()
+    try:
+        bi.belge_yuklenebilir_mi(db, basvuru, tur)
+        en_cok_mb = ayarlar.deger(db, basvuru.donem_id, "en_buyuk_dosya_mb")
+        icerik = await dosya.read(int(en_cok_mb * 1024 * 1024) + 1)
+        belge_dosyasi.boyutu_denetle(icerik, en_cok_mb)
+        mime, uzanti = belge_dosyasi.tur_bul(icerik)
+    except bi.IsKuraliHatasi as e:
+        raise _hata(e)
+    except belge_dosyasi.DosyaHatasi as e:
+        raise HTTPException(e.durum_kodu, {"mesaj": str(e)})
+    dosya_adi = belge_dosyasi.kaydet(icerik, uzanti)
+    belge = bi.belge_ekle(db, basvuru, kullanici, tur, dosya_adi, belge_dosyasi.ozgun_ad_temizle(dosya.filename),
+                          belge_dosyasi.ozet(icerik), mime, len(icerik))
+    db.commit()
+    okuma_isi.hemen_calistir()
+    return {"belge": _belge_bilgisi(belge), "basvuru_durumu": basvuru.durum}
+
+
+def _gorebilir_mi(db: Session, belge: Belge, kullanici: Kullanici) -> bool:
+    if kullanici.rol in KOMISYON:
+        return True
+    return db.get(Basvuru, belge.basvuru_id).ogrenci_id == kullanici.id
+
+
+@router.get("/belgeler/{belge_id}")
+def belge_durumu(belge_id: int, kullanici: Kullanici = Depends(gecerli_kullanici),
+                 db: Session = Depends(db_oturumu)) -> dict:
+    belge = db.get(Belge, belge_id)
+    if belge is None or not _gorebilir_mi(db, belge, kullanici):
+        raise HTTPException(404, "Belge bulunamadı.")
+    return _belge_bilgisi(belge)
+
+
+@router.get("/belgeler/{belge_id}/dosya")
+def belge_ac(belge_id: int, kullanici: Kullanici = Depends(gecerli_kullanici), db: Session = Depends(db_oturumu)):
+    """Belgeyi yalnızca sahibi ve komisyon açabilir; her açılış işlem kaydına yazılır."""
+    belge = db.get(Belge, belge_id)
+    if belge is None or not _gorebilir_mi(db, belge, kullanici):
+        raise HTTPException(404, "Belge bulunamadı.")
+    try:
+        yol = belge_dosyasi.yol(belge.dosya_adi)
+    except belge_dosyasi.DosyaHatasi:
+        raise HTTPException(404, "Belge bulunamadı.")
+    bi.islem_yaz(db, "belge_acildi", kullanici_id=kullanici.id, basvuru_id=belge.basvuru_id, belge_id=belge.id)
+    db.commit()
+    uzanti = yol.suffix
+    return FileResponse(
+        yol, media_type=belge.mime_turu, filename=f"{belge.tur}{uzanti}", content_disposition_type="inline",
+        headers={"X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store"},
+    )
+
+
+# --- düzeltme, EK-3, onay, gönderim --------------------------------------------------
+
+
+class DuzeltmeIstegi(BaseModel):
+    belge: str
+    alan: str
+    deger: str | None = Field(default=None, max_length=300)
+
+
+@router.put("/basvurular/{basvuru_id}/duzeltme")
+def duzeltme(basvuru_id: int, istek: DuzeltmeIstegi, kullanici: Kullanici = Depends(OGRENCI),
+             db: Session = Depends(db_oturumu)) -> dict:
+    """"Yanlış okunmuş" deyip doğrusunu yaz ya da imza/kaşe için "formumda var" de (deger: "var").
+    deger boş gönderilirse düzeltme geri alınır."""
+    basvuru = _kendi_basvurusu(db, basvuru_id, kullanici)
+    try:
+        bi.duzelt(db, basvuru, kullanici, istek.belge.upper(), istek.alan, istek.deger)
+    except bi.IsKuraliHatasi as e:
+        db.rollback()
+        raise _hata(e)
+    db.commit()
+    return basvuru_detay(db, basvuru)
+
+
+@router.get("/basvurular/{basvuru_id}/ek3")
+def ek3(basvuru_id: int, kullanici: Kullanici = Depends(OGRENCI), db: Session = Depends(db_oturumu)) -> dict:
+    basvuru = _kendi_basvurusu(db, basvuru_id, kullanici)
+    durum = bi.durum_hesapla(db, basvuru)
+    return {**bi.ek3_olustur(durum), "onay": None if durum.gecerli_onay is None
+            else {"zaman": durum.gecerli_onay.zaman}}
+
+
+@router.post("/basvurular/{basvuru_id}/onay")
+def onay(basvuru_id: int, kullanici: Kullanici = Depends(OGRENCI), db: Session = Depends(db_oturumu)) -> dict:
+    basvuru = _kendi_basvurusu(db, basvuru_id, kullanici)
+    try:
+        bi.onayla(db, basvuru, kullanici)
+    except bi.IsKuraliHatasi as e:
+        db.rollback()
+        raise _hata(e)
+    db.commit()
+    return basvuru_detay(db, basvuru)
+
+
+@router.post("/basvurular/{basvuru_id}/gonder")
+def gonder(basvuru_id: int, kullanici: Kullanici = Depends(OGRENCI), db: Session = Depends(db_oturumu)):
+    basvuru = _kendi_basvurusu(db, basvuru_id, kullanici)
+    try:
+        bi.gonder(db, basvuru, kullanici)
+    except bi.IsKuraliHatasi as e:
+        return JSONResponse(status_code=e.durum_kodu, content={"detail": {"mesaj": str(e), **e.ayrinti}})
+    db.commit()
+    return basvuru_detay(db, basvuru)
+

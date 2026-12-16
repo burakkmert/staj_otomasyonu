@@ -1,5 +1,6 @@
 """Uygulamanın giriş noktası. Uç noktalar /api altında; belgesi /docs adresinde."""
 
+from contextlib import asynccontextmanager
 from datetime import date
 
 from fastapi import Depends, FastAPI, HTTPException
@@ -7,14 +8,26 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import saat
+from app import okuma_isi, saat
+from app.basvuru_api import router as basvuru_router
 from app.giris import gecerli_kullanici, rol_gerekli, router as giris_router
 from app.modeller import Donem, Kullanici, Rol
 from app.veritabani import db_oturumu
 from app.yapilandirma import yapilandirma
 
-app = FastAPI(title="Staj otomasyonu")
+
+
+@asynccontextmanager
+async def omur(_: FastAPI):
+    # Arka plan okuma: yarım kalan işleri kurtarır, kuyruğa düzenli bakar (testlerde kapalı).
+    okuma_isi.zamanlayiciyi_baslat()
+    yield
+    okuma_isi.zamanlayiciyi_durdur()
+
+
+app = FastAPI(title="Staj otomasyonu", lifespan=omur)
 app.include_router(giris_router)
+app.include_router(basvuru_router)
 
 
 @app.get("/api/saglik")

@@ -24,6 +24,11 @@ class Yapilandirma(BaseSettings):
     okuma_cozunurlugu: str = "high"
     # Bedava katmanın dakikalık sınırı için iki okuma arasında beklenecek süre (saniye)
     okuma_bekleme_sn: float = 15.0
+    # Arka plan okuma: zamanlayıcı açık mı (testlerde kapalı), kuyruğa kaç saniyede bir bakılır,
+    # "okuma bekliyor" belgesi kaç dakika sonra yeniden denenir
+    okuma_zamanlayici: bool = True
+    okuma_kuyruk_aralik_sn: int = 60
+    okuma_yeniden_deneme_dk: int = 10
     ornek_formlar_klasoru: str = "../ornek_formlar"
     jwt_gizli_anahtar: str
     izinli_alan_adlari: str = "ornek.test"
