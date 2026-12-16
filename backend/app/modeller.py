@@ -310,6 +310,8 @@ class KontrolSonucuKaydi(Taban):
     mesaj: Mapped[str | None] = mapped_column(Text)
     alanlar: Mapped[Any] = mapped_column(JSON, default=list)   # [{"belge": "EK-1", "alan": "..."}]
     duzeltilebilir: Mapped[bool] = mapped_column(Boolean, default=True)
+    # Hocaya düşen madde bu başvuruya özgü mü (rutin bakılanlardan ayrı tutulur)
+    dikkat: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     zaman: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 

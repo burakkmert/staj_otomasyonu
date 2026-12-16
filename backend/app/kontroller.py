@@ -6,7 +6,11 @@ yoksa okunan değer. Her madde dört sonuçtan birini verir:
 - gecti
 - ogrenci_duzeltmeli: gönderimi engeller; öğrenci yeni belge yükler ya da
   "yanlış okunmuş" deyip doğrusunu yazar
-- hocaya_duser: gönderimi engellemez, başvuru hocaya işaretli gider
+- hocaya_duser: gönderimi engellemez; hoca bakar. İki türlüdür:
+  - rutin: her başvuruda bakılan (10: işyerinin alanı; 20: güz takvimi yoksa; 31: net asgari
+    ücret girilmemişse). Tek başına "dikkat" işareti sayılmaz.
+  - dikkat: bu başvuruya özgü (net olmayan kaşe, yurt dışı, katkı kutusu boş...). Başvuru
+    hocaya dikkat işaretiyle gider; öğrencinin düzelttiği bilgiler de öyle.
 - durur: gönderimi engeller; sabit kurallar ve başvuru dönemi düzeltmeyle aşılamaz
 
 Sorun çıkınca sonucun ne olacağını maddenin "sorun olursa" ayarı belirler (panelden değişir).
@@ -85,6 +89,7 @@ class Bulgu:
     mesaj: str
     alanlar: list[dict] = field(default_factory=list)
     duzeltilebilir: bool = True
+    rutin: bool = False           # hocaya düşen bulgu her başvuruda bakılan türden mi
 
 
 @dataclass
@@ -94,6 +99,7 @@ class MaddeSonucu:
     mesaj: str | None
     alanlar: list[dict]
     duzeltilebilir: bool
+    dikkat: bool = False          # hocaya düşen bulgulardan en az biri rutin değil
 
 
 @dataclass
@@ -149,9 +155,9 @@ class Kontrolcu:
         self._calisti(no)
         self.bulgular.setdefault(no, []).append(Bulgu("sorun", mesaj, list(alanlar), duzeltilebilir))
 
-    def _hocaya(self, no: int, mesaj: str, alanlar=()) -> None:
+    def _hocaya(self, no: int, mesaj: str, alanlar=(), rutin: bool = False) -> None:
         self._calisti(no)
-        self.bulgular.setdefault(no, []).append(Bulgu("hocaya", mesaj, list(alanlar)))
+        self.bulgular.setdefault(no, []).append(Bulgu("hocaya", mesaj, list(alanlar), rutin=rutin))
 
     @staticmethod
     def _ref(belge: str, *anahtarlar: str) -> list[dict]:
@@ -177,6 +183,7 @@ class Kontrolcu:
                 no, sonuc, " ".join(b.mesaj for b in bulgular),
                 [a for b in bulgular for a in b.alanlar],
                 all(b.duzeltilebilir for b in bulgular),
+                dikkat=sonuc == HOCA and any(b.tip == "hocaya" and not b.rutin for b in bulgular),
             ))
         return cikti
 
@@ -360,7 +367,8 @@ class Kontrolcu:
     def k10_alan(self) -> None:
         alan = self.b.ek1.deger("faaliyet_alani")
         if alan:
-            self._hocaya(10, f"İşyerinin faaliyet alanına ({alan}) hoca bakar.", self._ref("EK-1", "faaliyet_alani"))
+            self._hocaya(10, f"İşyerinin faaliyet alanına ({alan}) hoca bakar.", self._ref("EK-1", "faaliyet_alani"),
+                         rutin=True)
 
     def k11_muhendis(self) -> None:
         deger = self.b.ek1.deger("muhendis_sayisi_alani")
@@ -510,7 +518,7 @@ class Kontrolcu:
         self._calisti(20)
         if self.b.guz_baslangic is None:
             self._hocaya(20, "Güz döneminin başlangıcı takvimde yok; stajın güz derslerinden önce bitip "
-                             "bitmediğine hoca bakar.")
+                             "bitmediğine hoca bakar.", rutin=True)
         elif self.b.bitis >= self.b.guz_baslangic:
             self._hocaya(20, "Staj güz dersleri başladıktan sonra bitiyor; hoca bakar.")
 
@@ -633,7 +641,8 @@ class Kontrolcu:
             return
         self._calisti(31)
         if self.b.net_asgari_ucret is None:
-            self._hocaya(31, "Net asgari ücret henüz girilmedi; ücrete hoca bakar.", self._ref("EK-2", "ucret"))
+            self._hocaya(31, "Net asgari ücret henüz girilmedi; ücrete hoca bakar.", self._ref("EK-2", "ucret"),
+                         rutin=True)
             return
         tutar = tutar_coz(ucret)
         sinir = self.b.net_asgari_ucret * self.b.ucret_alt_sinir_yuzde / 100

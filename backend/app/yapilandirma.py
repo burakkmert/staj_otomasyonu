@@ -30,6 +30,7 @@ class Yapilandirma(BaseSettings):
     okuma_kuyruk_aralik_sn: int = 60
     okuma_yeniden_deneme_dk: int = 10
     ornek_formlar_klasoru: str = "../ornek_formlar"
+    bos_formlar_klasoru: str = "../bos_formlar"
     jwt_gizli_anahtar: str
     izinli_alan_adlari: str = "ornek.test"
     # Bu alan adlarından gelen kayıtsız kişinin hesabı, kod doğrulanınca öğrenci olarak açılır.

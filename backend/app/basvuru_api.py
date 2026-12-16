@@ -1,4 +1,4 @@
-"""Başvuru uç noktaları (öğrenci). Ekranlar 3. aşamanın B parçasında gelecek.
+"""Başvuru uç noktaları (öğrenci). Ekranlar frontend/src/sayfalar altında.
 
 Ekranlar ve kullandıkları uçlar (docs/taslaklar):
 1. Ana sayfa: GET /api/basvurular, GET /api/basvuru-donemi
@@ -8,8 +8,9 @@ Ekranlar ve kullandıkları uçlar (docs/taslaklar):
    GET /api/belgeler/{id}/dosya, GET /api/basvurular/{id}, PUT /api/basvurular/{id}/duzeltme
 4. EK-3 onayı: GET /api/basvurular/{id}/ek3, PUT /api/basvurular/{id}/duzeltme,
    POST /api/basvurular/{id}/onay, POST /api/basvurular/{id}/gonder
+Boş EK-1 ve EK-2: GET /api/bos-formlar/{tur}
 
-Öğrenci yalnızca kendi başvurusunu ve belgesini görür; belgeyi sahibi ve komisyon açabilir.
+Öğrenci yalnızca kendi başvurusunu ve belgesini görür; belgeyi sahibi ve komisyon başkanı açabilir.
 """
 
 from datetime import date, timedelta
@@ -20,7 +21,11 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from pathlib import Path
+
 from app import ayarlar, basvuru_islemleri as bi, belge_dosyasi, okuma_isi, saat
+from app.kontroller import etiket
+from app.yapilandirma import yapilandirma
 from app.giris import gecerli_kullanici, rol_gerekli
 from app.kontrol_listesi import donem_maddeleri
 from app.modeller import Basvuru, Belge, Izin, KontrolSonucuKaydi, Kullanici, Rol, Tatil
@@ -30,7 +35,8 @@ from app.veritabani import db_oturumu
 
 router = APIRouter(prefix="/api")
 
-KOMISYON = (Rol.baskan, Rol.danisman)
+# Belgeyi sahibinden başka şimdilik yalnızca komisyon başkanı açabilir.
+BELGE_ACABILEN = (Rol.baskan,)
 OGRENCI = rol_gerekli(Rol.ogrenci)
 
 SIRADAKI_ADIM = {
@@ -126,10 +132,16 @@ class GunlerIstegi(BaseModel):
     kacinci_staj: int = Field(ge=1, le=9)
     baslangic: date
     cumartesi: bool = False
+    # Pazartesi dışı gün seçilince hocaya giden izin isteğine öğrencinin yazdığı açıklama
+    izin_nedeni: str | None = Field(default=None, max_length=500)
 
 
 class BasvuruIstegi(GunlerIstegi):
     staj_turu: str = "yaz"
+
+
+def _bos_degilse(metin: str | None) -> str | None:
+    return metin.strip() or None if metin else None
 
 
 def _belge_bilgisi(belge: Belge | None) -> dict | None:
@@ -168,7 +180,7 @@ def basvuru_ac(istek: BasvuruIstegi, kullanici: Kullanici = Depends(OGRENCI),
                db: Session = Depends(db_oturumu)) -> dict:
     try:
         basvuru = bi.basvuru_olustur(db, kullanici, istek.staj_turu, istek.kacinci_staj,
-                                     istek.baslangic, istek.cumartesi)
+                                     istek.baslangic, istek.cumartesi, _bos_degilse(istek.izin_nedeni))
     except bi.IsKuraliHatasi as e:
         db.rollback()
         raise _hata(e)
@@ -181,7 +193,8 @@ def gunler(basvuru_id: int, istek: GunlerIstegi, kullanici: Kullanici = Depends(
            db: Session = Depends(db_oturumu)) -> dict:
     basvuru = _kendi_basvurusu(db, basvuru_id, kullanici)
     try:
-        bi.gunleri_degistir(db, basvuru, kullanici, istek.kacinci_staj, istek.baslangic, istek.cumartesi)
+        bi.gunleri_degistir(db, basvuru, kullanici, istek.kacinci_staj, istek.baslangic, istek.cumartesi,
+                            _bos_degilse(istek.izin_nedeni))
     except bi.IsKuraliHatasi as e:
         db.rollback()
         raise _hata(e)
@@ -207,20 +220,24 @@ def basvuru_detay(db: Session, basvuru: Basvuru) -> dict:
             bilgi["okunabildi"] = gb.okunuyor
             bilgi["okunamama_nedenleri"] = gb.nedenler
             if gb.okunuyor:
-                bilgi["alanlar"] = {k: {"deger": a.deger, "okunan": a.okunan, "durum": a.durum,
-                                        "duzeltildi": a.duzeltildi} for k, a in gb.alanlar.items()}
-                bilgi["isaretler"] = {k: {"deger": i.deger, "okunan": i.okunan, "duzeltildi": i.duzeltildi}
-                                      for k, i in gb.isaretler.items()}
+                bilgi["alanlar"] = {k: {"etiket": etiket(k), "deger": a.deger, "okunan": a.okunan,
+                                        "durum": a.durum, "duzeltildi": a.duzeltildi}
+                                    for k, a in gb.alanlar.items()}
+                bilgi["isaretler"] = {k: {"etiket": etiket(k), "deger": i.deger, "okunan": i.okunan,
+                                          "duzeltildi": i.duzeltildi} for k, i in gb.isaretler.items()}
         belgeler[tur] = bilgi
     return {
         **_ozet(db, basvuru),
         "belgeler": belgeler,
         "ek2_gerekli": bi.ucretli_mi(durum.ek1) and ayarlar.acik_mi(db, basvuru.donem_id, "ek2"),
         "kontroller": [{
-            "no": k.madde_no, "aciklama": maddeler[k.madde_no].aciklama, "sonuc": k.sonuc, "mesaj": k.mesaj,
-            "alanlar": k.alanlar, "duzeltilebilir": k.duzeltilebilir,
+            "no": k.madde_no, "belge": maddeler[k.madde_no].belge, "aciklama": maddeler[k.madde_no].aciklama,
+            "sonuc": k.sonuc, "mesaj": k.mesaj,
+            "alanlar": [{**a, "etiket": etiket(a["alan"])} for a in k.alanlar or []],
+            "duzeltilebilir": k.duzeltilebilir, "dikkat": k.dikkat,
         } for k in kayitli],
-        "izinler": [{"tur": i.tur, "istenen_gun": i.istenen_gun, "durum": i.durum} for i in izinler],
+        "izinler": [{"tur": i.tur, "istenen_gun": i.istenen_gun, "durum": i.durum, "aciklama": i.aciklama}
+                    for i in izinler],
         "onay": None if durum.gecerli_onay is None else {"zaman": durum.gecerli_onay.zaman},
         "onay_gerekli": onay_gerekli,
         "gonderilebilir": not engeller,
@@ -265,7 +282,7 @@ async def belge_yukle(
 
 
 def _gorebilir_mi(db: Session, belge: Belge, kullanici: Kullanici) -> bool:
-    if kullanici.rol in KOMISYON:
+    if kullanici.rol in BELGE_ACABILEN:
         return True
     return db.get(Basvuru, belge.basvuru_id).ogrenci_id == kullanici.id
 
@@ -281,7 +298,7 @@ def belge_durumu(belge_id: int, kullanici: Kullanici = Depends(gecerli_kullanici
 
 @router.get("/belgeler/{belge_id}/dosya")
 def belge_ac(belge_id: int, kullanici: Kullanici = Depends(gecerli_kullanici), db: Session = Depends(db_oturumu)):
-    """Belgeyi yalnızca sahibi ve komisyon açabilir; her açılış işlem kaydına yazılır."""
+    """Belgeyi yalnızca sahibi ve komisyon başkanı açabilir; her açılış işlem kaydına yazılır."""
     belge = db.get(Belge, belge_id)
     if belge is None or not _gorebilir_mi(db, belge, kullanici):
         raise HTTPException(404, "Belge bulunamadı.")
@@ -352,3 +369,22 @@ def gonder(basvuru_id: int, kullanici: Kullanici = Depends(OGRENCI), db: Session
     db.commit()
     return basvuru_detay(db, basvuru)
 
+
+
+# --- boş formlar ---------------------------------------------------------------------
+
+BOS_FORMLAR = {"EK-1": "EK-1.docx", "EK-2": "EK-2.docx"}
+
+
+@router.get("/bos-formlar/{tur}")
+def bos_form(tur: str, _: Kullanici = Depends(gecerli_kullanici)):
+    """Kökteki bos_formlar/ klasöründeki boş EK-1 ve EK-2 formları indirilir."""
+    ad = BOS_FORMLAR.get(tur.upper())
+    yol = Path(yapilandirma().bos_formlar_klasoru) / ad if ad else None
+    if yol is None or not yol.is_file():
+        raise HTTPException(404, "Boş form bulunamadı.")
+    return FileResponse(
+        yol, filename=ad,
+        media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        headers={"X-Content-Type-Options": "nosniff"},
+    )

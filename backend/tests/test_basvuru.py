@@ -296,7 +296,8 @@ def test_pazartesi_disi_gun_izin_istegi_olusturur():
     c = istemci_ac(1)
     d = basvur(c, date(2027, 7, 6)).json()
     assert d["bitis"] == "2027-08-03"
-    assert d["izinler"] == [{"tur": "farkli_gun", "istenen_gun": "2027-07-06", "durum": "bekliyor"}]
+    assert d["izinler"] == [{"tur": "farkli_gun", "istenen_gun": "2027-07-06", "durum": "bekliyor",
+                             "aciklama": "Staj pazartesi dışında bir günde başlıyor."}]
     madde15 = next(k for k in d["kontroller"] if k["no"] == 15)
     assert madde15["sonuc"] == "durur" and madde15["duzeltilebilir"] is False
     # Pazartesiye dönülünce bekleyen istek iptal edilir.
@@ -384,6 +385,17 @@ def test_baskasinin_belgesi_acilamiyor(okuyucu):
     assert baskan.get(f"/api/belgeler/{belge_id}/dosya").status_code == 200
 
 
+def test_danisman_belge_acamaz(okuyucu, db):
+    from app.modeller import Kullanici, Rol
+
+    db.add(Kullanici(eposta="danisman@ornek.test", ad_soyad="Uydurma Danışman", rol=Rol.danisman))
+    db.commit()
+    c, bid = ornek_basvuru("01", okuyucu)
+    belge_id = detay(c, bid)["belgeler"]["EK-1"]["id"]
+    danisman = istemci_ac(eposta="danisman@ornek.test")
+    assert danisman.get(f"/api/belgeler/{belge_id}/dosya").status_code == 404
+
+
 def test_belge_acmalari_kaydedilir(okuyucu, db):
     c, bid = ornek_basvuru("01", okuyucu)
     belge_id = detay(c, bid)["belgeler"]["EK-1"]["id"]
@@ -447,7 +459,21 @@ def test_hocaya_dusen_madde_gonderimi_engellemez(okuyucu):
     d = detay(c, bid)
     madde31 = next(k for k in d["kontroller"] if k["no"] == 31)
     assert madde31["sonuc"] == "hocaya_duser" and "asgari" in madde31["mesaj"]
-    assert d["hocaya_isaretli"] and onayla_gonder(c, bid).status_code == 200
+    # 10, 20 ve asgari ücret girilmemişken 31 her başvuruda rutin bakılır; dikkat işareti değildir.
+    rutin = {k["no"] for k in d["kontroller"] if k["sonuc"] == "hocaya_duser"}
+    assert {10, 20, 31} <= rutin
+    assert not any(k["dikkat"] for k in d["kontroller"])
+    assert not d["hocaya_isaretli"] and onayla_gonder(c, bid).status_code == 200
+
+
+def test_yurt_disi_dikkat_isareti_ister(db):
+    cevap = beklenenden_cevap(_form("01"), EK1)
+    cevap["alanlar"]["yurt_disi"]["deger"] = "E"
+    c, bid = _bos_okuyucuyla("01", SahteOkuyucu(lambda belge, tanim: cevap))
+    d = detay(c, bid)
+    madde13 = next(k for k in d["kontroller"] if k["no"] == 13)
+    assert madde13["sonuc"] == "hocaya_duser" and madde13["dikkat"]
+    assert d["hocaya_isaretli"]
 
 
 def test_ad_soyad_hesaptan_farkliysa_6_numarali_kontrol(okuyucu, db):
@@ -496,7 +522,8 @@ def test_kase_emin_degilse_hocaya_duser(db):
     cevap = _ek1_cevabi("var", None)
     c, bid = _bos_okuyucuyla("02", SahteOkuyucu(lambda belge, tanim: cevap if tanim is EK1 else None))
     d = detay(c, bid)
-    assert next(k for k in d["kontroller"] if k["no"] == 24)["sonuc"] == "hocaya_duser"
+    madde24 = next(k for k in d["kontroller"] if k["no"] == 24)
+    assert madde24["sonuc"] == "hocaya_duser" and madde24["dikkat"] and d["hocaya_isaretli"]
 
 
 def test_sema_kase_metni_istiyor():
@@ -506,3 +533,36 @@ def test_sema_kase_metni_istiyor():
     assert set(sema["properties"]["kase_metinleri"]["required"]) == {
         "katki_talebi_firma_imza_kase", "alt_firma_imza_kase"}
     assert "elle atılmış" in TALIMAT and "basılı bir damga" in TALIMAT
+
+
+# --- B parçası için eklenenler -------------------------------------------------------
+
+
+def test_bos_form_indirilir(monkeypatch, tmp_path):
+    from app.yapilandirma import yapilandirma
+
+    (tmp_path / "EK-1.docx").write_bytes(b"PK\x03\x04bos")
+    monkeypatch.setattr(yapilandirma(), "bos_formlar_klasoru", str(tmp_path))
+    c = istemci_ac(1)
+    cevap = c.get("/api/bos-formlar/ek-1")
+    assert cevap.status_code == 200 and cevap.content == b"PK\x03\x04bos"
+    assert "EK-1.docx" in cevap.headers["content-disposition"]
+    assert c.get("/api/bos-formlar/EK-2").status_code == 404        # dosya yok
+    assert c.get("/api/bos-formlar/..%2F.env").status_code == 404    # yalnızca EK-1 ve EK-2
+
+
+def test_izin_istegine_neden_yazilir(okuyucu):
+    c = istemci_ac(1)
+    cevap = c.post("/api/basvurular", json={"staj_turu": "yaz", "kacinci_staj": 1, "baslangic": "2027-07-07",
+                                            "cumartesi": False, "izin_nedeni": "İşyeri çarşamba başlatıyor."})
+    assert cevap.status_code == 201
+    izin = cevap.json()["izinler"][0]
+    assert izin["durum"] == "bekliyor" and izin["aciklama"] == "İşyeri çarşamba başlatıyor."
+
+
+def test_detayda_alan_ve_kontrol_etiketleri(okuyucu):
+    c, bid = ornek_basvuru("05", okuyucu)
+    d = detay(c, bid)
+    assert d["belgeler"]["EK-1"]["alanlar"]["staj_bitis"]["etiket"] == "Staj bitiş tarihi"
+    madde17 = next(k for k in d["kontroller"] if k["no"] == 17)
+    assert madde17["belge"] and all("etiket" in a for a in madde17["alanlar"])

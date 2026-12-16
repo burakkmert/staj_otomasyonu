@@ -144,8 +144,10 @@ def gunleri_hesapla(db: Session, donem: Donem, baslangic: date, cumartesi: bool)
     return bitis, baslangic.weekday() != PAZARTESI
 
 
-def _izni_guncelle(db: Session, basvuru: Basvuru, izin_gerekli: bool, kullanici_id: int) -> None:
-    """Pazartesi dışı gün için izin isteği açar; gün değişince eski bekleyen isteği iptal eder."""
+def _izni_guncelle(db: Session, basvuru: Basvuru, izin_gerekli: bool, kullanici_id: int,
+                   neden: str | None = None) -> None:
+    """Pazartesi dışı gün için izin isteği açar; gün değişince eski bekleyen isteği iptal eder.
+    neden: öğrencinin izin isteğine yazdığı açıklama (isteğe bağlı)."""
     bekleyenler = db.scalars(select(Izin).where(
         Izin.basvuru_id == basvuru.id, Izin.tur == "farkli_gun", Izin.durum == "bekliyor"
     )).all()
@@ -163,7 +165,7 @@ def _izni_guncelle(db: Session, basvuru: Basvuru, izin_gerekli: bool, kullanici_
             db.add(Izin(
                 basvuru_id=basvuru.id, ogrenci_id=basvuru.ogrenci_id, tur="farkli_gun",
                 istenen_gun=basvuru.baslangic, durum="bekliyor",
-                aciklama="Staj pazartesi dışında bir günde başlıyor.",
+                aciklama=neden or "Staj pazartesi dışında bir günde başlıyor.",
             ))
             islem_yaz(db, "izin_istendi", kullanici_id=kullanici_id, basvuru_id=basvuru.id,
                       yeni=basvuru.baslangic.isoformat(), neden="Pazartesi dışı başlangıç günü.")
@@ -171,6 +173,7 @@ def _izni_guncelle(db: Session, basvuru: Basvuru, izin_gerekli: bool, kullanici_
 
 def basvuru_olustur(
     db: Session, ogrenci: Kullanici, staj_turu: str, kacinci_staj: int, baslangic: date, cumartesi: bool,
+    izin_nedeni: str | None = None,
 ) -> Basvuru:
     if staj_turu == StajTuru.donem_ici.value:
         raise IsKuraliHatasi(422, "Dönem içi staj başvurusu henüz açık değil.")
@@ -190,7 +193,7 @@ def basvuru_olustur(
     islem_yaz(db, "basvuru_olusturuldu", kullanici_id=ogrenci.id, basvuru_id=basvuru.id,
               yeni=BasvuruDurumu.taslak.value, ayrinti={"baslangic": baslangic.isoformat(),
                                                        "bitis": bitis.isoformat(), "cumartesi": cumartesi})
-    _izni_guncelle(db, basvuru, izin_gerekli, ogrenci.id)
+    _izni_guncelle(db, basvuru, izin_gerekli, ogrenci.id, izin_nedeni)
     yeniden_kontrol(db, basvuru, ogrenci.id, "Başvuru oluşturuldu.")
     return basvuru
 
@@ -203,6 +206,7 @@ def _kacinci_kontrol(db: Session, donem: Donem, kacinci: int) -> None:
 
 def gunleri_degistir(
     db: Session, basvuru: Basvuru, ogrenci: Kullanici, kacinci_staj: int, baslangic: date, cumartesi: bool,
+    izin_nedeni: str | None = None,
 ) -> Basvuru:
     _degistirilebilir_mi(basvuru)
     donem = basvuru.donem
@@ -217,7 +221,7 @@ def gunleri_degistir(
     db.refresh(basvuru, ["donem"])
     islem_yaz(db, "gunler_degisti", kullanici_id=ogrenci.id, basvuru_id=basvuru.id, eski=eski,
               yeni=f"{baslangic.isoformat()} {bitis.isoformat()} cmt:{cumartesi}")
-    _izni_guncelle(db, basvuru, izin_gerekli, ogrenci.id)
+    _izni_guncelle(db, basvuru, izin_gerekli, ogrenci.id, izin_nedeni)
     onay_sifirla(db, basvuru, ogrenci.id, "Staj günleri değişti.")
     yeniden_kontrol(db, basvuru, ogrenci.id, "Staj günleri değişti.")
     return basvuru
@@ -391,7 +395,7 @@ def yeniden_kontrol(db: Session, basvuru: Basvuru, kullanici_id: int | None, ned
     for s in durum.sonuclar:
         db.add(KontrolSonucuKaydi(
             basvuru_id=basvuru.id, madde_no=s.no, sonuc=s.sonuc, mesaj=s.mesaj, alanlar=s.alanlar,
-            duzeltilebilir=s.duzeltilebilir, zaman=saat.simdi(),
+            duzeltilebilir=s.duzeltilebilir, dikkat=s.dikkat, zaman=saat.simdi(),
         ))
 
     simdiki = BasvuruDurumu(basvuru.durum)
@@ -533,11 +537,14 @@ def gonder(db: Session, basvuru: Basvuru, ogrenci: Kullanici) -> Basvuru:
 
 
 def hocaya_isaretli(durum: Durum) -> bool:
-    """Öğrencinin düzelttiği bilgi ya da hocaya düşen madde varsa başvuru hocaya işaretli gider."""
+    """Öğrencinin düzelttiği bilgi ya da dikkat isteyen madde varsa başvuru hocaya işaretli gider.
+
+    Her başvuruda rutin olarak bakılan maddeler (10, güz takvimi yoksa 20, asgari ücret yoksa 31)
+    tek başına işaret sayılmaz."""
     for gb in (durum.ek1, durum.ek2):
         if gb and (any(a.duzeltildi for a in gb.alanlar.values()) or any(i.duzeltildi for i in gb.isaretler.values())):
             return True
-    return any(s.sonuc == "hocaya_duser" for s in durum.sonuclar)
+    return any(s.dikkat for s in durum.sonuclar)
 
 
 def duzeltilen_bilgiler(durum: Durum) -> list[dict]:
