@@ -50,7 +50,10 @@ def test_baslangic_verisi_iki_kez_calisinca_cogalmaz(db):
     db.commit()
 
     assert db.scalar(select(func.count()).select_from(Donem)) == 1
-    assert db.scalar(select(func.count()).select_from(Kullanici)) == 3
+    assert db.scalar(select(func.count()).select_from(Kullanici)) == 9      # başkan + 8 öğrenci
+    from app.modeller import KontrolMaddesi
+
+    assert db.scalar(select(func.count()).select_from(KontrolMaddesi)) == 43
 
 
 def test_baslangic_verisi_donemi_ve_baskani_dogru(db):
@@ -69,3 +72,12 @@ def test_veritabanindaki_takvimle_hesap(db):
     yukle(db)
     db.commit()
     assert bitis_hesapla(date(2027, 7, 5), takvimi_yukle(db)) == date(2027, 8, 2)
+
+
+def test_var_olan_uydurma_hesaplar_ornek_formlara_gore_guncellenir(db):
+    db.add(Kullanici(eposta="ogrenci1@ornek.test", ad_soyad="Eski Ad", ogrenci_no="1", rol=Rol.ogrenci))
+    db.commit()
+    yukle(db)
+    db.commit()
+    k = db.scalar(select(Kullanici).where(Kullanici.eposta == "ogrenci1@ornek.test"))
+    assert (k.ad_soyad, k.ogrenci_no, k.telefon) == ("Deniz Uydurma", "2023000001", "0555 000 00 01")

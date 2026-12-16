@@ -1,0 +1,82 @@
+"""Kontrol listesi (docs/güncel_ayarlar.md 13. bölüm).
+
+Her dönem bu listenin kendi kopyasını alır (kontrol_maddeleri tablosu); komisyon başkanı
+maddeleri panelden açıp kapatır, sorun olunca ne olacağını seçer (4. aşama). Sabit iki madde
+(15 ve 19) kapatılamaz.
+
+"Sorun olursa":
+- mesaj: öğrenci düzeltmeli, bildirim gider
+- soru: öğrenci düzeltmeli, ekranda sorulur
+- hocaya_duser: gönderimi engellemez, başvuru hocaya işaretli gider
+- durur: başvuru gönderilemez
+"""
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.modeller import Donem, KontrolMaddesi
+
+MESAJ, SORU, HOCAYA, DURUR = "mesaj", "soru", "hocaya_duser", "durur"
+
+# (no, belge, açıklama, kararı veren, sorun olursa, sabit)
+KONTROL_LISTESI: list[tuple[int, str, str, str, str, bool]] = [
+    (1, "EK-1, EK-1A, EK-2", "Güncel form kullanılmış", "Kod", MESAJ, False),
+    (2, "EK-1, EK-1A", "Staj türüne uygun form yüklenmiş", "Kod", MESAJ, False),
+    (3, "Hepsi", "Belge okunuyor; kesik ya da bulanık değil", "Kod, yapay zekanın cevabıyla", MESAJ, False),
+    (4, "EK-1, EK-1A", "Zorunlu alanlarda boşluk yok", "Yapay zeka", MESAJ, False),
+    (5, "EK-1, EK-1A", "TC kimlik numarası geçerli", "Kod", MESAJ, False),
+    (6, "EK-1, EK-1A", "Ad soyad ve öğrenci no, öğrencinin hesabıyla aynı", "Kod", MESAJ, False),
+    (7, "EK-1, EK-1A", "Doğum tarihi geçerli", "Kod", MESAJ, False),
+    (8, "EK-1, EK-1A", "Telefon ve e-posta biçimi doğru", "Kod", MESAJ, False),
+    (9, "EK-1, EK-1A", "İkinci stajda önceki staj bilgisi yazılmış", "Kod", SORU, False),
+    (10, "EK-1, EK-1A", "İşyeri yazılım ya da donanım alanında çalışıyor", "Hoca", HOCAYA, False),
+    (11, "EK-1, EK-1A", "İşyerinde en az bir mühendis var", "Kod", DURUR, False),
+    (12, "EK-1, EK-1A", "Mühendisin alanı bilgisayar ya da yazılım", "Hoca", HOCAYA, False),
+    (13, "EK-1, EK-1A", "Yurt dışı stajı olup olmadığı", "Kod", HOCAYA, False),
+    (14, "EK-1, EK-1A", "Başlama ve bitiş tarihi geçerli, sırası doğru", "Kod", MESAJ, False),
+    (15, "EK-1, EK-1A", "Staj pazartesi başlıyor ya da başka gün için hoca onayı var", "Kod", DURUR, True),
+    (16, "EK-1, EK-1A", "Gün sayısı 20 iş günü", "Kod", MESAJ, False),
+    (17, "EK-1, EK-1A", "Bitiş tarihi; gün sayısı, cumartesi ve resmi tatillerle tutuyor", "Kod", MESAJ, False),
+    (18, "EK-1, EK-1A", "Başvuru, herkes için aynı olan başvuru döneminde yapılmış", "Kod", DURUR, False),
+    (19, "EK-1", "Yaz stajı bahar bütünlemesi bittikten sonra başlıyor", "Kod", DURUR, True),
+    (20, "EK-1", "Yaz stajı güz dersleri başlamadan bitiyor", "Kod", HOCAYA, False),
+    (21, "EK-1A", "Haftada en az 3 gün işaretlenmiş", "Kod", MESAJ, False),
+    (22, "EK-1A", "İşaretli günler, tarihler ve cumartesi cevabı birbirini tutuyor", "Kod", MESAJ, False),
+    (23, "EK-1, EK-1A", "İki staj aynı tarihlere denk gelmiyor", "Kod", DURUR, False),
+    (24, "EK-1, EK-1A", "İşyeri imzası ve kaşesi var", "Yapay zeka", MESAJ, False),
+    (25, "EK-1, EK-1A", "Öğrencinin imzası ve tarihi var", "Yapay zeka", MESAJ, False),
+    (26, "EK-1, EK-1A", "Ücret sorusu cevaplanmış", "Yapay zeka", SORU, False),
+    (27, "EK-2", "Ücret alan öğrenci EK-2 yüklemiş", "Kod", MESAJ, False),
+    (28, "EK-2", "Zorunlu alanlarda boşluk yok", "Yapay zeka", MESAJ, False),
+    (29, "EK-2", "İmza ve kaşeler tamam", "Yapay zeka", MESAJ, False),
+    (30, "EK-2", "Kimlik, tarih, gün sayısı ve firma bilgisi EK-1 ile aynı", "Kod", MESAJ, False),
+    (31, "EK-2", "Ücret, net asgari ücretin %30'undan az değil", "Kod", HOCAYA, False),
+    (32, "EK-2", "IBAN ve vergi numarası geçerli", "Kod", MESAJ, False),
+    (33, "EK-3", "Öğrenci bilgileri okuyup onay kutusunu işaretlemiş", "Kod", DURUR, False),
+    (34, "Sicil fişi", "Kimlik, işyeri ve tarihler EK-1 ile aynı", "Kod", HOCAYA, False),
+    (35, "Sicil fişi", "Beş değerlendirme notu da verilmiş", "Yapay zeka", HOCAYA, False),
+    (36, "Sicil fişi", "Amirin adı, unvanı, kaşesi ve imzası var", "Yapay zeka", HOCAYA, False),
+    (37, "Sicil fişi", "Fotoğraf ve öğrenci işleri mührü var", "Yapay zeka", HOCAYA, False),
+    (38, "Staj defteri", "Her staj günü için en az bir sayfa var", "Kod", MESAJ, False),
+    (39, "Staj defteri", "Her sayfada işyeri imzası ve kaşesi var", "Yapay zeka", MESAJ, False),
+    (40, "Vlog", "Defterin son sayfasında bağlantı ve karekod var", "Yapay zeka", MESAJ, False),
+    (41, "Vlog", "En az 10 dakika; ilk, orta ve son günden bölümler var", "Hoca", HOCAYA, False),
+    (42, "Banka dekontu", "EK-2 veren öğrenci banka dekontunu yüklemiş", "Kod", MESAJ, False),
+    (43, "Genel", "Defter ve sicil fişi süresinde teslim edilmiş", "Kod", HOCAYA, False),
+]
+
+
+def maddeleri_yaz(db: Session, donem: Donem) -> None:
+    """Dönemde olmayan maddeleri ekler; var olanlara (başkanın değişikliklerine) dokunmaz."""
+    mevcut = set(db.scalars(select(KontrolMaddesi.no).where(KontrolMaddesi.donem_id == donem.id)))
+    for no, belge, aciklama, karar, sorun, sabit in KONTROL_LISTESI:
+        if no not in mevcut:
+            db.add(KontrolMaddesi(
+                donem_id=donem.id, no=no, belge=belge, aciklama=aciklama,
+                karar_veren=karar, sorun_olursa=sorun, sabit=sabit, acik=True,
+            ))
+    db.flush()
+
+
+def donem_maddeleri(db: Session, donem_id: int) -> dict[int, KontrolMaddesi]:
+    return {m.no: m for m in db.scalars(select(KontrolMaddesi).where(KontrolMaddesi.donem_id == donem_id))}

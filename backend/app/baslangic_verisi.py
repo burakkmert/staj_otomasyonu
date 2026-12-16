@@ -10,6 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import ayarlar
+from app.kontrol_listesi import maddeleri_yaz
 from app.modeller import (
     AkademikTakvim,
     Donem,
@@ -30,16 +31,32 @@ from app.tarih import basvuru_donemi_oner, en_erken_baslangic
 from app.veritabani import OturumYap
 from app.yapilandirma import yapilandirma
 
+# ornek_formlar/beklenen.json'daki 01-08 formlarının kişileri. Ad ve numara formdakiyle aynı
+# olmalı; yoksa 6 numaralı kontrol (hesapla aynı mı) hep hata verir.
 UYDURMA_OGRENCILER = [
-    ("ogrenci1@ornek.test", "Deneme Öğrenci Bir", "000000001"),
-    ("ogrenci2@ornek.test", "Deneme Öğrenci İki", "000000002"),
+    ("ogrenci1@ornek.test", "Deniz Uydurma", "2023000001", "0555 000 00 01"),
+    ("ogrenci2@ornek.test", "Ege Örnekçi", "2023000002", "0555 000 00 02"),
+    ("ogrenci3@ornek.test", "Ceren Denemeci", "2023000003", "0555 000 00 03"),
+    ("ogrenci4@ornek.test", "Barış Hayalioğlu", "2023000004", "0555 000 00 04"),
+    ("ogrenci5@ornek.test", "İrem Testsoy", "2023000005", "0555 000 00 05"),
+    ("ogrenci6@ornek.test", "Kaan Sahteoğlu", "2023000006", "0555 000 00 06"),
+    ("ogrenci7@ornek.test", "Melis Kurgu", "2023000007", "0555 000 00 07"),
+    ("ogrenci8@ornek.test", "Onur Yapmacık", "2023000008", "0555 000 00 08"),
 ]
 
 
-def _kullanici(db: Session, eposta: str, ad: str, rol: Rol, ogrenci_no: str | None = None) -> None:
+def _kullanici(
+    db: Session, eposta: str, ad: str, rol: Rol, ogrenci_no: str | None = None, telefon: str | None = None
+) -> None:
+    """Hesap yoksa açar. Uydurma öğrenci hesabı varsa adını, numarasını ve telefonunu
+    örnek formlara göre günceller (yerelde önceden açılmış hesaplar için)."""
     eposta = eposta.lower()
-    if db.scalar(select(Kullanici).where(Kullanici.eposta == eposta)) is None:
-        db.add(Kullanici(eposta=eposta, ad_soyad=ad, rol=rol, ogrenci_no=ogrenci_no))
+    kullanici = db.scalar(select(Kullanici).where(Kullanici.eposta == eposta))
+    if kullanici is None:
+        db.add(Kullanici(eposta=eposta, ad_soyad=ad, rol=rol, ogrenci_no=ogrenci_no, telefon=telefon))
+    elif rol == Rol.ogrenci:
+        kullanici.ad_soyad, kullanici.ogrenci_no = ad, ogrenci_no
+        kullanici.telefon = kullanici.telefon or telefon
 
 
 def yukle(db: Session) -> None:
@@ -65,10 +82,11 @@ def yukle(db: Session) -> None:
         db.add(donem)
         db.flush()
     ayarlar.varsayilanlari_yaz(db, donem)
+    maddeleri_yaz(db, donem)
 
     _kullanici(db, yapilandirma().baskan_eposta, "Komisyon Başkanı (deneme)", Rol.baskan)
-    for eposta, ad, no in UYDURMA_OGRENCILER:
-        _kullanici(db, eposta, ad, Rol.ogrenci, no)
+    for eposta, ad, no, telefon in UYDURMA_OGRENCILER:
+        _kullanici(db, eposta, ad, Rol.ogrenci, no, telefon)
 
 
 def main() -> None:

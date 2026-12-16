@@ -24,6 +24,14 @@ VARSAYILAN_AYARLAR: list[tuple[str, Any, bool]] = [
     ("donem_ici_basvuru_son_gun", 10, True),
     # Belge okuma: alanların bu yüzdesinden fazlası okunamadı ya da emin değilse belge okunamadı sayılır
     ("belge_okunamadi_esik_yuzde", 20, True),
+    # Belge yükleme: en büyük dosya (MB)
+    ("en_buyuk_dosya_mb", 10, True),
+    # Güncel form sürümleri (4. bölüm); 1 ve 2 numaralı kontroller buna bakar
+    ("form_surumleri", {
+        "EK-1": {"dokuman_no": "KDYS.FR.0296", "revizyon_no": "01", "revizyon_tarihi": "2026-07-08"},
+        "EK-1A": {"dokuman_no": "KDYS.FR.0297", "revizyon_no": "01", "revizyon_tarihi": "2026-07-08"},
+        "EK-2": {"dokuman_no": "KDYS.FR.0298", "revizyon_no": "02", "revizyon_tarihi": "2026-07-08"},
+    }, True),
     # EK-2
     ("net_asgari_ucret", None, True),           # girilmedi; 31. kontrol hocaya düşer
     ("ucret_alt_sinir_yuzde", 30, True),

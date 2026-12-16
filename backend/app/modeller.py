@@ -9,6 +9,16 @@ Tablolar ve ilişkileri:
   başka dönem etkilenmez.
 - ayar_gecmisi: her değişikliğin eski ve yeni değeri, kim, ne zaman (ayar -> geçmiş).
 - akademik_takvim, tatiller: bütünleme, ders dönemleri, resmi tatiller ve yarım günler.
+
+Başvuru tabloları (3. aşama):
+- basvurular: öğrencinin bir stajı (dönem, tür, kaçıncı staj, günler, durum).
+- belgeler: yüklenen dosyalar. Eskisi silinmez; aynı türde son yüklenen geçerlidir.
+- okumalar: bir belgenin okuma sonucu (modelin değerleri) ve öğrencinin düzeltmeleri.
+- onaylar: EK-3 onay kutusunun ne zaman, hangi bilgilerle işaretlendiği; sıfırlanınca geçersiz olur.
+- izinler: farklı başlangıç günü ve geç başvuru istekleri; hocanın cevabı.
+- kontrol_maddeleri: her dönemin kontrol listesi, madde açık mı, sorun olunca ne olur.
+- kontrol_sonuclari: her başvuruda her maddenin son sonucu.
+- islem_kaydi: durum geçişleri, yüklemeler, belge açmalar, düzeltmeler: kim, ne, ne zaman, neden.
 """
 
 from __future__ import annotations
@@ -19,6 +29,7 @@ from typing import Any
 
 from sqlalchemy import (
     JSON,
+    BigInteger,
     Boolean,
     Date,
     DateTime,
@@ -26,6 +37,7 @@ from sqlalchemy import (
     ForeignKey,
     Integer,
     String,
+    Text,
     UniqueConstraint,
     func,
 )
@@ -142,3 +154,175 @@ class Tatil(Taban):
     tarih: Mapped[date] = mapped_column(Date, unique=True)
     tur: Mapped[TatilTuru] = mapped_column(Enum(TatilTuru, name="tatil_turu"))
     ad: Mapped[str] = mapped_column(String(100))
+
+
+# --- Başvuru (3. aşama) ---------------------------------------------------------
+
+
+class BasvuruDurumu(str, enum.Enum):
+    """yol_haritası 7. bölüm."""
+
+    taslak = "taslak"                          # belgeler yükleniyor
+    eksik_var = "eksik_var"                    # alan, belge ya da tarih hatalı
+    onay_bekliyor = "onay_bekliyor"            # EK-3 ekranında, kutu işaretlenmedi
+    komisyonda = "komisyonda"                  # gönderildi
+    duzeltme_istendi = "duzeltme_istendi"
+    onaylandi = "onaylandi"
+    buroda = "buroda"
+    stajda = "stajda"
+    belgeler_bekleniyor = "belgeler_bekleniyor"
+    degerlendirmede = "degerlendirmede"
+    tamamlandi = "tamamlandi"
+    reddedildi = "reddedildi"
+    iptal = "iptal"
+
+
+# Öğrencinin belge yükleyip bilgi düzeltebildiği durumlar
+OGRENCIDE_DURUMLAR = {
+    BasvuruDurumu.taslak, BasvuruDurumu.eksik_var, BasvuruDurumu.onay_bekliyor,
+    BasvuruDurumu.duzeltme_istendi,
+}
+
+
+class OkumaDurumu(str, enum.Enum):
+    sirada = "sirada"                  # yüklendi, okunmayı bekliyor
+    okunuyor = "okunuyor"
+    okundu = "okundu"
+    okuma_bekliyor = "okuma_bekliyor"  # servis hatası; belge saklandı, sonra yeniden denenir
+    hata = "hata"                      # servis dışı bir okuma hatası
+
+
+class Basvuru(Taban):
+    __tablename__ = "basvurular"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    donem_id: Mapped[int] = mapped_column(ForeignKey("donemler.id"), index=True)
+    ogrenci_id: Mapped[int] = mapped_column(ForeignKey("kullanicilar.id"), index=True)
+    staj_turu: Mapped[str] = mapped_column(String(20))
+    kacinci_staj: Mapped[int] = mapped_column(Integer)
+    baslangic: Mapped[date] = mapped_column(Date)
+    bitis: Mapped[date] = mapped_column(Date)            # tarih.py hesaplar
+    cumartesi: Mapped[bool] = mapped_column(Boolean, default=False)
+    durum: Mapped[str] = mapped_column(String(30), default=BasvuruDurumu.taslak.value)
+    gonderim_zamani: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    olusturma: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    donem: Mapped[Donem] = relationship()
+    ogrenci: Mapped[Kullanici] = relationship()
+    belgeler: Mapped[list[Belge]] = relationship(back_populates="basvuru", order_by="Belge.id")
+
+
+class Belge(Taban):
+    __tablename__ = "belgeler"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    basvuru_id: Mapped[int] = mapped_column(ForeignKey("basvurular.id", ondelete="CASCADE"), index=True)
+    tur: Mapped[str] = mapped_column(String(10))                 # EK-1, EK-2
+    dosya_adi: Mapped[str] = mapped_column(String(100))          # veri/ altında rastgele ad
+    ozgun_ad: Mapped[str | None] = mapped_column(String(200))    # yalnızca ekranda gösterilir
+    ozet: Mapped[str] = mapped_column(String(64), index=True)    # içeriğin SHA-256 özeti
+    mime_turu: Mapped[str] = mapped_column(String(50))
+    boyut: Mapped[int] = mapped_column(BigInteger)
+    yukleyen_id: Mapped[int] = mapped_column(ForeignKey("kullanicilar.id"))
+    yukleme: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    okuma_durumu: Mapped[str] = mapped_column(String(20), default=OkumaDurumu.sirada.value, index=True)
+    okuma_denemesi: Mapped[int] = mapped_column(Integer, default=0)
+    sonraki_deneme: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    okuma_hatasi: Mapped[str | None] = mapped_column(Text)
+
+    basvuru: Mapped[Basvuru] = relationship(back_populates="belgeler")
+    okuma: Mapped[Okuma | None] = relationship(back_populates="belge", uselist=False)
+
+
+class Okuma(Taban):
+    __tablename__ = "okumalar"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    belge_id: Mapped[int] = mapped_column(ForeignKey("belgeler.id", ondelete="CASCADE"), unique=True)
+    saglayici: Mapped[str] = mapped_column(String(20))
+    model: Mapped[str] = mapped_column(String(100))
+    # Aynı dosya aynı ayarlarla yeniden yüklenirse bu anahtarla önceki okuma bulunur.
+    onbellek_anahtari: Mapped[str] = mapped_column(String(64), index=True)
+    onbellekten: Mapped[bool] = mapped_column(Boolean, default=False)
+    veri: Mapped[Any] = mapped_column(JSON)                      # modelin cevabı, olduğu gibi
+    # Öğrencinin düzeltmeleri: {alan: {"deger": ..., "zaman": ...}}. Okunan değer veri'de kalır.
+    duzeltmeler: Mapped[Any] = mapped_column(JSON, default=dict)
+    giris_token: Mapped[int] = mapped_column(Integer, default=0)
+    cikis_token: Mapped[int] = mapped_column(Integer, default=0)
+    zaman: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    belge: Mapped[Belge] = relationship(back_populates="okuma")
+
+
+class Onay(Taban):
+    __tablename__ = "onaylar"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    basvuru_id: Mapped[int] = mapped_column(ForeignKey("basvurular.id", ondelete="CASCADE"), index=True)
+    ogrenci_id: Mapped[int] = mapped_column(ForeignKey("kullanicilar.id"))
+    zaman: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    bilgiler: Mapped[Any] = mapped_column(JSON)          # onay anındaki EK-3
+    belge_idleri: Mapped[Any] = mapped_column(JSON)      # onay anındaki geçerli belgeler
+    gecerli: Mapped[bool] = mapped_column(Boolean, default=True)
+    sifirlanma_zamani: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    sifirlanma_nedeni: Mapped[str | None] = mapped_column(Text)
+
+
+class Izin(Taban):
+    __tablename__ = "izinler"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    basvuru_id: Mapped[int | None] = mapped_column(ForeignKey("basvurular.id", ondelete="CASCADE"), index=True)
+    ogrenci_id: Mapped[int] = mapped_column(ForeignKey("kullanicilar.id"), index=True)
+    tur: Mapped[str] = mapped_column(String(20))         # farkli_gun, gec_basvuru
+    istenen_gun: Mapped[date | None] = mapped_column(Date)
+    durum: Mapped[str] = mapped_column(String(20), default="bekliyor")  # bekliyor/onaylandi/reddedildi/iptal
+    aciklama: Mapped[str | None] = mapped_column(Text)
+    olusturma: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    cevaplayan_id: Mapped[int | None] = mapped_column(ForeignKey("kullanicilar.id"))
+    cevap_zamani: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    cevap_notu: Mapped[str | None] = mapped_column(Text)
+
+
+class KontrolMaddesi(Taban):
+    __tablename__ = "kontrol_maddeleri"
+    __table_args__ = (UniqueConstraint("donem_id", "no"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    donem_id: Mapped[int] = mapped_column(ForeignKey("donemler.id", ondelete="CASCADE"), index=True)
+    no: Mapped[int] = mapped_column(Integer)
+    belge: Mapped[str] = mapped_column(String(50))
+    aciklama: Mapped[str] = mapped_column(String(300))
+    karar_veren: Mapped[str] = mapped_column(String(50))
+    sorun_olursa: Mapped[str] = mapped_column(String(20))   # mesaj, soru, hocaya_duser, durur
+    sabit: Mapped[bool] = mapped_column(Boolean, default=False)
+    acik: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
+class KontrolSonucuKaydi(Taban):
+    __tablename__ = "kontrol_sonuclari"
+    __table_args__ = (UniqueConstraint("basvuru_id", "madde_no"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    basvuru_id: Mapped[int] = mapped_column(ForeignKey("basvurular.id", ondelete="CASCADE"), index=True)
+    madde_no: Mapped[int] = mapped_column(Integer)
+    sonuc: Mapped[str] = mapped_column(String(20))   # gecti, ogrenci_duzeltmeli, hocaya_duser, durur
+    mesaj: Mapped[str | None] = mapped_column(Text)
+    alanlar: Mapped[Any] = mapped_column(JSON, default=list)   # [{"belge": "EK-1", "alan": "..."}]
+    duzeltilebilir: Mapped[bool] = mapped_column(Boolean, default=True)
+    zaman: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class IslemKaydi(Taban):
+    __tablename__ = "islem_kaydi"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    kullanici_id: Mapped[int | None] = mapped_column(ForeignKey("kullanicilar.id"))   # boşsa sistem
+    basvuru_id: Mapped[int | None] = mapped_column(ForeignKey("basvurular.id", ondelete="CASCADE"), index=True)
+    belge_id: Mapped[int | None] = mapped_column(ForeignKey("belgeler.id", ondelete="CASCADE"))
+    islem: Mapped[str] = mapped_column(String(40))
+    eski: Mapped[str | None] = mapped_column(String(100))
+    yeni: Mapped[str | None] = mapped_column(String(100))
+    neden: Mapped[str | None] = mapped_column(Text)
+    ayrinti: Mapped[Any] = mapped_column(JSON, nullable=True)
+    zaman: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
