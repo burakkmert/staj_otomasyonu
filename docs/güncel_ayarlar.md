@@ -91,7 +91,7 @@ Eski form kontrolü, formun sağ üstündeki doküman no ve revizyon bilgisinden
 
 - PDF, JPG ya da PNG; en çok 10 MB (dönemin ayarı). Tür, uzantıya değil dosyanın içeriğine bakılarak anlaşılır; adı .pdf olan başka bir dosya reddedilir.
 - Dosya `veri/` altında rastgele bir adla saklanır. Öğrencinin verdiği ad yalnızca ekranda gösterilir.
-- Belgeyi yalnızca sahibi ve komisyon (başkan, danışman) açabilir; her açılış işlem kaydına yazılır.
+- Belgeyi yalnızca sahibi ve komisyon başkanı açabilir; danışman şimdilik açamaz. Her açılış işlem kaydına yazılır.
 - Eski belge silinmez, aynı türde son yüklenen geçerlidir.
 - Okuma arka planda yapılır, durumu sorulabilir. Aynı dosya aynı ayarlarla (sağlayıcı, model, çözünürlük, talimat ve şema) yeniden yüklenirse sağlayıcıya gidilmez, önceki okuma kullanılır.
 - Okuma kuyruğu veritabanında durur; uygulama kapanıp açılınca yarım kalan okuma yeniden sıraya girer. "Okuma bekliyor" belgelerini zamanlayıcı (APScheduler) yeniden dener.
@@ -343,12 +343,12 @@ Taranmış belgede imzanın varlığına bakılır. Islak imza olduğu taramadan
 |---|---|
 | Geçti | Sorun yok |
 | Öğrenci düzeltmeli | "Mesaj" ve "Soru" maddeleri; gönderimi engeller |
-| Hocaya düşer | Gönderimi engellemez, başvuru hocaya işaretli gider |
+| Hocaya düşer | Gönderimi engellemez; hoca bakar |
 | Durur | Gönderimi engeller |
 
 - Kapalı madde çalışmaz. Belirsiz (sarı) alana bağlı madde, öğrenci alanı yazana kadar çalışmaz.
 - Formdaki tarihler öğrencinin seçtiği günlerle de karşılaştırılır: başlama tarihi ve cumartesi cevabı farklıysa 14, bitiş gün sayısıyla tutmuyorsa 17 numaralı madde.
-- 10 numaralı maddeye (işyerinin alanı) her başvuruda hoca bakar. Güz döneminin başlangıcı takvimde yoksa 20 numaralı madde hocaya düşer. Net asgari ücret girilmemişse 31 hocaya düşer.
+- Hocaya düşenler iki türlüdür. **Rutin:** her başvuruda bakılır, tek başına dikkat işareti sayılmaz: 10 (işyerinin alanı), güz döneminin başlangıcı takvimde yoksa 20, net asgari ücret girilmemişse 31. **Dikkat:** bu başvuruya özgüdür; öğrencinin düzelttiği bilgi, net olmayan imza ya da kaşe, yurt dışı stajı, boş katkı kutusu gibi. Başvuru hocaya yalnızca dikkat isteyen bir şey varsa işaretli gider. **Karar**
 - 24: İmza ya da kaşe yoksa öğrenci düzeltir; emin olunamıyorsa hocaya düşer. 29: Katkı kutusu boşsa hocaya düşer, o zaman banka ve IBAN boş kalabilir.
 - 30: "Bilgisayar" ile "Bilgisayar Mühendisliği" aynı bölüm sayılır.
 - 33 gönderim anında çalışır; EK-3 onay kutusu panelden kapatılırsa aranmaz.
