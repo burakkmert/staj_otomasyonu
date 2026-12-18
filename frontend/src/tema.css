@@ -23,29 +23,32 @@
 }
 
 :root {
-  /* Renkler */
-  --ana: #1d4fd7;
-  --ana-koyu: #163ca6;
-  --ana-acik: #e8eefc;
+  /* Açık tema (varsayılan). Ana renk: BAÜN logosunun turkuazı, açık temada koyu tonu.
+     Kontrast değerleri docs/durum.md'de. */
+  color-scheme: light;
+  --ana: #0f766e;               /* düğme, seçili menü, bağlantı, odak */
+  --ana-koyu: #115e59;          /* üzerine gelince; açık zemin üstündeki ana renkli yazı */
+  --ana-acik: #e7f6f4;          /* seçili menü ve ana renkli kutu zemini */
   --ana-ustu: #ffffff;          /* ana renk zemin üstündeki yazı */
-  --metin: #1a2333;
-  --soluk: #525d6e;
-  --zemin: #f1f3f6;
+  --metin: #18181b;
+  --soluk: #52525b;
+  --zemin: #f4f4f5;
   --yuzey: #ffffff;
-  --cizgi: #d5dbe4;
-  --kenar-girdi: #8a94a6;
-  --pasif: #e1e5ec;
-  --pasif-metin: #5d6676;
-  --tamam: #17633d;
-  --tamam-acik: #e3f3ea;
-  --uyari: #7a4a00;
-  --uyari-acik: #fff1cf;
-  --hata: #a8231b;
-  --hata-acik: #fcebe9;
-  --bilgi: #163ca6;
-  --bilgi-acik: #e8eefc;
-  --odak: #1d4fd7;
-  --golge: 0 1px 2px rgb(26 35 51 / 0.06);
+  --cizgi: #e4e4e7;
+  --kenar-girdi: #71717a;
+  --pasif: #e4e4e7;
+  --pasif-metin: #52525b;
+  --tamam: #166534;
+  --tamam-acik: #dcfce7;
+  --uyari: #854d0e;
+  --uyari-acik: #fef3c7;
+  --hata: #b91c1c;
+  --hata-acik: #feecec;
+  --bilgi: #115e59;
+  --bilgi-acik: #e7f6f4;
+  --odak: #0f766e;
+  --perde: rgb(24 24 27 / 0.4); /* telefonda menü açıkken arkadaki örtü */
+  --golge: 0 1px 2px rgb(24 24 27 / 0.06);
 
   /* Yazı */
   --yazi: "Figtree", "Segoe UI", system-ui, sans-serif;
@@ -55,4 +58,38 @@
   --kose-kart: 14px;
   --kose-dugme: 10px;
   --kose-kucuk: 6px;
+
+  /* Ölçüler ve hareket */
+  --ust-yukseklik: 64px;
+  --yan-genislik: 264px;
+  --gecis: 200ms ease;
+}
+
+/* Koyu tema. index.html açılışta <html data-tema="..."> değerini sistem temasından ya da
+   kullanıcının seçiminden koyar. */
+:root[data-tema="koyu"] {
+  color-scheme: dark;
+  --ana: #2dd4bf;
+  --ana-koyu: #5eead4;
+  --ana-acik: #0d2f2c;
+  --ana-ustu: #042f2e;
+  --metin: #fafafa;
+  --soluk: #a1a1aa;
+  --zemin: #09090b;
+  --yuzey: #18181b;
+  --cizgi: #303036;
+  --kenar-girdi: #71717a;
+  --pasif: #27272a;
+  --pasif-metin: #a1a1aa;
+  --tamam: #4ade80;
+  --tamam-acik: #0e2a1a;
+  --uyari: #facc15;
+  --uyari-acik: #2b230a;
+  --hata: #f87171;
+  --hata-acik: #2d1414;
+  --bilgi: #5eead4;
+  --bilgi-acik: #0d2f2c;
+  --odak: #2dd4bf;
+  --perde: rgb(0 0 0 / 0.6);
+  --golge: none;
 }
