@@ -1,6 +1,7 @@
 import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { ApiHatasi, ben, cikis, HOCA_ROLLERI, OTURUM_BITTI, type Kullanici } from "./api";
+import { hocaOgesiAcik, MENU } from "./menu";
 import { Cerceve, Kutu, SayfaBasi } from "./ortak";
 import { AnaSayfa } from "./sayfalar/AnaSayfa";
 import { Belgeler } from "./sayfalar/Belgeler";
@@ -9,6 +10,8 @@ import { Ek3Onayi } from "./sayfalar/Ek3";
 import { Giris, IlkGiris } from "./sayfalar/Giris";
 import { HocaBasvurular } from "./sayfalar/hoca/Basvurular";
 import { Inceleme } from "./sayfalar/hoca/Inceleme";
+import { TopluIslem } from "./sayfalar/hoca/TopluIslem";
+import { YonetimPaneli } from "./sayfalar/hoca/YonetimPaneli";
 import { Sonuc } from "./sayfalar/Sonuc";
 import { StajGunleri } from "./sayfalar/StajGunleri";
 import { ADRESLER, git, HERKESE_ACIK, incelemeNo, useAdres } from "./yonlendirme";
@@ -17,11 +20,18 @@ import "./stil.css";
 
 const OGRENCI_SAYFALARI: string[] = [ADRESLER.anaSayfa, ADRESLER.gunler, ADRESLER.belgeler, ADRESLER.ek3, ADRESLER.sonuc];
 
-const hocaSayfasi = (adres: string) => adres === ADRESLER.hocaBasvurular || incelemeNo(adres) !== null;
+const hocaSayfasi = (adres: string) =>
+  adres === ADRESLER.hocaBasvurular || incelemeNo(adres) !== null || adres === ADRESLER.topluIslem || adres === ADRESLER.yonetim;
 const hocaMi = (k: Kullanici) => HOCA_ROLLERI.includes(k.rol);
 
+/** Hoca sayfasını bu rol açabilir mi? Toplu işlem başkan ve büroda, yönetim paneli yalnızca başkanda. */
+function hocaAcabilir(k: Kullanici, adres: string): boolean {
+  const oge = MENU.find((o) => o.adres === adres);
+  return hocaSayfasi(adres) && (!oge || hocaOgesiAcik(oge, k.rol));
+}
+
 /** Kullanıcının açabildiği sayfa mı? Öğrenci hoca sayfalarını, hoca öğrenci sayfalarını açamaz. */
-const acabilir = (k: Kullanici, adres: string) => (hocaMi(k) ? hocaSayfasi(adres) : OGRENCI_SAYFALARI.includes(adres));
+const acabilir = (k: Kullanici, adres: string) => (hocaMi(k) ? hocaAcabilir(k, adres) : OGRENCI_SAYFALARI.includes(adres));
 const baslangicSayfasi = (k: Kullanici) => (hocaMi(k) ? ADRESLER.hocaBasvurular : ADRESLER.anaSayfa);
 
 /** Girişten sonra dönülecek adres; yalnızca kullanıcının açabildiği sayfalar kabul edilir. */
@@ -123,7 +133,10 @@ function Uygulama() {
     const no = incelemeNo(adres);
     return (
       <Cerceve kullanici={kullanici} cikisYap={cikisYap}>
-        {no !== null ? <Inceleme key={no} id={no} /> : <HocaBasvurular kullanici={kullanici} />}
+        {no !== null ? <Inceleme key={no} id={no} />
+          : adres === ADRESLER.topluIslem ? <TopluIslem kullanici={kullanici} />
+          : adres === ADRESLER.yonetim ? <YonetimPaneli />
+          : <HocaBasvurular kullanici={kullanici} />}
       </Cerceve>
     );
   }

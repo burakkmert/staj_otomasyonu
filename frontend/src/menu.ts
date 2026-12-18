@@ -8,6 +8,8 @@ export type MenuOgesi = {
   /** herkes: giriş yapmadan da görünür; ogrenci: yalnızca öğrenciye; hoca: komisyon başkanı,
    *  danışman ve staj bürosuna; baskan: yalnızca komisyon başkanına görünür. */
   kimin: "herkes" | "ogrenci" | "hoca" | "baskan";
+  /** Hoca öğelerinde: yalnızca bu rollere görünür (verilmezse bütün hoca rollerine). */
+  roller?: string[];
   hazir: boolean;
 };
 
@@ -23,6 +25,12 @@ export const MENU: MenuOgesi[] = [
   { ad: "EK-3", adres: ADRESLER.ek3, kimin: "ogrenci", hazir: true },
 
   { ad: "Başvurular", adres: ADRESLER.hocaBasvurular, kimin: "hoca", hazir: true },
-  { ad: "Toplu işlem", adres: "/hoca/toplu-islem", kimin: "hoca", hazir: false },
-  { ad: "Yönetim paneli", adres: "/hoca/yonetim", kimin: "baskan", hazir: false },
+  { ad: "Toplu işlem", adres: ADRESLER.topluIslem, kimin: "hoca", roller: ["baskan", "buro"], hazir: true },
+  { ad: "Yönetim paneli", adres: ADRESLER.yonetim, kimin: "baskan", hazir: true },
 ];
+
+/** Kullanıcının bu öğeyi görüp açabildiği mi (yalnızca hoca öğeleri için). */
+export function hocaOgesiAcik(o: MenuOgesi, rol: string): boolean {
+  if (o.kimin === "baskan") return rol === "baskan";
+  return o.kimin === "hoca" && (!o.roller || o.roller.includes(rol));
+}

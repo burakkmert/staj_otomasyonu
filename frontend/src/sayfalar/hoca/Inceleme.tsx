@@ -2,7 +2,9 @@
 // Telefonda belge ve bilgiler alt alta. Karar (onayla / düzeltme iste / reddet) yalnızca komisyon başkanında;
 // düzeltme ve ret için gerekçe zorunlu. Her durum geçişi kim, ne zaman, neden bilgisiyle altta listelenir.
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { basvuruIncele, belgeAdresi, kararVer, type Inceleme as IncelemeVerisi, type Karar, type Kontrol } from "../../api";
+import {
+  basvuruIncele, belgeAdresi, kararVer, type DenetimMaddesi, type Inceleme as IncelemeVerisi, type Karar, type Kontrol,
+} from "../../api";
 import { gunAy, gunSaat, okunur, tamTarih } from "../../bicim";
 import { BELGE_ADI, type BelgeTuru, type Renk } from "../../durum";
 import { Kutu, Rozet, Yukleniyor } from "../../ortak";
@@ -209,6 +211,36 @@ function Bilgiler({ veri }: { veri: IncelemeVerisi }) {
   );
 }
 
+const RAPOR_RENGI: Record<DenetimMaddesi["karar"], Renk> = {
+  "doğru": "tamam", "yanlış": "hata", "hocaya kaldı": "uyari", "değerlendirilemedi": "sade",
+};
+
+/** Hocanın EK-1 denetim kurallarındaki maddelere göre sistemin kararı ve gerekçesi. */
+function DenetimRaporu({ rapor }: { rapor: DenetimMaddesi[] }) {
+  const sayilar = (["doğru", "yanlış", "hocaya kaldı"] as const)
+    .map((k) => `${rapor.filter((r) => r.karar === k).length} ${k}`).join(", ");
+  return (
+    <section className="kart" aria-labelledby="rapor-baslik">
+      <details>
+        <summary><h2 id="rapor-baslik" className="satir-ici">Denetim raporu ({sayilar})</h2></summary>
+        <p className="ipucu">EK-1 denetim kurallarının madde numaralarıyla. Sistem karar veremediyse "hocaya kaldı" yazar.</p>
+        <ul className="maddeler">
+          {rapor.map((r) => (
+            <li key={r.no}>
+              <span className="madde-no">{r.no}.</span>
+              <div>
+                <div>{r.baslik} <span className="soluk kucuk-yazi">({r.yontem})</span></div>
+                <div className="soluk kucuk-yazi">{r.gerekce}</div>
+              </div>
+              <Rozet renk={RAPOR_RENGI[r.karar]}>{r.karar.charAt(0).toLocaleUpperCase("tr") + r.karar.slice(1)}</Rozet>
+            </li>
+          ))}
+        </ul>
+      </details>
+    </section>
+  );
+}
+
 function Gecmis({ veri }: { veri: IncelemeVerisi }) {
   return (
     <section className="kart" aria-labelledby="gecmis-baslik">
@@ -302,6 +334,7 @@ export function Inceleme({ id }: { id: number }) {
               </ul>
             </details>
           </section>
+          <DenetimRaporu rapor={veri.denetim_raporu} />
           <Gecmis veri={veri} />
         </div>
       </div>

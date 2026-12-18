@@ -2,13 +2,16 @@
 import { gunSaat, okunur, tamTarih, tamTarihGun } from "../bicim";
 import { OGRENCIDE } from "../durum";
 import { useBasvuru } from "../kancalar";
+import { belgeAdresi } from "../api";
 import { Kutu, SayfaBasi, Yukleniyor } from "../ortak";
 import { ADRESLER, Bag } from "../yonlendirme";
 
 const DURUM_ACIKLAMASI: Record<string, string> = {
   komisyonda: "Başvurun hocanda. İnceleyip onaylayınca ya da düzeltme isteyince ana sayfanda görürsün.",
   duzeltme_istendi: "Hocan bir düzeltme istedi. Ana sayfadan neyin düzeltileceğine bakabilirsin.",
-  onaylandi: "Başvurun onaylandı.",
+  onaylandi: "Başvurun onaylandı. Listen staj bürosuna gönderilecek.",
+  buroda: "Başvurun onaylandı ve staj bürosuna iletildi. Büro SGK girişini yapınca durumun \"Stajda\" olur.",
+  stajda: "SGK girişin yapıldı. İyi stajlar!",
   reddedildi: "Başvurun reddedildi.",
 };
 
@@ -44,6 +47,13 @@ export function Sonuc() {
         </div>
         <Bag className="dugme" href={ADRESLER.anaSayfa}>Ana sayfaya dön</Bag>
       </section>
+
+      {b.imzali_ek1 && (
+        <Kutu renk="tamam" baslik="Komisyonun imzaladığı EK-1 hazır"
+          sag={<a className="dugme ikincil" href={belgeAdresi(b.imzali_ek1.id)} target="_blank" rel="noopener">İmzalı EK-1'i aç</a>}>
+          <p>Formunu işyerine verebilirsin.</p>
+        </Kutu>
+      )}
 
       {b.hoca_notu && (
         <Kutu renk={b.durum === "reddedildi" ? "hata" : "uyari"}

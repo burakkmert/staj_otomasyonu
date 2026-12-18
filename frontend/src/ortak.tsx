@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { HOCA_ROLLERI, type Kullanici } from "./api";
 import type { Renk } from "./durum";
-import { MENU, type MenuOgesi } from "./menu";
+import { hocaOgesiAcik, MENU, type MenuOgesi } from "./menu";
 import { useTema } from "./tema";
 import { ADRESLER, Bag, useAdres } from "./yonlendirme";
 
@@ -38,7 +38,7 @@ export function Cerceve({ kullanici, cikisYap, children }: { kullanici: Kullanic
   const genel = gorunen.filter((o) => o.kimin === "herkes");
   const ogrenciye = ogrenci ? gorunen.filter((o) => o.kimin === "ogrenci") : [];
   const hocaya = hoca
-    ? gorunen.filter((o) => o.kimin === "hoca" || (o.kimin === "baskan" && kullanici?.rol === "baskan"))
+    ? gorunen.filter((o) => hocaOgesiAcik(o, kullanici!.rol))
     : [];
   // Inceleme ekranında (/hoca/basvurular/12) "Başvurular" seçili görünür.
   const secili = (o: MenuOgesi) => adres === o.adres || (o.kimin !== "herkes" && adres.startsWith(o.adres + "/"));

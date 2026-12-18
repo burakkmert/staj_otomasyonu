@@ -1,7 +1,9 @@
 // Hoca: başvurular (taslak 5). Dikkat isteyen başvurular üstte ve ayrı; rutin bakılacaklar altta.
 // Durum sekmesine, öğrenciye ve döneme göre süzülür. Altta bekleyen izin istekleri.
 import { useCallback, useEffect, useState } from "react";
-import { hocaBasvurulari, type HocaListesi, type HocaSatiri, type Kullanici } from "../../api";
+import {
+  denetimRaporuAdresi, dosyaIndir, hocaBasvurulari, type HocaListesi, type HocaSatiri, type Kullanici,
+} from "../../api";
 import { gunAy, gunAyHafta, tamTarih } from "../../bicim";
 import { Kutu, Rozet, Yukleniyor } from "../../ortak";
 import { Bag, incelemeAdresi } from "../../yonlendirme";
@@ -81,6 +83,8 @@ export function HocaBasvurular({ kullanici }: { kullanici: Kullanici }) {
   const [donemId, setDonemId] = useState("");
   const [liste, setListe] = useState<HocaListesi | null>(null);
   const [hata, setHata] = useState("");
+  const [raporHatasi, setRaporHatasi] = useState("");
+  const [raporIniyor, setRaporIniyor] = useState(false);
 
   // Arama kutusuna yazmayı bırakınca (0,3 sn) süzülür.
   useEffect(() => {
@@ -98,6 +102,18 @@ export function HocaBasvurular({ kullanici }: { kullanici: Kullanici }) {
   }, [sekme, aranan, donemId]);
 
   useEffect(() => { void yenile(); }, [yenile]);
+
+  async function raporIndir(id?: number) {
+    setRaporIniyor(true);
+    setRaporHatasi("");
+    try {
+      await dosyaIndir(denetimRaporuAdresi(id), "denetim_raporu.xlsx");
+    } catch (e) {
+      setRaporHatasi((e as Error).message);
+    } finally {
+      setRaporIniyor(false);
+    }
+  }
 
   if (!liste && !hata) return <Yukleniyor />;
 
@@ -145,7 +161,14 @@ export function HocaBasvurular({ kullanici }: { kullanici: Kullanici }) {
                 ))}
               </select>
             </label>
+            {liste.karar_verebilir && (
+              <button type="button" className="dugme ikincil" disabled={raporIniyor}
+                onClick={() => raporIndir(donem?.id)}>
+                {raporIniyor ? "Hazırlanıyor…" : `Denetim raporu (Excel)${donem ? `: ${donem.yil}` : ""}`}
+              </button>
+            )}
           </div>
+          {raporHatasi && <Kutu renk="hata">{raporHatasi}</Kutu>}
 
           <div className="sekmeler" role="group" aria-label="Başvuru durumu">
             {[...liste.sekmeler, { ad: "hepsi", metin: "Hepsi", sayi: liste.sekmeler.reduce((t, s) => t + s.sayi, 0) }].map((s) => (

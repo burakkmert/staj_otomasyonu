@@ -68,6 +68,8 @@ export type BasvuruOzeti = {
 
 export type Basvuru = BasvuruOzeti & {
   belgeler: Record<"EK-1" | "EK-2", BelgeBilgisi | null>;
+  /** Komisyonun imzaladığı EK-1 (toplu işlemde dağıtılır) */
+  imzali_ek1: BelgeBilgisi | null;
   ek2_gerekli: boolean;
   kontroller: Kontrol[];
   izinler: Izin[];
@@ -299,9 +301,19 @@ export type Inceleme = Omit<Basvuru, "belgeler" | "izinler"> & {
   donem: { id: number; yil: number; staj_turu: string };
   ek3: Omit<Ek3, "onay">;
   gecmis: GecmisKaydi[];
+  denetim_raporu: DenetimMaddesi[];
   belge_acabilir: boolean;
   karar_verebilir: boolean;
   izinler: HocaIzni[];
+};
+
+export type DenetimMaddesi = {
+  no: number;
+  baslik: string;
+  yontem: string;
+  karar: "doğru" | "yanlış" | "hocaya kaldı" | "değerlendirilemedi";
+  gerekce: string;
+  kontroller: number[];
 };
 
 export type Karar = "onayla" | "duzeltme" | "reddet";
@@ -322,3 +334,158 @@ export const hocaIzinleri = (durum = "bekliyor") => al<HocaIzni[]>(`/api/hoca/iz
 
 export const izinCevapla = (id: number, karar: "onayla" | "reddet", not: string | null) =>
   istek<HocaIzni>(`/api/hoca/izinler/${id}/cevap`, { karar, not });
+
+export const denetimRaporuAdresi = (donemId?: number) =>
+  `/api/hoca/denetim-raporu.xlsx${donemId ? `?donem_id=${donemId}` : ""}`;
+
+/** Dosyayı indirir (Excel, PDF). Hata olursa sunucunun mesajıyla ApiHatasi fırlatır. */
+export async function dosyaIndir(yol: string, varsayilanAd: string): Promise<void> {
+  let cevap: Response;
+  try {
+    cevap = await fetch(yol, { credentials: "same-origin" });
+  } catch {
+    throw new ApiHatasi(0, "Sunucuya ulaşılamadı. İnternet bağlantını kontrol edip yeniden dene.");
+  }
+  if (!cevap.ok) {
+    const veri = await cevap.json().catch(() => ({}));
+    const detay = veri?.detail;
+    const mesaj = typeof detay === "string" ? detay : detay?.mesaj;
+    if (cevap.status === 401) window.dispatchEvent(new Event(OTURUM_BITTI));
+    throw new ApiHatasi(cevap.status, mesaj ?? DURUM_MESAJI[cevap.status] ?? "Dosya indirilemedi.");
+  }
+  const ad = /filename="([^"]+)"/.exec(cevap.headers.get("Content-Disposition") ?? "")?.[1] ?? varsayilanAd;
+  const adres = URL.createObjectURL(await cevap.blob());
+  const baglanti = document.createElement("a");
+  baglanti.href = adres;
+  baglanti.download = ad;
+  document.body.appendChild(baglanti);
+  baglanti.click();
+  baglanti.remove();
+  setTimeout(() => URL.revokeObjectURL(adres), 1000);
+}
+
+// --- toplu işlem (taslak 7) ---
+
+export type TopluSatir = {
+  id: number;
+  ogrenci: { ad_soyad: string | null; ogrenci_no: string | null };
+  durum: string;
+  durum_metni: string;
+  baslangic: string;
+  bitis: string;
+  imzali_ek1: boolean;
+  sgk: { kim: string; rol: string; zaman: string } | null;
+  sgk_isaretlenebilir: boolean;
+};
+
+export type TopluDurum = {
+  donem: { id: number; yil: number; staj_turu: string; kapanis: string | null };
+  donemler: { id: number; yil: number; staj_turu: string }[];
+  rol: string;
+  basvurular: TopluSatir[];
+  excel_sayisi: number;
+  imzalanacak_sayisi: number;
+  son_yazdirma: { zaman: string; form: number; sayfa: number } | null;
+};
+
+export type Dagilim = {
+  tarama_id: number;
+  toplam_sayfa: number;
+  dagilim: { basvuru_id: number; ad_soyad: string | null; ogrenci_no: string | null; ilk_sayfa: number; son_sayfa: number }[];
+};
+
+const donemSorgusu = (donemId?: number) => (donemId ? `?donem_id=${donemId}` : "");
+
+export const topluDurum = (donemId?: number) => al<TopluDurum>(`/api/hoca/toplu${donemSorgusu(donemId)}`);
+export const ek3ExcelAdresi = (donemId?: number) => `/api/hoca/toplu/ek3.xlsx${donemSorgusu(donemId)}`;
+export const ek1PdfAdresi = (donemId?: number) => `/api/hoca/toplu/ek1.pdf${donemSorgusu(donemId)}`;
+export const taramaAdresi = (taramaId: number) => `/api/hoca/toplu/tarama/${taramaId}/dosya`;
+
+export function taramaYukle(donemId: number, dosya: File) {
+  const form = new FormData();
+  form.append("dosya", dosya);
+  return istek<Dagilim>(`/api/hoca/toplu/tarama?donem_id=${donemId}`, form);
+}
+
+export const taramaDagit = (taramaId: number) =>
+  istek<{ dagitilan: number }>(`/api/hoca/toplu/tarama/${taramaId}/dagit`);
+
+export const sgkIsaretle = (basvuruId: number) =>
+  istek<{ durum: string; durum_metni: string; sgk: TopluSatir["sgk"] }>(`/api/hoca/toplu/basvurular/${basvuruId}/sgk`);
+
+// --- yönetim paneli (taslak 8) ---
+
+export type PanelMaddesi = {
+  no: number;
+  belge: string;
+  aciklama: string;
+  karar_veren: string;
+  sorun_olursa: string;
+  sabit: boolean;
+  acik: boolean;
+  eklenen: boolean;
+  sartla_durdu: string | null;
+};
+
+export type FormSurumu = {
+  form: string;
+  dokuman_no?: string;
+  revizyon_no?: string;
+  revizyon_tarihi?: string | null;
+  ilk_yayin_tarihi?: string | null;
+  sayfa_no?: string;
+  gecerli_surumler?: { revizyon_no: string; revizyon_tarihi: string | null }[];
+};
+
+export type PanelGecmisi = {
+  id: number;
+  tur: string;
+  anahtar: string;
+  etiket: string;
+  eski: string;
+  yeni: string;
+  etkilenen: number;
+  geri_alma: boolean;
+  kim: string | null;
+  zaman: string;
+};
+
+export type Panel = {
+  donem: { id: number; yil: number; staj_turu: string; acilis: string | null; kapanis: string | null; akademik_yil: string };
+  donemler: { id: number; yil: number; staj_turu: string }[];
+  oneri: { butunleme_son_gun: string | null; en_erken?: string; acilis?: string; kapanis?: string; metin: string };
+  sartlar: { ad: string; etiket: string; aciklama: string; acik: boolean; durdurdugu: number[] }[];
+  sayilar: { ad: string; etiket: string; birim: string; en_kucuk: number; deger: number | null; bos_kalabilir: boolean }[];
+  maddeler: PanelMaddesi[];
+  kapatilabilir: number;
+  takvim: { olay: string; etiket: string; baslangic: string; bitis: string }[];
+  takvim_olaylari: { olay: string; etiket: string }[];
+  formlar: FormSurumu[];
+  gecmis: PanelGecmisi[];
+};
+
+export type PanelDegisikligi = { tur: string; anahtar: string; deger: unknown };
+
+export type Onizleme = {
+  etkilenen: number;
+  donemdeki: number;
+  eksige_donen: number;
+  ilerleyen: number;
+  diger: number;
+  metin: string;
+  etiket: string;
+  eski: string;
+  yeni: string;
+  degisiklik_yok: boolean;
+};
+
+export const panelGetir = (donemId?: number) => al<Panel>(`/api/yonetim/panel${donemSorgusu(donemId)}`);
+export const panelOnizle = (donemId: number, d: PanelDegisikligi) =>
+  istek<Onizleme>("/api/yonetim/onizle", { donem_id: donemId, ...d });
+export const panelKaydet = (donemId: number, d: PanelDegisikligi) =>
+  istek<{ gecmis_id: number; etkilenen: number }>("/api/yonetim/kaydet", { donem_id: donemId, ...d });
+export const maddeEkle = (donemId: number, belge: string, aciklama: string) =>
+  istek<{ gecmis_id: number; no: number }>("/api/yonetim/maddeler", { donem_id: donemId, belge, aciklama });
+export const geriAlOnizle = (gecmisId: number) => istek<Onizleme>(`/api/yonetim/gecmis/${gecmisId}/geri-al/onizle`);
+export const geriAl = (gecmisId: number) =>
+  istek<{ gecmis_id: number; etkilenen: number }>(`/api/yonetim/gecmis/${gecmisId}/geri-al`);
