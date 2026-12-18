@@ -4,6 +4,17 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Staj Otomasyonu</title>
+    <script>
+      // Tema sayfa çizilmeden seçilir: önce kullanıcının seçimi, yoksa sistemin teması (src/tema.ts).
+      (function () {
+        var secim = null;
+        try { secim = localStorage.getItem("tema"); } catch (e) {}
+        if (secim !== "acik" && secim !== "koyu") {
+          secim = window.matchMedia("(prefers-color-scheme: dark)").matches ? "koyu" : "acik";
+        }
+        document.documentElement.dataset.tema = secim;
+      })();
+    </script>
   </head>
   <body>
     <div id="kok"></div>
