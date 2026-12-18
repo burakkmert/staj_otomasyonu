@@ -1,0 +1,58 @@
+/* Tema: bütün renkler, yazı tipi ve köşe yuvarlaklığı burada.
+   Bileşenler ve stil.css yalnızca bu değişkenleri kullanır; tema değişince yalnızca bu dosya değişir.
+   Yazı tipi (Figtree, SIL Open Font License) projeyle gelir, internetten yüklenmez. */
+
+@font-face {
+  font-family: "Figtree";
+  font-style: normal;
+  font-weight: 300 900;
+  font-display: swap;
+  src: url("./yazitipi/figtree-latin-ext-wght-normal.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329,
+    U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+  font-family: "Figtree";
+  font-style: normal;
+  font-weight: 300 900;
+  font-display: swap;
+  src: url("./yazitipi/figtree-latin-wght-normal.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+:root {
+  /* Renkler */
+  --ana: #1d4fd7;
+  --ana-koyu: #163ca6;
+  --ana-acik: #e8eefc;
+  --ana-ustu: #ffffff;          /* ana renk zemin üstündeki yazı */
+  --metin: #1a2333;
+  --soluk: #525d6e;
+  --zemin: #f1f3f6;
+  --yuzey: #ffffff;
+  --cizgi: #d5dbe4;
+  --kenar-girdi: #8a94a6;
+  --pasif: #e1e5ec;
+  --pasif-metin: #5d6676;
+  --tamam: #17633d;
+  --tamam-acik: #e3f3ea;
+  --uyari: #7a4a00;
+  --uyari-acik: #fff1cf;
+  --hata: #a8231b;
+  --hata-acik: #fcebe9;
+  --bilgi: #163ca6;
+  --bilgi-acik: #e8eefc;
+  --odak: #1d4fd7;
+  --golge: 0 1px 2px rgb(26 35 51 / 0.06);
+
+  /* Yazı */
+  --yazi: "Figtree", "Segoe UI", system-ui, sans-serif;
+  --yazi-boyu: 16px;
+
+  /* Köşe yuvarlaklığı */
+  --kose-kart: 14px;
+  --kose-dugme: 10px;
+  --kose-kucuk: 6px;
+}
