@@ -20,7 +20,8 @@ MESAJ, SORU, HOCAYA, DURUR = "mesaj", "soru", "hocaya_duser", "durur"
 
 # (no, belge, açıklama, kararı veren, sorun olursa, sabit)
 KONTROL_LISTESI: list[tuple[int, str, str, str, str, bool]] = [
-    (1, "EK-1, EK-1A, EK-2", "Güncel form kullanılmış", "Kod", MESAJ, False),
+    (1, "EK-1, EK-1A, EK-2", "Geçerli form sürümü kullanılmış, başlık kutusu değiştirilmemiş (EK-1'de iki sürüm geçerli)",
+     "Yapay zeka okur, kod karar verir", MESAJ, False),
     (2, "EK-1, EK-1A", "Staj türüne uygun form yüklenmiş", "Kod", MESAJ, False),
     (3, "Hepsi", "Belge okunuyor; kesik ya da bulanık değil", "Kod, yapay zekanın cevabıyla", MESAJ, False),
     (4, "EK-1, EK-1A", "Zorunlu alanlarda boşluk yok", "Yapay zeka", MESAJ, False),
@@ -39,12 +40,14 @@ KONTROL_LISTESI: list[tuple[int, str, str, str, str, bool]] = [
     (17, "EK-1, EK-1A", "Bitiş tarihi; gün sayısı, cumartesi ve resmi tatillerle tutuyor", "Kod", MESAJ, False),
     (18, "EK-1, EK-1A", "Başvuru, herkes için aynı olan başvuru döneminde yapılmış", "Kod", DURUR, False),
     (19, "EK-1", "Yaz stajı bahar bütünlemesi bittikten sonra başlıyor", "Kod", DURUR, True),
-    (20, "EK-1", "Yaz stajı güz dersleri başlamadan bitiyor", "Kod", HOCAYA, False),
+    (20, "EK-1", "Yaz stajı güz dersleri başlamadan bitiyor", "Kod", MESAJ, False),
     (21, "EK-1A", "Haftada en az 3 gün işaretlenmiş", "Kod", MESAJ, False),
     (22, "EK-1A", "İşaretli günler, tarihler ve cumartesi cevabı birbirini tutuyor", "Kod", MESAJ, False),
     (23, "EK-1, EK-1A", "İki staj aynı tarihlere denk gelmiyor", "Kod", DURUR, False),
-    (24, "EK-1, EK-1A", "İşyeri imzası ve kaşesi var", "Yapay zeka", MESAJ, False),
-    (25, "EK-1, EK-1A", "Öğrencinin imzası ve tarihi var", "Yapay zeka", MESAJ, False),
+    (24, "EK-1, EK-1A", "İşyeri imzası ve kaşesi var, ıslak, resim olarak yapıştırılmamış",
+     "Yapay zeka ve PDF incelemesi", MESAJ, False),
+    (25, "EK-1, EK-1A", "Öğrencinin imzası ve tarihi var; imza ıslak, resim olarak yapıştırılmamış",
+     "Yapay zeka ve PDF incelemesi", MESAJ, False),
     (26, "EK-1, EK-1A", "Ücret sorusu cevaplanmış", "Yapay zeka", SORU, False),
     (27, "EK-2", "Ücret alan öğrenci EK-2 yüklemiş", "Kod", MESAJ, False),
     (28, "EK-2", "Zorunlu alanlarda boşluk yok", "Yapay zeka", MESAJ, False),
@@ -63,7 +66,26 @@ KONTROL_LISTESI: list[tuple[int, str, str, str, str, bool]] = [
     (41, "Vlog", "En az 10 dakika; ilk, orta ve son günden bölümler var", "Hoca", HOCAYA, False),
     (42, "Banka dekontu", "EK-2 veren öğrenci banka dekontunu yüklemiş", "Kod", MESAJ, False),
     (43, "Genel", "Defter ve sicil fişi süresinde teslim edilmiş", "Kod", HOCAYA, False),
+    # EK-1 denetim kuralları (docs/denetim_kurallari.html), 18 Aralık 2026
+    (44, "EK-1", "Öğrenci no 12 hane, YYYY13709NNN, yıl 2015 ile bu yıl arası", "Kod", MESAJ, False),
+    (45, "EK-1", "Ad soyad yalnızca harf ve boşluk, en az iki sözcük, her sözcük en az iki harf", "Kod", MESAJ, False),
+    (46, "EK-1", "TC 99 ile başlıyorsa uyruk yazılmış", "Kod", MESAJ, False),
+    (47, "EK-1", "Öğrenci telefonu cep telefonu (5 ile başlayan 10 hane)", "Kod", MESAJ, False),
+    (48, "EK-1", "Firma ve yetkili telefonu biçime uyuyor; kısa ve dahili numara yanlış, yetkilide firma "
+                 "numarası yazılıysa dahili kabul; kaşe istisnası", "Kod", MESAJ, False),
+    (49, "EK-1", "Firma ve yetkili e-postası biçime uyuyor; kaşe istisnası", "Kod", MESAJ, False),
+    (50, "EK-1", "Çalışan sayısı sıfırdan büyük (yazıyla da olabilir)", "Yapay zeka", MESAJ, False),
+    (51, "EK-1", "Mühendis sayısı sıfırdan büyük ve alanı yazılmış", "Yapay zeka", MESAJ, False),
+    (52, "EK-1", "Yurt dışı, cumartesi ve ücret alanları E, H, Evet ya da Hayır", "Kod", MESAJ, False),
+    (53, "EK-1", "Yetkili adı harflerden oluşuyor (unvan ve noktalı baş harf kabul), görev unvanı dolu",
+     "Kod", MESAJ, False),
+    (54, "EK-1", "Onay tarihi yazılmış, yükleme tarihinden sonra değil; yükleme staj başlangıcından en az "
+                 "20 gün önce", "Kod", MESAJ, False),
+    (55, "EK-1", "\"Yapacağı Staj Türü ve Gün Sayısı\" alanında 20 gün yazıyor", "Kod", MESAJ, False),
 ]
+
+# 18 Aralık 2026'da değişen maddeler (göç bunları var olan dönemlerde de günceller)
+DEGISEN_MADDELER = (1, 20, 24, 25)
 
 
 def maddeleri_yaz(db: Session, donem: Donem) -> None:

@@ -26,6 +26,8 @@ VARSAYILAN_AYARLAR: list[tuple[str, Any, bool]] = [
     ("belge_okunamadi_esik_yuzde", 20, True),
     # Belge yükleme: en büyük dosya (MB)
     ("en_buyuk_dosya_mb", 10, True),
+    # EK-1 yükleme tarihi staj başlangıcından en az bu kadar gün önce olmalı (54. kontrol)
+    ("teslim_en_az_gun_once", 20, True),
     # Güncel form sürümleri (4. bölüm); 1 ve 2 numaralı kontroller buna bakar
     ("form_surumleri", {
         "EK-1": {"dokuman_no": "KDYS.FR.0296", "revizyon_no": "01", "revizyon_tarihi": "2026-07-08"},

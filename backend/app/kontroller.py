@@ -23,6 +23,18 @@ from dataclasses import dataclass, field
 from datetime import date
 
 from app.dogrulama import iban_gecerli, tc_gecerli, vergi_no_gecerli
+from app.ek1_bicim import (
+    ad_soyad_gecerli,
+    cep_telefonu_mu,
+    dahili_mi,
+    eh_coz,
+    eposta_gecerli,
+    numaralar,
+    ogrenci_no_sorunu,
+    tarih_bicimi_coz,
+    telefon_gecerli,
+    yetkili_adi_gecerli,
+)
 from app.gecerli import BELIRSIZ, BOS, DOLU, GecerliBelge
 from app.kontrol_listesi import DURUR, HOCAYA, MESAJ, SORU
 from app.metin import ayni_metin, bolum_ayni, sade
@@ -44,6 +56,7 @@ ENGELLEYEN = {OGRENCI, DUR}
 # Öğrencinin anlayacağı alan adları
 ETIKETLER = {
     "dokuman_no": "Doküman no", "revizyon_no": "Revizyon no", "revizyon_tarihi": "Revizyon tarihi",
+    "ilk_yayin_tarihi": "İlk yayın tarihi", "sayfa_no": "Sayfa no", "uyruk": "Uyruk",
     "tc_kimlik_no": "T.C. kimlik no", "ad_soyad": "Ad soyad", "dogum_tarihi": "Doğum tarihi",
     "ogrenci_no": "Öğrenci numarası", "onceki_stajlar": "Daha önce kabul edilen stajlar",
     "eposta": "E-posta", "telefon": "Telefon", "bolum": "Bölüm", "isyeri_adi": "İşyeri adı",
@@ -69,10 +82,22 @@ ETIKETLER = {
 }
 
 # Boş kalabilen alanlar (güncel_ayarlar 7. bölüm). Komisyon bölümü işaret olduğu için burada yok.
-EK1_BOS_KALABILIR = {"faks", "onceki_stajlar"}   # önceki staj: ikinci stajda 9 numaralı madde sorar
+# Önceki staj: ikinci stajda 9 numaralı madde sorar. Uyruk: yalnızca TC 99 ile başlıyorsa gerekir (46).
+EK1_BOS_KALABILIR = {"faks", "onceki_stajlar", "uyruk"}
 EK2_BOS_KALABILIR = {"firma_faks"}
 EK2_KATKI_YOKSA_BOS_KALABILIR = {"banka_sube", "iban"}
-UST_BILGI = {"dokuman_no", "revizyon_no", "revizyon_tarihi"}
+UST_BILGI = {"dokuman_no", "ilk_yayin_tarihi", "revizyon_no", "revizyon_tarihi", "sayfa_no"}
+# Kaşe istisnası: bu alanların boşluğuna 4 değil, 48 ve 49 numaralı maddeler bakar.
+KASE_ISTISNASI = {
+    48: {"isyeri_telefon": "firma_bolumu", "yetkili_telefon": "yetkili_bolumu"},
+    49: {"isyeri_eposta": "firma_bolumu", "yetkili_eposta": "yetkili_bolumu"},
+}
+# İmza ve kaşe incelemesinde "yapıştırılmış" sayılan model cevapları
+YAPISTIRILMIS_ISARETLERI = {
+    ("islak", "hayir"): "ıslak değil",
+    ("duz_zemin", "var"): "çevresinde düz renkli bir zemin var",
+    ("keskin_kenar", "evet"): "kenarları keskin ya da çözünürlüğü belgeden farklı",
+}
 
 YENI_BELGE_YA_DA_DUZELT = (
     " Formu düzeltip yeniden yükle; formunda doğru yazıyorsa \"yanlış okunmuş\" deyip doğrusunu yaz."
@@ -131,6 +156,10 @@ class Baglam:
     ucret_alt_sinir_yuzde: float = 30
     onay_kutusu_acik: bool = True
     gecerli_onay: bool = False
+    teslim_en_az_gun: int = 20
+    # PDF incelemesi, belge türüne göre: ayrı eklenmiş resim sayısı ve başka öğrencide de bulunanlar
+    pdf_resimleri: dict[str, int] = field(default_factory=dict)
+    tekrar_eden_resimler: dict[str, int] = field(default_factory=dict)
 
 
 class Kontrolcu:
@@ -147,6 +176,9 @@ class Kontrolcu:
     def _acik(self, no: int) -> bool:
         m = self.maddeler.get(no)
         return m is not None and (m.acik or m.sabit)
+
+    def _kapali(self, no: int) -> bool:
+        return not self._acik(no)
 
     def _calisti(self, no: int) -> None:
         self.calisan.add(no)
@@ -204,6 +236,13 @@ class Kontrolcu:
                 (24, self.k24_isyeri_imza), (25, self.k25_ogrenci_imza), (26, self.k26_ucret),
                 (27, self.k27_ek2_var),
             ]
+            if b.ek1.tur == "EK-1":
+                adimlar += [
+                    (44, self.k44_ogrenci_no), (45, self.k45_ad_soyad), (46, self.k46_uyruk),
+                    (47, self.k47_cep), (48, self.k48_telefonlar), (49, self.k49_epostalar),
+                    (50, self.k50_calisan), (51, self.k51_muhendis), (52, self.k52_eh),
+                    (53, self.k53_yetkili), (54, self.k54_onay_tarihi), (55, self.k55_gun_sayisi),
+                ]
         if b.ek2 and b.ek2.kullanilabilir and self._ucretli() is not False:
             adimlar += [
                 (28, self.k28_ek2_bos), (29, self.k29_ek2_imza), (30, self.k30_ek2_ek1),
@@ -219,8 +258,7 @@ class Kontrolcu:
     def _ucretli(self) -> bool | None:
         if not (self.b.ek1 and self.b.ek1.kullanilabilir):
             return None
-        deger = (self.b.ek1.deger("ucret_aliyor_mu") or "").strip().upper()
-        return {"E": True, "H": False}.get(deger[:1] if deger else "", None)
+        return eh_coz(self.b.ek1.deger("ucret_aliyor_mu"))
 
     # --- 1, 2: form sürümü --------------------------------------------------------
 
@@ -240,6 +278,9 @@ class Kontrolcu:
                 if not self._acik(1):
                     continue
                 self._calisti(1)
+                if gb.tur == "EK-1":
+                    self._ek1_baslik_kutusu(gb)
+                    continue
                 rev, rev_tarih = gb.deger("revizyon_no"), gb.deger("revizyon_tarihi")
                 eski = []
                 if rev and gb.durum("revizyon_no") == DOLU and _rakam(rev) != _rakam(beklenen.get("revizyon_no")):
@@ -264,6 +305,24 @@ class Kontrolcu:
                     f"{gb.tur} yerine {ne} yüklenmiş. Güncel {gb.tur} formunu ({beklenen.get('dokuman_no')}) "
                     "doldurup yükle."
                 ), self._ref(gb.tur, "dokuman_no"))
+
+    def _ek1_baslik_kutusu(self, gb: GecerliBelge) -> None:
+        """EK-1'de karar modelindir (denetim kuralları madde 25, "Modelle karar"); okunan beş alan
+        mesaja yazılır, hoca görür."""
+        okunan = ", ".join(
+            f"{etiket(a)}: {gb.alanlar[a].okunan or 'boş'}"
+            for a in ("dokuman_no", "ilk_yayin_tarihi", "revizyon_tarihi", "revizyon_no", "sayfa_no")
+            if a in gb.alanlar
+        )
+        karar = gb.degerlendirmeler.get("baslik_kutusu_gecerli")
+        if karar == "hayir":
+            self._sorun(1, (
+                f"EK-1'in başlık kutusu formun geçerli sürümlerinden birine uymuyor ({okunan}). Bölümün "
+                "sitesindeki güncel EK-1 formunu indirip doldur ve yeniden yükle."
+            ), self._ref("EK-1", "revizyon_no", "revizyon_tarihi"), duzeltilebilir=False)
+        elif karar != "evet":
+            self._hocaya(1, f"EK-1'in başlık kutusu net değerlendirilemedi ({okunan}); hoca bakar.",
+                         self._ref("EK-1", "revizyon_no", "revizyon_tarihi"))
 
     # --- 3: belge okunuyor --------------------------------------------------------
 
@@ -292,7 +351,11 @@ class Kontrolcu:
 
     def k4_ek1_bos(self) -> None:
         self._calisti(4)
-        boslar = self._bos_alanlar(self.b.ek1, EK1_BOS_KALABILIR)
+        haric = set(EK1_BOS_KALABILIR)
+        for no, alanlar in KASE_ISTISNASI.items():
+            if self._acik(no):
+                haric |= set(alanlar)
+        boslar = self._bos_alanlar(self.b.ek1, haric)
         if boslar:
             self._sorun(4, (
                 "EK-1'de şu alanlar boş: " + ", ".join(etiket(a) for a in boslar) + "."
@@ -336,14 +399,18 @@ class Kontrolcu:
                         self._ref("EK-1", "dogum_tarihi"))
 
     def k8_iletisim(self) -> None:
+        """Öğrenci e-postası ve faks; diğer numara ve adreslere, açıksalar 47, 48 ve 49 bakar."""
         ek1 = self.b.ek1
         hatali = []
-        for anahtar in ("telefon", "isyeri_telefon", "yetkili_telefon", "faks"):
+        telefonlar = ["faks"] + (["telefon"] if self._kapali(47) else []) + (
+            ["isyeri_telefon", "yetkili_telefon"] if self._kapali(48) else [])
+        epostalar = ["eposta"] + (["isyeri_eposta", "yetkili_eposta"] if self._kapali(49) else [])
+        for anahtar in telefonlar:
             if ek1.deger(anahtar):
                 self._calisti(8)
-                if not telefon_gecerli(ek1.deger(anahtar)):
+                if not any(telefon_gecerli(n) for n in numaralar(ek1.deger(anahtar))):
                     hatali.append(anahtar)
-        for anahtar in ("eposta", "isyeri_eposta", "yetkili_eposta"):
+        for anahtar in epostalar:
             if ek1.deger(anahtar):
                 self._calisti(8)
                 if not eposta_gecerli(ek1.deger(anahtar)):
@@ -371,7 +438,10 @@ class Kontrolcu:
                          rutin=True)
 
     def k11_muhendis(self) -> None:
-        deger = self.b.ek1.deger("muhendis_sayisi_alani")
+        alan = self.b.ek1.alanlar.get("muhendis_sayisi_alani")
+        deger = alan.deger if alan else None
+        if not deger and alan and alan.durum == BOS and not alan.duzeltildi and alan.okunan:
+            deger = alan.okunan          # "yok" boş sayılır, ama mühendis olmadığını da söyler
         if not deger:
             return
         self._calisti(11)
@@ -394,13 +464,14 @@ class Kontrolcu:
                          self._ref("EK-1", "muhendis_sayisi_alani"))
 
     def k13_yurt_disi(self) -> None:
-        deger = (self.b.ek1.deger("yurt_disi") or "").strip().upper()[:1]
+        deger = self.b.ek1.deger("yurt_disi")
         if not deger:
             return
         self._calisti(13)
-        if deger == "E":
+        cevap = eh_coz(deger)
+        if cevap is True:
             self._hocaya(13, "Yurt dışı stajı: SGK adımı atlanır, başvuruya hoca bakar.", self._ref("EK-1", "yurt_disi"))
-        elif deger != "H":
+        elif cevap is None and self._kapali(52):      # açıksa biçime 52 bakar
             self._sorun(13, "EK-1'de yurt dışı sorusunun cevabı E ya da H olmalı." + YENI_BELGE_YA_DA_DUZELT,
                         self._ref("EK-1", "yurt_disi"))
 
@@ -409,8 +480,7 @@ class Kontrolcu:
         return tarih_coz(ek1.deger("staj_baslama") or ""), tarih_coz(ek1.deger("staj_bitis") or "")
 
     def _form_cumartesi(self) -> bool | None:
-        deger = (self.b.ek1.deger("cumartesi") or "").strip().upper()[:1]
-        return {"E": True, "H": False}.get(deger)
+        return eh_coz(self.b.ek1.deger("cumartesi"))
 
     def k14_tarihler(self) -> None:
         ek1 = self.b.ek1
@@ -461,6 +531,8 @@ class Kontrolcu:
 
     def k16_gun_sayisi(self) -> None:
         ek1 = self.b.ek1
+        if ek1.tur == "EK-1" and self._acik(55):
+            return              # EK-1'de aynı alana 55 bakar
         if ek1.durum("gun_sayisi") == BELIRSIZ or not ek1.deger("staj_turu_gun_sayisi") and not ek1.alanlar["gun_sayisi"].duzeltildi:
             return
         self._calisti(16)
@@ -520,7 +592,10 @@ class Kontrolcu:
             self._hocaya(20, "Güz döneminin başlangıcı takvimde yok; stajın güz derslerinden önce bitip "
                              "bitmediğine hoca bakar.", rutin=True)
         elif self.b.bitis >= self.b.guz_baslangic:
-            self._hocaya(20, "Staj güz dersleri başladıktan sonra bitiyor; hoca bakar.")
+            self._sorun(20, (
+                f"Staj, güz dersleri başladıktan sonra ({okunur_tarih(self.b.guz_baslangic)}) bitiyor. Yaz stajı "
+                "güz yarıyılı başlamadan bitmeli; staj günlerini değiştir."
+            ), duzeltilebilir=False)
 
     def k23_cakisma(self) -> None:
         self._calisti(23)
@@ -550,11 +625,58 @@ class Kontrolcu:
                         "\"formumda var\" de; yoksa tamamlatıp yeniden yükle."
                     ), self._ref(gb.tur, anahtar))
 
+    def _islak_mi(self, no: int, gb: GecerliBelge, anahtarlar: list[str]) -> None:
+        """Islak mı, resim olarak yapıştırılmış mı? (denetim kuralları madde 19, 20, 22)
+
+        Model: ıslaklık, düz renkli zemin, keskin kenar. Kod: PDF içinde ayrı eklenmiş resim ve
+        aynı resmin başka öğrencinin belgesinde tekrarı. Model yapıştırılmış diyorsa öğrenci yeni
+        belge yükler. Model emin değilse ya da PDF'de yapıştırılmış resim bulunduğu halde model
+        hiçbir imza ya da kaşeyi yapıştırılmış bulmadıysa (resmin hangisi olduğu bilinemez) hoca bakar.
+        """
+        bulundu = False
+        for anahtar in anahtarlar:
+            isaret = gb.isaretler.get(anahtar)
+            if isaret is None or isaret.deger != "var" or isaret.duzeltildi:
+                continue
+            self._calisti(no)
+            inceleme = gb.incelemeler.get(anahtar) or {}
+            nedenler = [n for (soru, cevap), n in YAPISTIRILMIS_ISARETLERI.items() if inceleme.get(soru) == cevap]
+            if nedenler:
+                bulundu = True
+                self._sorun(no, (
+                    f"{gb.tur}'de {etiket(anahtar).lower()} ıslak değil ya da resim olarak yapıştırılmış görünüyor "
+                    f"({', '.join(nedenler)}). İmza ve kaşe kâğıda mürekkeple atılıp basılmış olmalı; "
+                    "ıslak imzalı formu tarayıp yeniden yükle."
+                ), self._ref(gb.tur, anahtar), duzeltilebilir=False)
+            elif any(inceleme.get(soru) == "emin_degil" for soru in ("islak", "duz_zemin", "keskin_kenar")) \
+                    or not inceleme:
+                self._hocaya(no, (
+                    f"{gb.tur}'de {etiket(anahtar).lower()} ıslak mı, yapıştırılmış mı net anlaşılamadı; hoca bakar."
+                ), self._ref(gb.tur, anahtar))
+        if bulundu or not any(gb.isaret(a) == "var" for a in anahtarlar):
+            return
+        resim = self.b.pdf_resimleri.get(gb.tur, 0)
+        tekrar = self.b.tekrar_eden_resimler.get(gb.tur, 0)
+        if tekrar:
+            self._hocaya(no, (
+                f"{gb.tur} PDF'inde ayrı eklenmiş {tekrar} resim başka bir öğrencinin belgesinde de birebir var; "
+                "imza ya da kaşe yapıştırılmış olabilir, hoca bakar."
+            ), self._ref(gb.tur, *anahtarlar))
+        elif resim:
+            self._hocaya(no, (
+                f"{gb.tur} PDF'inde ayrı eklenmiş {resim} resim var; imza ya da kaşe yapıştırılmış olabilir, hoca bakar."
+            ), self._ref(gb.tur, *anahtarlar))
+        elif gb.belge.mime_turu == "application/pdf" and not gb.belge.pdf_incelendi:
+            self._hocaya(no, f"{gb.tur} PDF'inin iç yapısı incelenemedi; imza ve kaşeye hoca bakar.",
+                         self._ref(gb.tur, *anahtarlar))
+
     def k24_isyeri_imza(self) -> None:
         self._imza(24, self.b.ek1, ["isyeri_imzasi", "isyeri_kasesi"], emin_degilse_hocaya=True)
+        self._islak_mi(24, self.b.ek1, ["isyeri_imzasi", "isyeri_kasesi"])
 
     def k25_ogrenci_imza(self) -> None:
-        self._imza(25, self.b.ek1, ["ogrenci_imzasi"], emin_degilse_hocaya=False)
+        self._imza(25, self.b.ek1, ["ogrenci_imzasi"], emin_degilse_hocaya=True)
+        self._islak_mi(25, self.b.ek1, ["ogrenci_imzasi"])
         if self.b.ek1.durum("ogrenci_onay_tarihi") == BOS:
             self._sorun(25, "EK-1'de öğrencinin onay tarihi boş." + YENI_BELGE_YA_DA_DUZELT,
                         self._ref("EK-1", "ogrenci_onay_tarihi"))
@@ -563,7 +685,7 @@ class Kontrolcu:
         if self.b.ek1.durum("ucret_aliyor_mu") == BELIRSIZ:
             return
         self._calisti(26)
-        if self._ucretli() is None:
+        if self._ucretli() is None and not (self.b.ek1.deger("ucret_aliyor_mu") and self._acik(52)):
             self._sorun(26, "EK-1'de \"Ücret alıyor mu?\" sorusu E ya da H olarak cevaplanmamış."
                             + YENI_BELGE_YA_DA_DUZELT, self._ref("EK-1", "ucret_aliyor_mu"))
 
@@ -577,6 +699,212 @@ class Kontrolcu:
         if ucretli and self.b.ek2 is None:
             self._sorun(27, "EK-1'de ücret aldığını yazdığın için EK-2 ücret formunu da yüklemelisin.",
                         self._ref("EK-2"), duzeltilebilir=False)
+
+    # --- 44-55: EK-1 denetim kuralları ----------------------------------------------------
+    # Kendi alanı boşsa çalışmazlar (boşluğa 4 bakar); kaşe istisnalı alanlar dışında.
+
+    def k44_ogrenci_no(self) -> None:
+        no = self.b.ek1.deger("ogrenci_no")
+        if not no:
+            return
+        self._calisti(44)
+        sorun = ogrenci_no_sorunu(no, self.b.bugun.year)
+        if sorun:
+            self._sorun(44, f"EK-1'deki öğrenci numarası ({no}) {sorun}." + YENI_BELGE_YA_DA_DUZELT,
+                        self._ref("EK-1", "ogrenci_no"))
+
+    def k45_ad_soyad(self) -> None:
+        ad = self.b.ek1.deger("ad_soyad")
+        if not ad:
+            return
+        self._calisti(45)
+        if not ad_soyad_gecerli(ad):
+            self._sorun(45, (
+                f"EK-1'deki ad soyad ({ad}) yalnızca harf ve boşluktan oluşmalı; ad ve soyad en az ikişer harf."
+                + YENI_BELGE_YA_DA_DUZELT
+            ), self._ref("EK-1", "ad_soyad"))
+
+    def k46_uyruk(self) -> None:
+        ek1 = self.b.ek1
+        tc = re.sub(r"\D", "", ek1.deger("tc_kimlik_no") or "")
+        if not tc or ek1.durum("uyruk") == BELIRSIZ:
+            return
+        self._calisti(46)
+        if tc.startswith("99") and not ek1.deger("uyruk"):
+            self._sorun(46, (
+                "EK-1'deki kimlik numarası 99 ile başlıyor (yabancı kimlik numarası); uyruğun da yazılmalı."
+                + YENI_BELGE_YA_DA_DUZELT
+            ), self._ref("EK-1", "uyruk"))
+
+    def k47_cep(self) -> None:
+        telefon = self.b.ek1.deger("telefon")
+        if not telefon:
+            return
+        self._calisti(47)
+        if not cep_telefonu_mu(telefon):
+            self._sorun(47, (
+                f"EK-1'deki telefonun ({telefon}) cep telefonu olmalı: 5 ile başlayan 10 hane." + YENI_BELGE_YA_DA_DUZELT
+            ), self._ref("EK-1", "telefon"))
+
+    def _kasede_var(self, no: int, alan: str, bilgi: str) -> bool | None:
+        """Kaşe istisnası: ilgili bölüme basılan kaşede bu bilgi yazıyor mu? None: emin değil."""
+        bolum = self.b.ek1.kase_bolumleri.get(KASE_ISTISNASI[no][alan]) or {}
+        if bolum.get("kase") == "var":
+            return bool((bolum.get(bilgi) or "").strip())
+        return None if bolum.get("kase") == "emin_degil" else False
+
+    def _bos_ama_kasede(self, no: int, alan: str, bilgi: str) -> None:
+        kasede = self._kasede_var(no, alan, bilgi)
+        if kasede is None:
+            self._hocaya(no, f"EK-1'de {etiket(alan).lower()} boş; kaşede yazıp yazmadığı net görülemedi, hoca bakar.",
+                         self._ref("EK-1", alan))
+        elif not kasede:
+            self._sorun(no, (
+                f"EK-1'de {etiket(alan).lower()} boş, ilgili bölümdeki kaşede de yazmıyor." + YENI_BELGE_YA_DA_DUZELT
+            ), self._ref("EK-1", alan))
+
+    def k48_telefonlar(self) -> None:
+        ek1 = self.b.ek1
+        hatali = []
+        for alan in ("isyeri_telefon", "yetkili_telefon"):
+            if ek1.durum(alan) in (None, BELIRSIZ):
+                continue
+            self._calisti(48)
+            deger = ek1.deger(alan)
+            if not deger:
+                self._bos_ama_kasede(48, alan, "telefon")
+                continue
+            parcalar = numaralar(deger)
+            if any(telefon_gecerli(n) for n in parcalar):
+                continue
+            if alan == "yetkili_telefon" and any(dahili_mi(n) for n in parcalar) and self._firma_numarasi_var():
+                continue        # firmanın numarası formda ya da kaşede yazılıysa dahili numara doğrudur
+            hatali.append(alan)
+        if hatali:
+            self._sorun(48, (
+                "EK-1'de telefon numarası biçime uymuyor (kısa ve dahili numara olmaz): "
+                + ", ".join(etiket(a) for a in hatali) + "." + YENI_BELGE_YA_DA_DUZELT
+            ), self._ref("EK-1", *hatali))
+
+    def _firma_numarasi_var(self) -> bool:
+        ek1 = self.b.ek1
+        if any(telefon_gecerli(n) for n in numaralar(ek1.deger("isyeri_telefon"))):
+            return True
+        return any(
+            telefon_gecerli((ek1.kase_bolumleri.get(b) or {}).get("telefon"))
+            for b in ("firma_bolumu", "yetkili_bolumu")
+            if (ek1.kase_bolumleri.get(b) or {}).get("kase") == "var"
+        )
+
+    def k49_epostalar(self) -> None:
+        ek1 = self.b.ek1
+        hatali = []
+        for alan in ("isyeri_eposta", "yetkili_eposta"):
+            if ek1.durum(alan) in (None, BELIRSIZ):
+                continue
+            self._calisti(49)
+            deger = ek1.deger(alan)
+            if not deger:
+                self._bos_ama_kasede(49, alan, "eposta")
+            elif not eposta_gecerli(deger):
+                hatali.append(alan)
+        if hatali:
+            self._sorun(49, (
+                "EK-1'de e-posta adresi biçime uymuyor: " + ", ".join(etiket(a) for a in hatali) + "."
+                + YENI_BELGE_YA_DA_DUZELT
+            ), self._ref("EK-1", *hatali))
+
+    def _model_karari(self, no: int, alan: str, soru: str, yanlis_mesaj: str) -> None:
+        """"Modelle karar" maddeleri: alan doluysa modelin cevabı kullanılır.
+
+        Öğrenci alanı düzelttiyse modelin cevabı eski değere aittir; düzeltilen bilgiye zaten hoca bakar.
+        """
+        a = self.b.ek1.alanlar.get(alan)
+        if a is None or a.durum != DOLU or a.duzeltildi:
+            return
+        self._calisti(no)
+        karar = self.b.ek1.degerlendirmeler.get(soru)
+        if karar == "hayir":
+            self._sorun(no, yanlis_mesaj.format(deger=a.deger) + YENI_BELGE_YA_DA_DUZELT, self._ref("EK-1", alan))
+        elif karar != "evet":
+            self._hocaya(no, f"EK-1'de {etiket(alan).lower()} ({a.deger}) net değerlendirilemedi; hoca bakar.",
+                         self._ref("EK-1", alan))
+
+    def k50_calisan(self) -> None:
+        self._model_karari(50, "calisan_sayisi", "calisan_sayisi_gecerli",
+                           "EK-1'deki çalışan sayısı ({deger}) sıfırdan büyük bir sayı olmalı.")
+
+    def k51_muhendis(self) -> None:
+        self._model_karari(51, "muhendis_sayisi_alani", "muhendis_sayisi_ve_alani_gecerli",
+                           "EK-1'de mühendis sayısı ({deger}) sıfırdan büyük olmalı ve mühendislerin alanı "
+                           "(bilgisayar, elektrik, makine...) yazılmalı.")
+
+    def k52_eh(self) -> None:
+        ek1 = self.b.ek1
+        hatali = []
+        for alan in ("yurt_disi", "cumartesi", "ucret_aliyor_mu"):
+            if ek1.durum(alan) != DOLU:
+                continue
+            self._calisti(52)
+            if eh_coz(ek1.deger(alan)) is None:
+                hatali.append(alan)
+        if hatali:
+            self._sorun(52, (
+                "EK-1'de şu soruların cevabı E, H, Evet ya da Hayır olmalı: "
+                + ", ".join(etiket(a) for a in hatali) + "." + YENI_BELGE_YA_DA_DUZELT
+            ), self._ref("EK-1", *hatali))
+
+    def k53_yetkili(self) -> None:
+        ad = self.b.ek1.deger("yetkili_ad")
+        if not ad:
+            return          # boşsa ve unvan boşsa 4 numaralı madde söyler
+        self._calisti(53)
+        if not yetkili_adi_gecerli(ad):
+            self._sorun(53, (
+                f"EK-1'deki yetkili adı ({ad}) yalnızca harflerden oluşmalı (unvan ve 'H.' gibi baş harf olabilir)."
+                + YENI_BELGE_YA_DA_DUZELT
+            ), self._ref("EK-1", "yetkili_ad"))
+
+    def k54_onay_tarihi(self) -> None:
+        ek1 = self.b.ek1
+        deger = ek1.deger("ogrenci_onay_tarihi")
+        if not deger:
+            return          # boşsa 25 numaralı madde söyler
+        self._calisti(54)
+        onay = tarih_bicimi_coz(deger)
+        if onay is None:
+            self._sorun(54, (
+                f"EK-1'deki onay tarihi ({deger}) gün, ay, yıl sırasıyla yazılmış geçerli bir tarih olmalı "
+                "(ör. 03.08.2026 ya da 3 Ağustos 2026)." + YENI_BELGE_YA_DA_DUZELT
+            ), self._ref("EK-1", "ogrenci_onay_tarihi"))
+        yukleme = ek1.belge.yukleme_gunu
+        if yukleme is None:
+            return
+        if onay is not None and onay > yukleme:
+            self._sorun(54, (
+                f"EK-1'deki onay tarihi ({okunur_tarih(onay)}), formu yüklediğin günden ({okunur_tarih(yukleme)}) "
+                "sonra olamaz." + YENI_BELGE_YA_DA_DUZELT
+            ), self._ref("EK-1", "ogrenci_onay_tarihi"))
+        baslangic = self._form_tarihleri()[0] or self.b.baslangic
+        if (baslangic - yukleme).days < self.b.teslim_en_az_gun:
+            self._sorun(54, (
+                f"EK-1 staj başlangıcından ({okunur_tarih(baslangic)}) en az {self.b.teslim_en_az_gun} gün önce "
+                f"yüklenmeli; sen {okunur_tarih(yukleme)} günü yükledin."
+            ), self._ref("EK-1"), duzeltilebilir=False)
+
+    def k55_gun_sayisi(self) -> None:
+        ek1 = self.b.ek1
+        if ek1.durum("gun_sayisi") == BELIRSIZ or not ek1.deger("staj_turu_gun_sayisi") \
+                and not ek1.alanlar["gun_sayisi"].duzeltildi:
+            return
+        self._calisti(55)
+        gun = _tamsayi(ek1.deger("gun_sayisi"))
+        if gun != self.b.gun_sayisi:
+            yazan = ek1.deger("staj_turu_gun_sayisi") or ek1.deger("gun_sayisi") or "yazılmamış"
+            self._sorun(55, (
+                f"EK-1'de \"Yapacağı Staj Türü ve Gün Sayısı\" alanında {self.b.gun_sayisi} gün yazmalı "
+                f"(formda: {yazan})." + YENI_BELGE_YA_DA_DUZELT
+            ), self._ref("EK-1", "gun_sayisi"))
 
     # --- EK-2 ---------------------------------------------------------------------
 
@@ -692,18 +1020,6 @@ def _tamsayi(deger: str | None) -> int | None:
 def _ayni_tarih(a: str, b: str) -> bool:
     ta, tb = tarih_coz(a), tarih_coz(b)
     return ta is not None and ta == tb
-
-
-def telefon_gecerli(deger: str) -> bool:
-    """Türkiye telefon numarası: başında 0 ile 11 hane (ya da +90 ile)."""
-    rakam = re.sub(r"\D", "", deger)
-    if rakam.startswith("90") and len(rakam) == 12:
-        rakam = "0" + rakam[2:]
-    return len(rakam) == 11 and rakam.startswith("0") and rakam[1] != "0"
-
-
-def eposta_gecerli(deger: str) -> bool:
-    return re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", deger.strip()) is not None
 
 
 def engelleyenler(sonuclar: list[MaddeSonucu]) -> list[MaddeSonucu]:

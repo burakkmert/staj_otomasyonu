@@ -21,6 +21,7 @@ from app.modeller import (
     Basvuru,
     BasvuruDurumu,
     Belge,
+    BelgeResmi,
     Donem,
     IslemKaydi,
     Izin,
@@ -245,13 +246,18 @@ def gecerli_belgeler(basvuru: Basvuru) -> dict[str, Belge]:
 
 def belge_ekle(
     db: Session, basvuru: Basvuru, ogrenci: Kullanici, tur: str, dosya_adi: str, ozgun_ad: str | None,
-    ozet: str, mime: str, boyut: int,
+    ozet: str, mime: str, boyut: int, resimler: list[dict] | None = None,
 ) -> Belge:
+    """resimler: PDF içinde ayrı resim olarak eklenmiş görüntüler (app.pdf_inceleme); None: incelenmedi."""
     belge = Belge(
         basvuru_id=basvuru.id, tur=tur, dosya_adi=dosya_adi, ozgun_ad=ozgun_ad, ozet=ozet,
-        mime_turu=mime, boyut=boyut, yukleyen_id=ogrenci.id, yukleme=saat.simdi(), okuma_durumu="sirada",
+        mime_turu=mime, boyut=boyut, yukleyen_id=ogrenci.id, yukleme=saat.simdi(), yukleme_gunu=saat.bugun(),
+        okuma_durumu="sirada", pdf_incelendi=resimler is not None,
     )
     db.add(belge)
+    db.flush()
+    for r in resimler or []:
+        db.add(BelgeResmi(belge_id=belge.id, sayfa=r["sayfa"], ozet=r["ozet"], oran=r["oran"]))
     db.flush()
     db.refresh(basvuru, ["belgeler"])
     islem_yaz(db, "belge_yuklendi", kullanici_id=ogrenci.id, basvuru_id=basvuru.id, belge_id=belge.id,
@@ -337,6 +343,25 @@ def gecerli_onay(db: Session, basvuru: Basvuru) -> Onay | None:
                      .order_by(Onay.id.desc()))
 
 
+def _resim_bulgulari(db: Session, basvuru: Basvuru, belgeler: list[GecerliBelge]) -> tuple[dict, dict]:
+    """Belge türüne göre: PDF'de ayrı eklenmiş resim sayısı ve bunlardan başka öğrencinin
+    belgesinde birebir bulunanların sayısı (app.pdf_inceleme)."""
+    resimler, tekrarlar = {}, {}
+    for gb in belgeler:
+        ozetler = {r.ozet for r in gb.belge.resimler}
+        resimler[gb.tur] = len(gb.belge.resimler)
+        if not ozetler:
+            tekrarlar[gb.tur] = 0
+            continue
+        baskalari = db.scalars(
+            select(BelgeResmi.ozet).join(Belge, Belge.id == BelgeResmi.belge_id)
+            .join(Basvuru, Basvuru.id == Belge.basvuru_id)
+            .where(BelgeResmi.ozet.in_(ozetler), Basvuru.ogrenci_id != basvuru.ogrenci_id)
+        ).all()
+        tekrarlar[gb.tur] = len(set(baskalari))
+    return resimler, tekrarlar
+
+
 def _baglam(db: Session, basvuru: Basvuru, ek1, ek2, onay) -> Baglam:
     donem = basvuru.donem
     yil = donem.yil
@@ -350,6 +375,7 @@ def _baglam(db: Session, basvuru: Basvuru, ek1, ek2, onay) -> Baglam:
     )).all()
     ogrenci = basvuru.ogrenci
     asgari = ayarlar.deger(db, donem.id, "net_asgari_ucret")
+    resimler, tekrarlar = _resim_bulgulari(db, basvuru, [gb for gb in (ek1, ek2) if gb is not None])
     return Baglam(
         kacinci_staj=basvuru.kacinci_staj, baslangic=basvuru.baslangic, bitis=basvuru.bitis,
         cumartesi=basvuru.cumartesi, hesap_ad=ogrenci.ad_soyad, hesap_no=ogrenci.ogrenci_no,
@@ -369,6 +395,9 @@ def _baglam(db: Session, basvuru: Basvuru, ek1, ek2, onay) -> Baglam:
         ucret_alt_sinir_yuzde=ayarlar.deger(db, donem.id, "ucret_alt_sinir_yuzde"),
         onay_kutusu_acik=ayarlar.acik_mi(db, donem.id, "ek3_onay_kutusu"),
         gecerli_onay=onay is not None,
+        teslim_en_az_gun=ayarlar.deger(db, donem.id, "teslim_en_az_gun_once"),
+        pdf_resimleri=resimler,
+        tekrar_eden_resimler=tekrarlar,
     )
 
 
