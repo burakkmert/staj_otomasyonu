@@ -9,7 +9,11 @@ export const ADRESLER = {
   belgeler: "/basvurum/belgeler",
   ek3: "/basvurum/ek3",
   sonuc: "/basvurum/sonuc",
+  bizeUlasin: "/bize-ulasin",
 } as const;
+
+/** Giriş yapmadan da açılabilen sayfalar. */
+export const HERKESE_ACIK: string[] = [ADRESLER.bizeUlasin];
 
 const DEGISTI = "adres-degisti";
 

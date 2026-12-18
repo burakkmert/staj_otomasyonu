@@ -4,11 +4,12 @@ import { ApiHatasi, ben, cikis, OTURUM_BITTI, type Kullanici } from "./api";
 import { Cerceve, Kutu, SayfaBasi } from "./ortak";
 import { AnaSayfa } from "./sayfalar/AnaSayfa";
 import { Belgeler } from "./sayfalar/Belgeler";
+import { BizeUlasin } from "./sayfalar/BizeUlasin";
 import { Ek3Onayi } from "./sayfalar/Ek3";
 import { Giris, IlkGiris } from "./sayfalar/Giris";
 import { Sonuc } from "./sayfalar/Sonuc";
 import { StajGunleri } from "./sayfalar/StajGunleri";
-import { ADRESLER, git, useAdres } from "./yonlendirme";
+import { ADRESLER, git, HERKESE_ACIK, useAdres } from "./yonlendirme";
 import "./tema.css";
 import "./stil.css";
 
@@ -50,6 +51,7 @@ function Uygulama() {
   // Adresi kullanıcının durumuna göre düzelt: giriş yoksa giriş sayfası, profil eksikse ilk giriş.
   useEffect(() => {
     if (yukleniyor || baglantiHatasi) return;
+    if (HERKESE_ACIK.includes(adres)) return;
     if (!kullanici) {
       if (adres !== ADRESLER.giris) {
         const sonra = OGRENCI_SAYFALARI.includes(adres) && adres !== ADRESLER.anaSayfa ? `?sonra=${encodeURIComponent(adres)}` : "";
@@ -85,8 +87,27 @@ function Uygulama() {
       </main>
     );
   }
-  if (!kullanici) return <Giris girdi={girdi} uyari={girisUyarisi} />;
-  if (kullanici.profil_eksik) return <IlkGiris kaydedildi={setKullanici} />;
+  if (HERKESE_ACIK.includes(adres)) {
+    return (
+      <Cerceve kullanici={kullanici} cikisYap={cikisYap}>
+        <BizeUlasin />
+      </Cerceve>
+    );
+  }
+  if (!kullanici) {
+    return (
+      <Cerceve kullanici={null} cikisYap={cikisYap}>
+        <Giris girdi={girdi} uyari={girisUyarisi} />
+      </Cerceve>
+    );
+  }
+  if (kullanici.profil_eksik) {
+    return (
+      <Cerceve kullanici={kullanici} cikisYap={cikisYap}>
+        <IlkGiris kaydedildi={setKullanici} />
+      </Cerceve>
+    );
+  }
 
   if (kullanici.rol !== "ogrenci") {
     return (
