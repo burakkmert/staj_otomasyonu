@@ -128,6 +128,8 @@ def kod_iste(istek: KodIstegi, db: Session = Depends(db_oturumu)) -> dict:
         .values(iptal=True)
     )
     kod = f"{secrets.randbelow(10**KOD_HANE):0{KOD_HANE}d}"
+    if yapilandirma().gelistirme and yapilandirma().e2e_giris_kodu:
+        kod = yapilandirma().e2e_giris_kodu   # yalnızca uçtan uca testlerde (e2e/)
     db.add(GirisKodu(
         eposta=eposta,
         kod_ozeti=kod_ozeti(kod),

@@ -301,3 +301,29 @@ def test_bos_telefon_kabul_edilmez(istemci, sabit_kod):
 def test_baskan_telefon_ucunu_kullanamaz(istemci, sabit_kod):
     _giris(istemci, BASKAN, sabit_kod)
     assert istemci.put("/api/ben/telefon", json={"telefon": "1"}).status_code == 403
+
+
+@pytest.fixture
+def e2e_kodu(monkeypatch):
+    """Uçtan uca testlerin sabit kodu; testten sonra yapılandırma eski haline döner."""
+    from app.yapilandirma import yapilandirma
+
+    def ayarla(ortam: str):
+        monkeypatch.setenv("E2E_GIRIS_KODU", "246810")
+        monkeypatch.setenv("ORTAM", ortam)
+        yapilandirma.cache_clear()
+
+    yield ayarla
+    monkeypatch.undo()
+    yapilandirma.cache_clear()
+
+
+def test_e2e_kodu_gelistirmede_gecerli(istemci, e2e_kodu):
+    e2e_kodu("gelistirme")
+    assert _giris(istemci, OGRENCI, "246810").status_code == 200
+
+
+def test_e2e_kodu_uretimde_yok_sayilir(istemci, e2e_kodu, monkeypatch):
+    e2e_kodu("uretim")
+    monkeypatch.setattr(giris.secrets, "randbelow", lambda _: 135791)
+    assert _giris(istemci, OGRENCI, "246810").status_code == 400

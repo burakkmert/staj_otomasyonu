@@ -38,6 +38,8 @@ class Yapilandirma(BaseSettings):
     baskan_eposta: str = "baskan@ornek.test"
     sahte_bugun: date | None = None
     veri_klasoru: str = "../veri"
+    # Yalnızca uçtan uca testlerde (e2e/): giriş kodu hep bu olur. Üretimde yok sayılır.
+    e2e_giris_kodu: str = ""
 
     @field_validator("sahte_bugun", mode="before")
     @classmethod
