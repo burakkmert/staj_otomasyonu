@@ -85,6 +85,8 @@ def yukle(db: Session) -> None:
     maddeleri_yaz(db, donem)
 
     _kullanici(db, yapilandirma().baskan_eposta, "Komisyon Başkanı (deneme)", Rol.baskan)
+    _kullanici(db, "danisman@ornek.test", "Danışman Hoca (deneme)", Rol.danisman)
+    _kullanici(db, "buro@ornek.test", "Staj Bürosu (deneme)", Rol.buro)
     for eposta, ad, no, telefon in UYDURMA_OGRENCILER:
         _kullanici(db, eposta, ad, Rol.ogrenci, no, telefon)
 

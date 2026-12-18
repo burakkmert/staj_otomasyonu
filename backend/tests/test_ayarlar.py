@@ -50,7 +50,7 @@ def test_baslangic_verisi_iki_kez_calisinca_cogalmaz(db):
     db.commit()
 
     assert db.scalar(select(func.count()).select_from(Donem)) == 1
-    assert db.scalar(select(func.count()).select_from(Kullanici)) == 9      # başkan + 8 öğrenci
+    assert db.scalar(select(func.count()).select_from(Kullanici)) == 11     # başkan, danışman, büro + 8 öğrenci
     from app.modeller import KontrolMaddesi
 
     assert db.scalar(select(func.count()).select_from(KontrolMaddesi)) == 55

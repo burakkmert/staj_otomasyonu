@@ -11,7 +11,7 @@ from datetime import date
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from app import ayarlar, saat
+from app import ayarlar, saat, sifreleme
 from app.gecerli import BELIRSIZ, GecerliBelge, gecerli_belge
 from app.kontrol_listesi import donem_maddeleri
 from app.kontroller import ENGELLEYEN, Baglam, Kontrolcu, MaddeSonucu
@@ -199,6 +199,43 @@ def basvuru_olustur(
     return basvuru
 
 
+def gec_basvuru_izni_iste(db: Session, basvuru: Basvuru, ogrenci: Kullanici, aciklama: str) -> Izin:
+    """Dönemi kaçıran öğrenci hocadan özel izin ister (güncel_ayarlar 3. bölüm)."""
+    _degistirilebilir_mi(basvuru)
+    donem = basvuru.donem
+    bugun = saat.bugun()
+    if basvuru.gonderim_zamani is not None:
+        raise IsKuraliHatasi(409, "Başvurunu dönem içinde göndermiştin; özel izne gerek yok.")
+    if donem.kapanis is None or bugun <= donem.kapanis:
+        raise IsKuraliHatasi(409, "Başvuru dönemi kapanmadı; özel izne gerek yok."
+                             if donem.acilis is None or bugun >= donem.acilis else "Başvuru dönemi henüz açılmadı.")
+    aciklama = aciklama.strip()
+    if not aciklama:
+        raise IsKuraliHatasi(422, "Neden geç başvurduğunu kısaca yaz; hocan bunu görecek.")
+    var = db.scalar(select(Izin).where(
+        Izin.basvuru_id == basvuru.id, Izin.tur == "gec_basvuru", Izin.durum.in_(("bekliyor", "onaylandi")),
+    ))
+    if var is not None:
+        raise IsKuraliHatasi(409, "Özel izin isteğin zaten var." if var.durum == "bekliyor"
+                             else "Özel izin zaten verildi.")
+    izin = Izin(basvuru_id=basvuru.id, ogrenci_id=ogrenci.id, tur="gec_basvuru", durum="bekliyor",
+                aciklama=aciklama[:500])
+    db.add(izin)
+    islem_yaz(db, "izin_istendi", kullanici_id=ogrenci.id, basvuru_id=basvuru.id, yeni="gec_basvuru",
+              neden="Başvuru dönemi kapandıktan sonra özel izin istendi.")
+    db.flush()
+    return izin
+
+
+def hoca_notu(db: Session, basvuru: Basvuru) -> str | None:
+    """Hoca düzeltme istediyse ya da reddettiyse yazdığı gerekçe (öğrenci ekranında görünür)."""
+    if basvuru.durum not in (BasvuruDurumu.duzeltme_istendi.value, BasvuruDurumu.reddedildi.value):
+        return None
+    return db.scalar(select(IslemKaydi.neden).where(
+        IslemKaydi.basvuru_id == basvuru.id, IslemKaydi.islem == "durum", IslemKaydi.yeni == basvuru.durum,
+    ).order_by(IslemKaydi.id.desc()).limit(1))
+
+
 def _kacinci_kontrol(db: Session, donem: Donem, kacinci: int) -> None:
     en_cok = ayarlar.deger(db, donem.id, "zorunlu_staj_sayisi")
     if not 1 <= kacinci <= en_cok:
@@ -306,6 +343,8 @@ def duzelt(db: Session, basvuru: Basvuru, ogrenci: Kullanici, tur: str, alan: st
             raise IsKuraliHatasi(422, "Doğru değeri yaz.")
         if len(deger) > 300:
             raise IsKuraliHatasi(422, "Değer çok uzun.")
+        if sifreleme.hassas_mi(alan) and sifreleme.GIZLI in deger:
+            raise IsKuraliHatasi(422, "Gizlenmiş numara kaydedilemez; numaranın tamamını yaz.")
 
     okuma = belge.okuma
     duzeltmeler = dict(okuma.duzeltmeler or {})
@@ -316,9 +355,16 @@ def duzelt(db: Session, basvuru: Basvuru, ogrenci: Kullanici, tur: str, alan: st
     else:
         duzeltmeler[alan] = {"deger": deger, "zaman": saat.simdi().isoformat()}
     okuma.duzeltmeler = duzeltmeler        # JSON alanı yeni nesneyle değişince kaydedilir
+    ayrinti = {"belge": tur, "alan": alan, "okunan": okunan}
+    eski_kayit, yeni_kayit = eski, deger
+    if sifreleme.hassas_mi(alan):
+        # TC ve IBAN işlem kaydına gizlenmiş yazılır; tam değer şifreli saklanır.
+        ayrinti["sifreli"] = {"eski": sifreleme.sifrele(eski), "yeni": sifreleme.sifrele(deger),
+                              "okunan": sifreleme.sifrele(okunan)}
+        ayrinti["okunan"] = sifreleme.gizle(alan, okunan)
+        eski_kayit, yeni_kayit = sifreleme.gizle(alan, eski), sifreleme.gizle(alan, deger)
     islem_yaz(db, "duzeltme" if deger is not None else "duzeltme_geri_alindi", kullanici_id=ogrenci.id,
-              basvuru_id=basvuru.id, belge_id=belge.id, eski=eski, yeni=deger,
-              ayrinti={"belge": tur, "alan": alan, "okunan": okunan})
+              basvuru_id=basvuru.id, belge_id=belge.id, eski=eski_kayit, yeni=yeni_kayit, ayrinti=ayrinti)
     onay_sifirla(db, basvuru, ogrenci.id, f"{tur} bilgisi düzeltildi.")
     yeniden_kontrol(db, basvuru, ogrenci.id, f"{tur} bilgisi düzeltildi.")
 

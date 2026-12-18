@@ -25,11 +25,12 @@ from sqlalchemy.orm import Session
 from pathlib import Path
 
 from app import ayarlar, basvuru_islemleri as bi, belge_dosyasi, okuma_isi, pdf_inceleme, saat
+from app.sifreleme import gizle, hassas_mi
 from app.kontroller import etiket
 from app.yapilandirma import yapilandirma
 from app.giris import gecerli_kullanici, rol_gerekli
 from app.kontrol_listesi import donem_maddeleri
-from app.modeller import Basvuru, Belge, Izin, KontrolSonucuKaydi, Kullanici, Rol, Tatil
+from app.modeller import OGRENCIDE_DURUMLAR, Basvuru, BasvuruDurumu, Belge, Izin, KontrolSonucuKaydi, Kullanici, Rol, Tatil
 from app.takvim import bahar_butunlemesi_son_gun, takvimi_yukle
 from app.tarih import (
     HAFTA_ICI, PAZARTESI, TakvimEksikHatasi, bitis_hesapla, en_erken_baslangic, sayilir_mi, son_teslim,
@@ -38,7 +39,7 @@ from app.veritabani import db_oturumu
 
 router = APIRouter(prefix="/api")
 
-# Belgeyi sahibinden başka şimdilik yalnızca komisyon başkanı açabilir.
+# Belgeyi sahibinden başka yalnızca komisyon başkanı açabilir; danışman ve büro açamaz.
 BELGE_ACABILEN = (Rol.baskan,)
 OGRENCI = rol_gerekli(Rol.ogrenci)
 
@@ -183,6 +184,7 @@ def _ozet(db: Session, basvuru: Basvuru) -> dict:
         "belgeler": {t: _belge_bilgisi(belgeler.get(t)) for t in bi.BELGE_TURLERI},
         "eksik_sayisi": sum(s.sonuc in ("ogrenci_duzeltmeli", "durur") for s in sonuclar),
         "gonderim_zamani": basvuru.gonderim_zamani,
+        "hoca_notu": bi.hoca_notu(db, basvuru),
     }
 
 
@@ -237,7 +239,8 @@ def basvuru_detay(db: Session, basvuru: Basvuru) -> dict:
             bilgi["okunabildi"] = gb.okunuyor
             bilgi["okunamama_nedenleri"] = gb.nedenler
             if gb.okunuyor:
-                bilgi["alanlar"] = {k: {"etiket": etiket(k), "deger": a.deger, "okunan": a.okunan,
+                bilgi["alanlar"] = {k: {"etiket": etiket(k), "deger": gizle(k, a.deger),
+                                        "okunan": gizle(k, a.okunan), "gizli": hassas_mi(k),
                                         "durum": a.durum, "duzeltildi": a.duzeltildi}
                                     for k, a in gb.alanlar.items()}
                 bilgi["isaretler"] = {k: {"etiket": etiket(k), "deger": i.deger, "okunan": i.okunan,
@@ -253,15 +256,56 @@ def basvuru_detay(db: Session, basvuru: Basvuru) -> dict:
             "alanlar": [{**a, "etiket": etiket(a["alan"])} for a in k.alanlar or []],
             "duzeltilebilir": k.duzeltilebilir, "dikkat": k.dikkat,
         } for k in kayitli],
-        "izinler": [{"tur": i.tur, "istenen_gun": i.istenen_gun, "durum": i.durum, "aciklama": i.aciklama}
-                    for i in izinler],
+        "izinler": [{"tur": i.tur, "istenen_gun": i.istenen_gun, "durum": i.durum, "aciklama": i.aciklama,
+                     "cevap_notu": i.cevap_notu} for i in izinler],
+        "gec_basvuru_izni_istenebilir": _gec_izin_istenebilir(basvuru, izinler),
         "onay": None if durum.gecerli_onay is None else {"zaman": durum.gecerli_onay.zaman},
         "onay_gerekli": onay_gerekli,
         "gonderilebilir": not engeller,
         "engeller": engeller,
         "hocaya_isaretli": bi.hocaya_isaretli(durum),
-        "duzeltilen_bilgiler": bi.duzeltilen_bilgiler(durum),
+        "duzeltilen_bilgiler": gizli_duzeltmeler(bi.duzeltilen_bilgiler(durum)),
     }
+
+
+def gizli_duzeltmeler(liste: list[dict]) -> list[dict]:
+    """TC ve IBAN ekrana gizlenmiş gider."""
+    return [{**d, "okunan": gizle(d["alan"], d["okunan"]), "duzeltilen": gizle(d["alan"], d["duzeltilen"])}
+            for d in liste]
+
+
+def gizli_ek3(ek3: dict) -> dict:
+    """EK-3 hücrelerindeki TC ve IBAN gizlenir; hücrede "gizli" işareti olur (düzeltme kutusu boş açılır)."""
+    def hucre(h: dict) -> dict:
+        return {**h, "deger": gizle(h["alan"], h["deger"]), "okunan": gizle(h["alan"], h["okunan"]),
+                "gizli": hassas_mi(h["alan"])}
+    return {**ek3, "ogrenci_bilgileri": [hucre(h) for h in ek3["ogrenci_bilgileri"]],
+            "isletme_bilgileri": [hucre(h) for h in ek3["isletme_bilgileri"]]}
+
+
+def _gec_izin_istenebilir(basvuru: Basvuru, izinler: list[Izin]) -> bool:
+    donem = basvuru.donem
+    return (BasvuruDurumu(basvuru.durum) in OGRENCIDE_DURUMLAR and basvuru.gonderim_zamani is None
+            and donem.kapanis is not None and saat.bugun() > donem.kapanis
+            and not any(i.tur == "gec_basvuru" and i.durum in ("bekliyor", "onaylandi") for i in izinler))
+
+
+class GecIzinIstegi(BaseModel):
+    aciklama: str = Field(max_length=500)
+
+
+@router.post("/basvurular/{basvuru_id}/gec-basvuru-izni")
+def gec_basvuru_izni(basvuru_id: int, istek: GecIzinIstegi, kullanici: Kullanici = Depends(OGRENCI),
+                     db: Session = Depends(db_oturumu)) -> dict:
+    """Başvuru dönemi kapandıktan sonra hocadan özel izin ister."""
+    basvuru = _kendi_basvurusu(db, basvuru_id, kullanici)
+    try:
+        bi.gec_basvuru_izni_iste(db, basvuru, kullanici, istek.aciklama)
+    except bi.IsKuraliHatasi as e:
+        db.rollback()
+        raise _hata(e)
+    db.commit()
+    return basvuru_detay(db, basvuru)
 
 
 @router.get("/basvurular/{basvuru_id}")
@@ -302,6 +346,12 @@ async def belge_yukle(
 def _gorebilir_mi(db: Session, belge: Belge, kullanici: Kullanici) -> bool:
     if kullanici.rol in BELGE_ACABILEN:
         return True
+    if kullanici.rol != Rol.ogrenci:
+        # Danışman ve staj bürosu komisyondan belge açamaz; denemesi de kaydedilir.
+        bi.islem_yaz(db, "belge_acma_reddedildi", kullanici_id=kullanici.id, basvuru_id=belge.basvuru_id,
+                     belge_id=belge.id, neden="Belgeyi yalnızca komisyon başkanı açabilir.")
+        db.commit()
+        raise HTTPException(403, "Belgeyi yalnızca komisyon başkanı açabilir.")
     return db.get(Basvuru, belge.basvuru_id).ogrenci_id == kullanici.id
 
 
@@ -361,7 +411,7 @@ def duzeltme(basvuru_id: int, istek: DuzeltmeIstegi, kullanici: Kullanici = Depe
 def ek3(basvuru_id: int, kullanici: Kullanici = Depends(OGRENCI), db: Session = Depends(db_oturumu)) -> dict:
     basvuru = _kendi_basvurusu(db, basvuru_id, kullanici)
     durum = bi.durum_hesapla(db, basvuru)
-    return {**bi.ek3_olustur(durum), "onay": None if durum.gecerli_onay is None
+    return {**gizli_ek3(bi.ek3_olustur(durum)), "onay": None if durum.gecerli_onay is None
             else {"zaman": durum.gecerli_onay.zaman}}
 
 

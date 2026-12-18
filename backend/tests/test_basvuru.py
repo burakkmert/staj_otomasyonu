@@ -117,7 +117,7 @@ def test_02_ek3_isletme_bilgileri_ucretli_stajda_dolu(okuyucu):
     assert ek3["ucretli"] and ek3["tamam"]
     hucre = {h["sutun"]: h["deger"] for h in ek3["ogrenci_bilgileri"] + ek3["isletme_bilgileri"]}
     assert hucre["B"] == "Ege Örnekçi" and hucre["K"] == "20" and hucre["M"] == "Yaz stajı 1"
-    assert hucre["O"] == "Deneme Cad. No:12 Balıkesir" and hucre["U"] == "TR849999900000000000012345"
+    assert hucre["O"] == "Deneme Cad. No:12 Balıkesir" and hucre["U"] == "•••• 2345"
     assert hucre["N"] == "Körfez Uydurma Bilişim A.Ş."
 
 
@@ -310,7 +310,7 @@ def test_pazartesi_disi_gun_izin_istegi_olusturur():
     d = basvur(c, date(2027, 7, 6)).json()
     assert d["bitis"] == "2027-08-03"
     assert d["izinler"] == [{"tur": "farkli_gun", "istenen_gun": "2027-07-06", "durum": "bekliyor",
-                             "aciklama": "Staj pazartesi dışında bir günde başlıyor."}]
+                             "aciklama": "Staj pazartesi dışında bir günde başlıyor.", "cevap_notu": None}]
     madde15 = next(k for k in d["kontroller"] if k["no"] == 15)
     assert madde15["sonuc"] == "durur" and madde15["duzeltilebilir"] is False
     # Pazartesiye dönülünce bekleyen istek iptal edilir.
@@ -399,14 +399,10 @@ def test_baskasinin_belgesi_acilamiyor(okuyucu):
 
 
 def test_danisman_belge_acamaz(okuyucu, db):
-    from app.modeller import Kullanici, Rol
-
-    db.add(Kullanici(eposta="danisman@ornek.test", ad_soyad="Uydurma Danışman", rol=Rol.danisman))
-    db.commit()
     c, bid = ornek_basvuru("01", okuyucu)
     belge_id = detay(c, bid)["belgeler"]["EK-1"]["id"]
     danisman = istemci_ac(eposta="danisman@ornek.test")
-    assert danisman.get(f"/api/belgeler/{belge_id}/dosya").status_code == 404
+    assert danisman.get(f"/api/belgeler/{belge_id}/dosya").status_code == 403
 
 
 def test_belge_acmalari_kaydedilir(okuyucu, db):
