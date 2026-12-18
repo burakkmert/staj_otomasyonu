@@ -44,6 +44,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from app.sifreleme import SifreliDuzeltmeler, SifreliEk3Ozeti, SifreliOkumaVerisi
 from app.veritabani import Taban
 
 
@@ -262,9 +263,10 @@ class Okuma(Taban):
     # Aynı dosya aynı ayarlarla yeniden yüklenirse bu anahtarla önceki okuma bulunur.
     onbellek_anahtari: Mapped[str] = mapped_column(String(64), index=True)
     onbellekten: Mapped[bool] = mapped_column(Boolean, default=False)
-    veri: Mapped[Any] = mapped_column(JSON)                      # modelin cevabı, olduğu gibi
+    # Modelin cevabı, olduğu gibi; yalnızca TC ve IBAN şifreli durur (app.sifreleme)
+    veri: Mapped[Any] = mapped_column(SifreliOkumaVerisi)
     # Öğrencinin düzeltmeleri: {alan: {"deger": ..., "zaman": ...}}. Okunan değer veri'de kalır.
-    duzeltmeler: Mapped[Any] = mapped_column(JSON, default=dict)
+    duzeltmeler: Mapped[Any] = mapped_column(SifreliDuzeltmeler, default=dict)
     giris_token: Mapped[int] = mapped_column(Integer, default=0)
     cikis_token: Mapped[int] = mapped_column(Integer, default=0)
     zaman: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
@@ -279,7 +281,7 @@ class Onay(Taban):
     basvuru_id: Mapped[int] = mapped_column(ForeignKey("basvurular.id", ondelete="CASCADE"), index=True)
     ogrenci_id: Mapped[int] = mapped_column(ForeignKey("kullanicilar.id"))
     zaman: Mapped[datetime] = mapped_column(DateTime(timezone=True))
-    bilgiler: Mapped[Any] = mapped_column(JSON)          # onay anındaki EK-3
+    bilgiler: Mapped[Any] = mapped_column(SifreliEk3Ozeti)   # onay anındaki EK-3 (TC ve IBAN şifreli)
     belge_idleri: Mapped[Any] = mapped_column(JSON)      # onay anındaki geçerli belgeler
     gecerli: Mapped[bool] = mapped_column(Boolean, default=True)
     sifirlanma_zamani: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

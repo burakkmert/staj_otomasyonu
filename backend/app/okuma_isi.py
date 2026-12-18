@@ -22,7 +22,7 @@ from datetime import timedelta
 from sqlalchemy import or_, select, update
 from sqlalchemy.orm import Session
 
-from app import saat
+from app import saat, sifreleme
 from app.basvuru_islemleri import islem_yaz, yeniden_kontrol
 from app.belge_dosyasi import yol
 from app.modeller import Belge, Okuma, OkumaDurumu
@@ -81,6 +81,17 @@ def _siradaki(db: Session) -> Belge | None:
 
 
 def bir_belge_oku(db: Session, belge: Belge, okuyucu: Okuyucu) -> None:
+    try:
+        # Sonuç şifrelenemeyecekse okuma servisine hiç gidilmez (kota harcanmaz); anahtar
+        # eklenince belge kendiliğinden yeniden okunur.
+        sifreleme.anahtar_denetle()
+    except sifreleme.SifrelemeHatasi as e:
+        belge.okuma_durumu = OkumaDurumu.okuma_bekliyor.value
+        belge.sonraki_deneme = saat.simdi() + timedelta(minutes=yapilandirma().okuma_yeniden_deneme_dk)
+        belge.okuma_hatasi = str(e)[:500]
+        islem_yaz(db, "okuma_bekliyor", kullanici_id=None, basvuru_id=belge.basvuru_id, belge_id=belge.id,
+                  neden=str(e)[:500])
+        return
     tanim = BELGELER[belge.tur]
     anahtar = onbellek_anahtari(belge.ozet, tanim, okuyucu)
     onceki = db.scalar(select(Okuma).where(Okuma.onbellek_anahtari == anahtar).order_by(Okuma.id).limit(1))

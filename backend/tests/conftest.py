@@ -17,6 +17,10 @@ os.environ["IZINLI_ALAN_ADLARI"] = "balikesir.edu.tr,ogr.balikesir.edu.tr,ornek.
 os.environ["SAHTE_BUGUN"] = ""
 os.environ["OKUMA_ZAMANLAYICI"] = "0"           # testlerde okuma elle çalıştırılır
 os.environ["OKUMA_SAGLAYICI"] = "sahte"         # testler internete çıkmaz
+# TC/IBAN şifreleme anahtarı her test çalıştırmasında yeniden üretilir.
+from cryptography.fernet import Fernet  # noqa: E402
+
+os.environ["STAJ_SIFRELEME_ANAHTARI"] = Fernet.generate_key().decode()
 
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402

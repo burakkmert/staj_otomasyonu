@@ -10,3 +10,4 @@ httpx==0.28.*
 python-multipart==0.0.*
 apscheduler==3.11.*
 pypdf==5.*
+cryptography==44.*

@@ -15,6 +15,8 @@ class Yapilandirma(BaseSettings):
     # Anahtarlar SecretStr: yazdırılınca ya da günlüğe düşünce '**********' görünür.
     staj_claude_key: SecretStr = SecretStr("")
     staj_gemini_key: SecretStr = SecretStr("")
+    # TC kimlik no ve IBAN'ı veritabanında şifreleyen anahtar (app.sifreleme)
+    staj_sifreleme_anahtari: SecretStr = SecretStr("")
     # Okuma sağlayıcısı: gemini, claude ya da sahte
     okuma_saglayici: str = "gemini"
     okuma_modeli: str = "gemini-3.5-flash-lite"
