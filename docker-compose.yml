@@ -28,6 +28,9 @@ services:
       ORNEK_FORMLAR_KLASORU: /ornek_formlar
       BOS_FORMLAR_KLASORU: /bos_formlar
       SOHBET_KAYNAK_DOSYASI: /docs/güncel_ayarlar.md
+      # Geliştirmede e-postalar Mailpit'e gider, dışarı çıkmaz (http://localhost:8025)
+      SMTP_SUNUCU: ${SMTP_SUNUCU:-mailpit}
+      SMTP_PORT: ${SMTP_PORT:-1025}
     ports:
       - "8000:8000"
     volumes:
@@ -39,10 +42,21 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      mailpit:
+        condition: service_started
     command: >
       sh -c "alembic upgrade head &&
              python -m app.baslangic_verisi &&
              uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
+
+  # Yerel posta yakalayıcı: uygulamanın gönderdiği e-postaları tutar, hiçbirini dışarı göndermez.
+  mailpit:
+    image: axllent/mailpit:latest
+    ports:
+      - "8025:8025"   # posta kutusu: http://localhost:8025
+    environment:
+      MP_SMTP_AUTH_ACCEPT_ANY: "1"
+      MP_SMTP_AUTH_ALLOW_INSECURE: "1"
 
   frontend:
     image: node:24-alpine
