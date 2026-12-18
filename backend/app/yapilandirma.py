@@ -31,6 +31,17 @@ class Yapilandirma(BaseSettings):
     okuma_zamanlayici: bool = True
     okuma_kuyruk_aralik_sn: int = 60
     okuma_yeniden_deneme_dk: int = 10
+    # Chatbot (app/sohbet). Sağlayıcı: gemini ya da sahte. Anahtar STAJ_GEMINI_KEY'den okunur.
+    sohbet_saglayici: str = "gemini"
+    sohbet_modeli: str = "gemini-3.5-flash-lite"
+    # Kaynak dosya; kapsayıcıda docs/ klasörü /docs olarak bağlanır
+    sohbet_kaynak_dosyasi: str = "../docs/güncel_ayarlar.md"
+    # Teknik değerler (19 Aralık 2026, kullanıcı): soru en çok 500 karakter, modele en çok 4 parça,
+    # girişsiz sorularda IP başına dakikada 5 soru. Arama eşiği testle seçildi (docs/durum.md).
+    sohbet_soru_en_uzun: int = 500
+    sohbet_parca_sayisi: int = 4
+    sohbet_dakikada_soru: int = 5
+    sohbet_arama_esigi: float = 0.5
     ornek_formlar_klasoru: str = "../ornek_formlar"
     bos_formlar_klasoru: str = "../bos_formlar"
     jwt_gizli_anahtar: str
