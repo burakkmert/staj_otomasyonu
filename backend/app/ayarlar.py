@@ -48,6 +48,12 @@ VARSAYILAN_AYARLAR: list[tuple[str, Any, bool]] = [
     # Bildirim
     ("hatirlatma_araligi_gun", 2, True),
     ("en_cok_hatirlatma", 3, True),
+    # Öğrenciye takvim hatırlatmaları (10. bölüm; 19 Aralık 2026 kararı: günler panelden değişir)
+    ("hatirlatma_onay_gun_kala", 10, True),     # onay gelmediyse komisyona yaz
+    ("hatirlatma_dilekce_gun_kala", 7, True),   # tarih değişikliği ya da vazgeçme dilekçesi
+    ("dilekce_en_az_gun", 5, True),             # dilekçe en az bu kadar gün önce verilir
+    ("hatirlatma_sgk_gun_kala", 3, True),       # SGK kaydını e-Devlet'ten kontrol et
+    ("hatirlatma_teslim_gun_once", 10, True),   # defter ve sicil fişi: son teslimden önce ikinci hatırlatma
     # Staj sonu
     ("teslim_suresi_ay", 2, True),
     ("vlog_en_az_dakika", 10, True),

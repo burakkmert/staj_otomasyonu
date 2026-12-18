@@ -159,16 +159,7 @@ def _belge_bilgisi(belge: Belge | None) -> dict | None:
 
 
 def _son_teslim(db: Session, basvuru: Basvuru) -> date | None:
-    """Defter ve vlogun son teslim günü: cumartesi sayılmayan bitişten teslim süresi kadar ay sonra
-    (güncel_ayarlar 3. bölüm, "Son teslim" sütunu)."""
-    bitis = basvuru.bitis
-    try:
-        if basvuru.cumartesi:
-            gun_sayisi = ayarlar.deger(db, basvuru.donem_id, "staj_suresi_is_gunu")
-            bitis = bitis_hesapla(basvuru.baslangic, takvimi_yukle(db), HAFTA_ICI, gun_sayisi)
-    except TakvimEksikHatasi:
-        return None
-    return son_teslim(bitis, ayarlar.deger(db, basvuru.donem_id, "teslim_suresi_ay"))
+    return bi.son_teslim_gunu(db, basvuru)
 
 
 def _ozet(db: Session, basvuru: Basvuru) -> dict:

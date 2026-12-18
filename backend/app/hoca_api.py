@@ -17,12 +17,16 @@ from sqlalchemy.orm import Session
 
 from app import basvuru_islemleri as bi, denetim_raporu, saat
 from app.basvuru_api import basvuru_detay, gizli_ek3
+from app.bildirim.gonderim import KANAL_ADLARI
+from app.bildirim.kurallar import hocaya_dustu_mu, karar_bildirimi
+from app.bildirim.zamanlayici import hemen_gonder
 from app.giris import rol_gerekli
 from app.kontroller import etiket
 from app.modeller import (
     OGRENCIDE_DURUMLAR,
     Basvuru,
     BasvuruDurumu,
+    Bildirim,
     Donem,
     IslemKaydi,
     Izin,
@@ -96,6 +100,9 @@ def _liste_satiri(db: Session, basvuru: Basvuru, bekleyen_izinler: list[Izin]) -
     dikkat = [f"{a} bilgisini öğrenci düzeltti" for a in _duzeltilen_alanlar(basvuru)]
     dikkat += [s.mesaj for s in sonuclar if s.dikkat and s.mesaj]
     dikkat += [f"İzin bekliyor: {IZIN_TURLERI.get(i.tur, i.tur).lower()}" for i in bekleyen_izinler]
+    hatirlatma = hocaya_dustu_mu(db, basvuru)
+    if hatirlatma:
+        dikkat.append(hatirlatma)
     rutin = [s.mesaj for s in sonuclar if not s.dikkat and s.mesaj]
     ogrenci = basvuru.ogrenci
     return {
@@ -196,7 +203,28 @@ def basvuru_incele(basvuru_id: int, kullanici: Kullanici = Depends(HOCA),
         "karar_verebilir": baskan and basvuru.durum == BasvuruDurumu.komisyonda.value,
         "izinler": [_izin_bilgisi(db, i) for i in db.scalars(
             select(Izin).where(Izin.basvuru_id == basvuru.id).order_by(Izin.id))],
+        "bildirimler": _bildirimler(db, basvuru),
     }
+
+
+BILDIRIM_TURLERI = {
+    "eksik": "Eksik mesajı", "hatirlatma": "Eksik hatırlatması", "panel_eksik": "Yeni şart (panel)",
+    "karar_onay": "Karar: onay", "karar_duzeltme": "Karar: düzeltme", "karar_ret": "Karar: ret",
+    "hatirlatma_onay": "Onay gelmedi hatırlatması", "hatirlatma_dilekce": "Dilekçe hatırlatması",
+    "hatirlatma_sgk": "SGK hatırlatması", "hatirlatma_teslim": "Teslim hatırlatması",
+}
+BILDIRIM_DURUMLARI = {"bekliyor": "Gönderilecek", "gonderildi": "Gönderildi", "hata": "Gönderilemedi"}
+
+
+def _bildirimler(db: Session, basvuru: Basvuru) -> list[dict]:
+    """Öğrenciye bu başvuru için giden mesajlar (yeniden eskiye)."""
+    return [{
+        "id": b.id, "tur": b.tur, "tur_metni": BILDIRIM_TURLERI.get(b.tur, b.tur),
+        "kanal": b.kanal, "kanal_metni": KANAL_ADLARI.get(b.kanal, b.kanal),
+        "durum": b.durum, "durum_metni": BILDIRIM_DURUMLARI.get(b.durum, b.durum),
+        "konu": b.konu, "metin": b.metin, "gun": b.gun, "olusturma": b.olusturma, "gonderim": b.gonderim,
+        "hatirlatma": (b.ayrinti or {}).get("hatirlatma"), "yedek": (b.ayrinti or {}).get("yedek_kanal"),
+    } for b in db.scalars(select(Bildirim).where(Bildirim.basvuru_id == basvuru.id).order_by(Bildirim.id.desc()))]
 
 
 @router.get("/denetim-raporu.xlsx")
@@ -233,7 +261,9 @@ def karar_ver(basvuru_id: int, istek: KararIstegi, kullanici: Kullanici = Depend
         raise HTTPException(422, "Düzeltme isterken ve reddederken gerekçe yazmalısın; öğrenci bunu görecek.")
     yeni, metin = KARARLAR[istek.karar]
     bi.durum_degistir(db, basvuru, yeni, kullanici.id, gerekce or metin)
+    karar_bildirimi(db, basvuru, istek.karar, gerekce or None)     # öğrenciye mesaj
     db.commit()
+    hemen_gonder()
     return basvuru_incele(basvuru_id, kullanici, db)
 
 

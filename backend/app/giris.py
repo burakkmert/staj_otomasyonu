@@ -26,6 +26,9 @@ from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app import saat
+from app.bildirim.gonderim import giris_kodu_gonder
+from app.bildirim.kurallar import cikis_yapti
+from app.bildirim.zamanlayici import hemen_gonder
 from app.modeller import GirisKodu, Kullanici, Rol
 from app.veritabani import db_oturumu
 from app.yapilandirma import yapilandirma
@@ -130,17 +133,19 @@ def kod_iste(istek: KodIstegi, db: Session = Depends(db_oturumu)) -> dict:
     kod = f"{secrets.randbelow(10**KOD_HANE):0{KOD_HANE}d}"
     if yapilandirma().gelistirme and yapilandirma().e2e_giris_kodu:
         kod = yapilandirma().e2e_giris_kodu   # yalnızca uçtan uca testlerde (e2e/)
-    db.add(GirisKodu(
+    kayit = GirisKodu(
         eposta=eposta,
         kod_ozeti=kod_ozeti(kod),
         olusturma=simdi,
         son_gecerlilik=simdi + KOD_GECERLILIK,
-    ))
+    )
+    db.add(kayit)
     db.commit()
 
     if yapilandirma().gelistirme:
         log.warning("[GELİŞTİRME] %s için giriş kodu: %s", eposta, kod)
-    # E-posta gönderimi 6. aşamada eklenecek.
+    # Kod e-postayla gider (geliştirmede Mailpit'e). Gönderilemezse de aynı mesaj döner.
+    giris_kodu_gonder(db, eposta, kod, kayit.id, _kullanici_bul(db, eposta), KOD_GECERLILIK)
     return {"mesaj": GENEL_MESAJ}
 
 
@@ -199,28 +204,46 @@ def kod_gir(istek: KodGirisi, response: Response, db: Session = Depends(db_oturu
 
 
 @router.post("/cikis")
-def cikis(response: Response) -> dict:
+def cikis(response: Response, staj_oturum: str | None = Cookie(default=None),
+          db: Session = Depends(db_oturumu)) -> dict:
     response.delete_cookie(CEREZ_ADI, path="/")
+    # Öğrenci eksikle çıkarsa bütün eksikler tek mesajda hemen gider (güncel_ayarlar 10. bölüm).
+    kullanici = _oturumdaki_kullanici(staj_oturum, db)
+    if kullanici is not None and cikis_yapti(db, kullanici):
+        db.commit()
+        hemen_gonder()
     return {"mesaj": "Çıkış yapıldı."}
 
 
 # --- Diğer uç noktaların kullandığı bağımlılıklar ----------------------------
 
 
+def _oturumdaki_kullanici(staj_oturum: str | None, db: Session) -> Kullanici | None:
+    if not staj_oturum:
+        return None
+    try:
+        yuk = jwt.decode(staj_oturum, yapilandirma().jwt_gizli_anahtar, algorithms=[JWT_ALGORITMA])
+    except jwt.PyJWTError:
+        return None
+    return db.get(Kullanici, int(yuk["sub"]))
+
+
+# Son işlem zamanı en çok bu sıklıkla yazılır (her istekte yazmamak için)
+SON_ISLEM_YAZMA_ARALIGI = timedelta(seconds=60)
+
+
 def gecerli_kullanici(
     staj_oturum: str | None = Cookie(default=None),
     db: Session = Depends(db_oturumu),
 ) -> Kullanici:
-    yetkisiz = HTTPException(status.HTTP_401_UNAUTHORIZED, "Giriş yapın.")
-    if not staj_oturum:
-        raise yetkisiz
-    try:
-        yuk = jwt.decode(staj_oturum, yapilandirma().jwt_gizli_anahtar, algorithms=[JWT_ALGORITMA])
-    except jwt.PyJWTError:
-        raise yetkisiz
-    kullanici = db.get(Kullanici, int(yuk["sub"]))
+    kullanici = _oturumdaki_kullanici(staj_oturum, db)
     if kullanici is None:
-        raise yetkisiz
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Giriş yapın.")
+    # Öğrenci ekrandayken eksik mesajı gitmez; "çıktı mı" bu zamana bakılarak anlaşılır.
+    simdi = saat.simdi()
+    if kullanici.son_islem is None or simdi - kullanici.son_islem > SON_ISLEM_YAZMA_ARALIGI:
+        kullanici.son_islem = simdi
+        db.commit()
     return kullanici
 
 

@@ -1,0 +1,245 @@
+"""Ne zaman hangi mesaj gider (güncel_ayarlar 10. ve 12. bölüm; 19 Aralık 2026 kararları).
+
+Eksik mesajı ve hatırlatmalar:
+- Eksik sayılan başvuru: Eksik var, Onay bekliyor, Düzeltme istendi ve en az bir belgesi olan Taslak.
+- Öğrenci ekrandayken eksik ekranda görünür, mesaj gitmez. "Çıkış yap"a basınca hemen, basmazsa son
+  işleminden 30 dakika sonra (.env) ilk mesaj gider. Bütün eksikler tek mesajdadır.
+- Sonra hatirlatma_araligi_gun (2) günde bir, en çok en_cok_hatirlatma (3) hatırlatma gider. Her mesaj
+  o günkü eksik listesini taşır; liste değişince sayaç sıfırlanmaz.
+- Son hatırlatmadan bir aralık sonra öğrenci hâlâ eksikteyse başvuru hocaya düşer: durum değişmez,
+  hocanın listesinde "3 hatırlatmaya rağmen eksik" yazar, hocaya mesaj gitmez.
+- Başvuru komisyondan öğrenciye geri dönerse (panel değişikliği, düzeltme isteği) yeni tur başlar
+  (basvurular.eksik_turu); sayaç baştan. Bu turların ilk mesajı panelin ya da hocanın kararının mesajıdır.
+
+Takvim hatırlatmaları (günler panelden değişir), her biri bir kez:
+- Staja 10 gün kala, onay gelmediyse: komisyona yaz.
+- Staja 7 gün kala: tarih değişikliğini ya da vazgeçmeyi en az 5 gün önce dilekçeyle bildir.
+- Staja 3 gün kala: SGK kaydını e-Devlet'ten kontrol et.
+- Bitiş günü ve son teslimden 10 gün önce: defter, vlog ve sicil fişi (panelde açık olanlar).
+  7. aşamada "teslim etti mi" koşulu eklenecek; şimdilik koşulsuz gider.
+"""
+
+import logging
+from datetime import date, datetime, timedelta
+
+from sqlalchemy import or_, select
+from sqlalchemy.orm import Session
+
+from app import basvuru_islemleri as bi, saat
+from app.bildirim import metinler
+from app.bildirim.eksikler import EksikListesi, eksik_listesi
+from app.bildirim.gonderim import acik_mi, ayar, kuyruga_ekle
+from app.modeller import Basvuru, BasvuruDurumu, Belge, Bildirim, Kullanici, Rol, StajTuru
+from app.yapilandirma import yapilandirma
+
+log = logging.getLogger("uvicorn.error")
+
+EKSIK_DURUMLARI = {BasvuruDurumu.taslak, BasvuruDurumu.eksik_var, BasvuruDurumu.onay_bekliyor,
+                   BasvuruDurumu.duzeltme_istendi}
+ONAYSIZ = {BasvuruDurumu.taslak, BasvuruDurumu.eksik_var, BasvuruDurumu.onay_bekliyor,
+           BasvuruDurumu.komisyonda, BasvuruDurumu.duzeltme_istendi}
+ONAYLI = {BasvuruDurumu.onaylandi, BasvuruDurumu.buroda, BasvuruDurumu.stajda}
+TESLIM_DURUMLARI = ONAYLI | {BasvuruDurumu.belgeler_bekleniyor}
+
+HOCAYA_DUSTU_METNI = "{n} hatırlatmaya rağmen eksik"
+
+
+def donem_adi(basvuru: Basvuru) -> str:
+    tur = "yaz stajı" if basvuru.staj_turu == StajTuru.yaz.value else "dönem içi stajı"
+    return f"{basvuru.donem.yil} {tur}"
+
+
+def eksikte_mi(db: Session, basvuru: Basvuru) -> bool:
+    durum = BasvuruDurumu(basvuru.durum)
+    if durum not in EKSIK_DURUMLARI:
+        return False
+    if durum == BasvuruDurumu.taslak:
+        return db.scalar(select(Belge.id).where(Belge.basvuru_id == basvuru.id).limit(1)) is not None
+    return True
+
+
+def _anahtar(basvuru: Basvuru, sira: int) -> str:
+    return f"eksik:{basvuru.id}:{basvuru.eksik_turu}:{sira}"
+
+
+def _turun_mesajlari(db: Session, basvuru: Basvuru) -> list[Bildirim]:
+    """Bu eksik turunun mesajları, sıraya göre (0: ilk mesaj, 1..: hatırlatmalar)."""
+    on_ek = f"eksik:{basvuru.id}:{basvuru.eksik_turu}:"
+    mesajlar = db.scalars(select(Bildirim).where(Bildirim.anahtar.like(on_ek + "%"))).all()
+    return sorted(mesajlar, key=lambda b: int(b.anahtar.rsplit(":", 1)[1]))
+
+
+def _ayrinti(liste: EksikListesi, sira: int, basvuru: Basvuru) -> dict:
+    return {"maddeler": liste.maddeler, "hatirlatma": sira, "eksik_turu": basvuru.eksik_turu}
+
+
+def eksik_mesaji(db: Session, basvuru: Basvuru, sira: int) -> Bildirim | None:
+    """Eksik mesajını (sira 0) ya da hatırlatmayı yazar. Yapılacak eksik yoksa mesaj yok."""
+    liste = eksik_listesi(db, basvuru)
+    if not liste.var:
+        return None
+    en_cok = ayar(db, basvuru.donem_id, "en_cok_hatirlatma", 3)
+    konu, metin = metinler.eksik(basvuru.ogrenci.ad_soyad, liste.hepsi(), sira, en_cok)
+    return kuyruga_ekle(db, kullanici=basvuru.ogrenci, basvuru=basvuru, tur="eksik" if sira == 0 else "hatirlatma",
+                        anahtar=_anahtar(basvuru, sira), konu=konu, metin=metin,
+                        ayrinti=_ayrinti(liste, sira, basvuru))
+
+
+def _ogrencinin_eksikleri(db: Session, ogrenci: Kullanici) -> list[Basvuru]:
+    basvurular = db.scalars(select(Basvuru).where(
+        Basvuru.ogrenci_id == ogrenci.id, Basvuru.durum.in_([d.value for d in EKSIK_DURUMLARI]),
+    ).order_by(Basvuru.id)).all()
+    return [b for b in basvurular if eksikte_mi(db, b)]
+
+
+def cikis_yapti(db: Session, ogrenci: Kullanici) -> int:
+    """Öğrenci "Çıkış yap"a bastı: eksikli başvurusu varsa ilk mesaj hemen gider."""
+    if ogrenci.rol != Rol.ogrenci:
+        return 0
+    return sum(eksik_mesaji(db, b, 0) is not None for b in _ogrencinin_eksikleri(db, ogrenci))
+
+
+def cikanlari_isle(db: Session, simdi: datetime) -> int:
+    """Son işleminden bu yana bekleme süresi geçmiş öğrencilerin eksik mesajı (bu turda gitmediyse)."""
+    sinir = simdi - timedelta(minutes=yapilandirma().bildirim_cikis_bekleme_dk)
+    basvurular = db.scalars(select(Basvuru).join(Kullanici, Kullanici.id == Basvuru.ogrenci_id).where(
+        Basvuru.durum.in_([d.value for d in EKSIK_DURUMLARI]),
+        or_(Kullanici.son_islem.is_(None), Kullanici.son_islem < sinir),
+    ).order_by(Basvuru.id)).all()
+    sayi = 0
+    for b in basvurular:
+        if eksikte_mi(db, b) and not _turun_mesajlari(db, b):
+            sayi += eksik_mesaji(db, b, 0) is not None
+    return sayi
+
+
+def _son_mesaj(db: Session, basvuru: Basvuru) -> Bildirim | None:
+    mesajlar = _turun_mesajlari(db, basvuru)
+    return mesajlar[-1] if mesajlar else None
+
+
+def _sira(b: Bildirim) -> int:
+    return int(b.anahtar.rsplit(":", 1)[1])
+
+
+def hatirlatmalari_isle(db: Session, bugun: date) -> int:
+    """İlk mesajı gitmiş, hâlâ eksik olan başvurulara aralık dolunca hatırlatma."""
+    basvurular = db.scalars(select(Basvuru).where(
+        Basvuru.durum.in_([d.value for d in EKSIK_DURUMLARI])).order_by(Basvuru.id)).all()
+    sayi = 0
+    for b in basvurular:
+        son = _son_mesaj(db, b)
+        if son is None or not eksikte_mi(db, b):
+            continue
+        aralik = ayar(db, b.donem_id, "hatirlatma_araligi_gun", 2)
+        en_cok = ayar(db, b.donem_id, "en_cok_hatirlatma", 3)
+        if _sira(son) < en_cok and bugun >= son.gun + timedelta(days=aralik):
+            sayi += eksik_mesaji(db, b, _sira(son) + 1) is not None
+    return sayi
+
+
+def hocaya_dustu_mu(db: Session, basvuru: Basvuru, bugun: date | None = None) -> str | None:
+    """Son hatırlatmadan bir aralık geçti ve öğrenci hâlâ eksikteyse hocanın listesindeki yazı."""
+    if not eksikte_mi(db, basvuru):
+        return None
+    son = _son_mesaj(db, basvuru)
+    en_cok = ayar(db, basvuru.donem_id, "en_cok_hatirlatma", 3)
+    if son is None or _sira(son) < en_cok:
+        return None
+    aralik = ayar(db, basvuru.donem_id, "hatirlatma_araligi_gun", 2)
+    if (bugun or saat.bugun()) < son.gun + timedelta(days=aralik):
+        return None
+    return HOCAYA_DUSTU_METNI.format(n=en_cok)
+
+
+# --- hocanın kararı ve panel değişikliği ----------------------------------------------
+
+
+def karar_bildirimi(db: Session, basvuru: Basvuru, karar: str, notu: str | None) -> Bildirim | None:
+    """Hocanın kararı. Düzeltme isteği yeni eksik turunun ilk mesajıdır (sonra hatırlatma düzeni)."""
+    ad = basvuru.ogrenci.ad_soyad
+    if karar == "onayla":
+        konu, metin = metinler.karar_onay(ad, donem_adi(basvuru), basvuru.baslangic, basvuru.bitis)
+        anahtar, tur = f"karar:{basvuru.id}:{basvuru.eksik_turu}:onay", "karar_onay"
+    elif karar == "duzeltme":
+        konu, metin = metinler.karar_duzeltme(ad, notu or "")
+        anahtar, tur = _anahtar(basvuru, 0), "karar_duzeltme"
+    elif karar == "reddet":
+        konu, metin = metinler.karar_ret(ad, notu or "")
+        anahtar, tur = f"karar:{basvuru.id}:{basvuru.eksik_turu}:ret", "karar_ret"
+    else:
+        raise ValueError(karar)
+    return kuyruga_ekle(db, kullanici=basvuru.ogrenci, basvuru=basvuru, tur=tur, anahtar=anahtar,
+                        konu=konu, metin=metin, ayrinti={"eksik_turu": basvuru.eksik_turu})
+
+
+def panel_bildirimi(db: Session, basvuru: Basvuru) -> Bildirim | None:
+    """Panel değişikliğiyle "Eksik var"a dönen başvuru: yeni turun ilk mesajı."""
+    liste = eksik_listesi(db, basvuru)
+    if not liste.var:
+        return None
+    konu, metin = metinler.panel_eksik(basvuru.ogrenci.ad_soyad, liste.hepsi())
+    return kuyruga_ekle(db, kullanici=basvuru.ogrenci, basvuru=basvuru, tur="panel_eksik",
+                        anahtar=_anahtar(basvuru, 0), konu=konu, metin=metin, ayrinti=_ayrinti(liste, 0, basvuru))
+
+
+# --- takvim hatırlatmaları -------------------------------------------------------------
+
+
+def _takvim_mesaji(db: Session, b: Basvuru, tur: str, anahtar: str, mesaj: tuple[str, str] | None) -> int:
+    if mesaj is None:
+        return 0
+    konu, metin = mesaj
+    return kuyruga_ekle(db, kullanici=b.ogrenci, basvuru=b, tur=tur, anahtar=anahtar, konu=konu,
+                        metin=metin) is not None
+
+
+def takvim_hatirlatmalari(db: Session, bugun: date) -> int:
+    durumlar = [d.value for d in ONAYSIZ | TESLIM_DURUMLARI]
+    basvurular = db.scalars(select(Basvuru).where(Basvuru.durum.in_(durumlar)).order_by(Basvuru.id)).all()
+    sayi = 0
+    for b in basvurular:
+        durum, d, ad = BasvuruDurumu(b.durum), b.donem_id, b.ogrenci.ad_soyad
+        kalan = (b.baslangic - bugun).days
+        if durum in ONAYSIZ and 0 < kalan <= ayar(db, d, "hatirlatma_onay_gun_kala", 10):
+            sayi += _takvim_mesaji(db, b, "hatirlatma_onay", f"onay:{b.id}:{b.baslangic}",
+                                   metinler.hatirlatma_onay(ad, b.baslangic))
+        if durum in ONAYLI and 0 < kalan <= ayar(db, d, "hatirlatma_dilekce_gun_kala", 7):
+            sayi += _takvim_mesaji(db, b, "hatirlatma_dilekce", f"dilekce:{b.id}:{b.baslangic}",
+                                   metinler.hatirlatma_dilekce(ad, b.baslangic, ayar(db, d, "dilekce_en_az_gun", 5)))
+        if durum in ONAYLI and 0 < kalan <= ayar(db, d, "hatirlatma_sgk_gun_kala", 3):
+            sayi += _takvim_mesaji(db, b, "hatirlatma_sgk", f"sgk:{b.id}:{b.baslangic}",
+                                   metinler.hatirlatma_sgk(ad, b.baslangic))
+        if durum not in TESLIM_DURUMLARI:
+            continue
+        son_teslim = bi.son_teslim_gunu(db, b)
+        if son_teslim is None:
+            continue
+        sartlar = dict(defter=acik_mi(db, d, "staj_defteri"), vlog=acik_mi(db, d, "vlog"),
+                       sicil=acik_mi(db, d, "sicil_fisi"))
+        once = ayar(db, d, "hatirlatma_teslim_gun_once", 10)
+        if bugun == b.bitis:          # metin "stajın bugün bitiyor" der; yalnızca o gün
+            sayi += _takvim_mesaji(db, b, "hatirlatma_teslim", f"teslim:{b.id}:{b.bitis}:1",
+                                   metinler.hatirlatma_teslim(ad, b.bitis, son_teslim, **sartlar))
+        kalan_teslim = (son_teslim - bugun).days
+        if bugun > b.bitis and 0 <= kalan_teslim <= once:
+            sayi += _takvim_mesaji(db, b, "hatirlatma_teslim", f"teslim:{b.id}:{b.bitis}:2",
+                                   metinler.hatirlatma_teslim(ad, b.bitis, son_teslim, **sartlar,
+                                                              kalan_gun=kalan_teslim))
+    return sayi
+
+
+# --- bir tur ---------------------------------------------------------------------------
+
+
+def tur_calistir(db: Session, simdi: datetime | None = None, bugun: date | None = None) -> dict:
+    """Zamanlayıcının her turda yaptığı iş. Kaç kez çalışırsa çalışsın her mesaj bir kez yazılır."""
+    simdi, bugun = simdi or saat.simdi(), bugun or saat.bugun()
+    sonuc = {"eksik": cikanlari_isle(db, simdi), "hatirlatma": hatirlatmalari_isle(db, bugun),
+             "takvim": takvim_hatirlatmalari(db, bugun)}
+    db.commit()
+    return sonuc
+
+
+__all__ = ["cikis_yapti", "eksik_mesaji", "hocaya_dustu_mu", "karar_bildirimi", "panel_bildirimi",
+           "tur_calistir"]

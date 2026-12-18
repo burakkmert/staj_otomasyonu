@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from app import panel
 from app.basvuru_api import _hata
 from app.basvuru_islemleri import IsKuraliHatasi
+from app.bildirim.zamanlayici import hemen_gonder
 from app.giris import rol_gerekli
 from app.modeller import Donem, Kullanici, PanelGecmisi, Rol
 from app.veritabani import db_oturumu
@@ -66,6 +67,7 @@ def kaydet(istek: Degisiklik, kullanici: Kullanici = Depends(BASKAN), db: Sessio
         db.rollback()
         raise _hata(e)
     db.commit()
+    hemen_gonder()      # "Eksik var"a dönenlerin mesajı
     return {"gecmis_id": kayit.id, "etkilenen": kayit.etkilenen}
 
 
@@ -77,6 +79,7 @@ def madde_ekle(istek: YeniMadde, kullanici: Kullanici = Depends(BASKAN), db: Ses
         db.rollback()
         raise _hata(e)
     db.commit()
+    hemen_gonder()      # "Eksik var"a dönenlerin mesajı
     return {"gecmis_id": kayit.id, "no": int(kayit.anahtar)}
 
 
@@ -108,4 +111,5 @@ def geri_al(gecmis_id: int, kullanici: Kullanici = Depends(BASKAN), db: Session 
         db.rollback()
         raise _hata(e)
     db.commit()
+    hemen_gonder()      # "Eksik var"a dönenlerin mesajı
     return {"gecmis_id": yeni.id, "etkilenen": yeni.etkilenen}

@@ -9,6 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import okuma_isi, saat
+from app.bildirim import zamanlayici as bildirim_zamanlayici
 from app.basvuru_api import router as basvuru_router
 from app.giris import gecerli_kullanici, rol_gerekli, router as giris_router
 from app.hoca_api import ROL_METINLERI, router as hoca_router
@@ -26,7 +27,10 @@ from app.yapilandirma import yapilandirma
 async def omur(_: FastAPI):
     # Arka plan okuma: yarım kalan işleri kurtarır, kuyruğa düzenli bakar (testlerde kapalı).
     okuma_isi.zamanlayiciyi_baslat()
+    # Bildirimler: eksik mesajları, hatırlatmalar, gönderim (testlerde kapalı)
+    bildirim_zamanlayici.baslat()
     yield
+    bildirim_zamanlayici.durdur()
     okuma_isi.zamanlayiciyi_durdur()
 
 
@@ -51,6 +55,7 @@ def _kullanici_bilgisi(k: Kullanici) -> dict:
         "ad_soyad": k.ad_soyad,
         "ogrenci_no": k.ogrenci_no,
         "telefon": k.telefon,
+        "whatsapp_izni": k.whatsapp_izni,
         "rol": k.rol.value,
         "rol_metni": ROL_METINLERI[k.rol],
         "profil_eksik": k.profil_eksik,
@@ -66,6 +71,7 @@ class ProfilIstegi(BaseModel):
     ad_soyad: str = Field(min_length=1, max_length=200)
     ogrenci_no: str = Field(min_length=1, max_length=20)
     telefon: str = Field(min_length=1, max_length=20)
+    whatsapp_izni: bool = False
 
 
 @app.put("/api/ben/profil")
@@ -85,13 +91,30 @@ def profil_doldur(
             "Ad soyad ve öğrenci numarası kilitli; düzeltme için komisyon başkanına başvurun. "
             "Telefonunuzu değiştirebilirsiniz.",
         )
-    degerler = {k: v.strip() for k, v in istek.model_dump().items()}
+    degerler = {k: v.strip() for k, v in istek.model_dump(exclude={"whatsapp_izni"}).items()}
     if not all(degerler.values()):
         raise HTTPException(422, "Bütün alanları doldurun.")
     kullanici = db.merge(kullanici)
     kullanici.ad_soyad = degerler["ad_soyad"]
     kullanici.ogrenci_no = degerler["ogrenci_no"]
     kullanici.telefon = degerler["telefon"]
+    kullanici.whatsapp_izni = istek.whatsapp_izni
+    db.commit()
+    return _kullanici_bilgisi(kullanici)
+
+
+class WhatsappIstegi(BaseModel):
+    izin: bool
+
+
+@app.put("/api/ben/whatsapp")
+def whatsapp_izni(
+    istek: WhatsappIstegi,
+    kullanici: Kullanici = Depends(rol_gerekli(Rol.ogrenci)),
+    db: Session = Depends(db_oturumu),
+) -> dict:
+    """Öğrenci WhatsApp iznini verir ya da geri alır. İzin yoksa bildirimler e-postayla gider."""
+    kullanici.whatsapp_izni = istek.izin
     db.commit()
     return _kullanici_bilgisi(kullanici)
 
@@ -140,3 +163,11 @@ def bugunu_ayarla(istek: BugunIstegi) -> dict:
         raise HTTPException(404)
     saat.bugunu_ayarla(istek.bugun)
     return {"bugun": saat.bugun().isoformat()}
+
+
+@app.post("/api/gelistirme/bildirim-turu")
+def bildirim_turu() -> dict:
+    """Zamanlayıcıyı beklemeden bir bildirim turu çalıştırır (sunum ve uçtan uca testler için)."""
+    if not yapilandirma().gelistirme:
+        raise HTTPException(404)
+    return bildirim_zamanlayici.bir_tur()

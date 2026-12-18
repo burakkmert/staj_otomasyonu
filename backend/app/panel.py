@@ -31,6 +31,7 @@ from app.basvuru_islemleri import (
     DURUM_METINLERI, IsKuraliHatasi, akademik_yil, durum_degistir, durum_hesapla, islem_yaz, yeniden_kontrol,
 )
 from app.kontrol_listesi import HOCAYA, SART_MADDELERI, donem_maddeleri, sart_ile_duranlar
+from app.bildirim.kurallar import panel_bildirimi
 from app.kontroller import ENGELLEYEN
 from app.modeller import (
     OGRENCIDE_DURUMLAR, AkademikTakvim, Basvuru, BasvuruDurumu, Donem, KontrolMaddesi, Kullanici, PanelGecmisi,
@@ -57,6 +58,11 @@ SAYILAR = [
     ("teslim_suresi_ay", "Teslim süresi", "ay", 1),
     ("hatirlatma_araligi_gun", "Hatırlatma aralığı", "gün", 1),
     ("en_cok_hatirlatma", "En çok hatırlatma", "kez", 0),
+    ("hatirlatma_onay_gun_kala", "Onay gelmediyse hatırlatma, staja", "gün kala", 1),
+    ("hatirlatma_dilekce_gun_kala", "Dilekçe hatırlatması, staja", "gün kala", 1),
+    ("dilekce_en_az_gun", "Tarih değişikliği dilekçesi, en az", "gün önce", 1),
+    ("hatirlatma_sgk_gun_kala", "SGK kontrolü hatırlatması, staja", "gün kala", 1),
+    ("hatirlatma_teslim_gun_once", "Defter ve sicil fişi hatırlatması, son teslimden", "gün önce", 1),
     ("net_asgari_ucret", "Net asgari ücret", "TL", 0),
     ("zorunlu_staj_sayisi", "Zorunlu staj sayısı", "staj", 1),
     ("donem_ici_haftalik_en_az_gun", "Dönem içi stajda haftada en az", "gün", 1),
@@ -321,6 +327,7 @@ def _uygula(db: Session, donem: Donem, tur: str, anahtar: str, deger: Any, kulla
             if yeni_engel:
                 durum_degistir(db, b, BasvuruDurumu.eksik_var, kullanici_id,
                                f"{neden} Yeni şart bu başvuruda tutmuyor; öğrenci tamamlamalı.")
+                panel_bildirimi(db, b)     # öğrenciye mesaj (önizlemede kayıt geri alınır, mesaj gitmez)
         else:
             yeniden_kontrol(db, b, kullanici_id, neden)
         if b.durum == onceki_durum[b.id]:

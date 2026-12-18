@@ -37,6 +37,7 @@ from app.tarih import (
     PAZARTESI,
     TakvimEksikHatasi,
     bitis_hesapla,
+    son_teslim,
     yaz_baslangic_kontrol,
 )
 
@@ -225,6 +226,19 @@ def gec_basvuru_izni_iste(db: Session, basvuru: Basvuru, ogrenci: Kullanici, aci
               neden="Başvuru dönemi kapandıktan sonra özel izin istendi.")
     db.flush()
     return izin
+
+
+def son_teslim_gunu(db: Session, basvuru: Basvuru) -> date | None:
+    """Defter ve vlogun son teslim günü: cumartesi sayılmayan bitişten teslim süresi kadar ay sonra
+    (güncel_ayarlar 3. bölüm, "Son teslim" sütunu)."""
+    bitis = basvuru.bitis
+    try:
+        if basvuru.cumartesi:
+            gun_sayisi = ayarlar.deger(db, basvuru.donem_id, "staj_suresi_is_gunu")
+            bitis = bitis_hesapla(basvuru.baslangic, takvimi_yukle(db), HAFTA_ICI, gun_sayisi)
+    except TakvimEksikHatasi:
+        return None
+    return son_teslim(bitis, ayarlar.deger(db, basvuru.donem_id, "teslim_suresi_ay"))
 
 
 def hoca_notu(db: Session, basvuru: Basvuru) -> str | None:
@@ -496,6 +510,10 @@ def durum_degistir(db: Session, basvuru: Basvuru, yeni: BasvuruDurumu, kullanici
         return
     islem_yaz(db, "durum", kullanici_id=kullanici_id, basvuru_id=basvuru.id, eski=basvuru.durum,
               yeni=yeni.value, neden=neden)
+    # Başvuru komisyondan öğrenciye geri döndüyse yeni bir eksik turu başlar: eksik mesajı ve
+    # hatırlatma sayacı baştan (19 Aralık 2026 kararı; app.bildirim.kurallar).
+    if BasvuruDurumu(basvuru.durum) not in OGRENCIDE_DURUMLAR and yeni in OGRENCIDE_DURUMLAR:
+        basvuru.eksik_turu = (basvuru.eksik_turu or 0) + 1
     basvuru.durum = yeni.value
 
 
