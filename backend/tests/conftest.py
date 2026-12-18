@@ -18,6 +18,9 @@ os.environ["SAHTE_BUGUN"] = ""
 os.environ["OKUMA_ZAMANLAYICI"] = "0"           # testlerde okuma elle çalıştırılır
 os.environ["OKUMA_SAGLAYICI"] = "sahte"         # testler internete çıkmaz
 os.environ["SOHBET_SAGLAYICI"] = "sahte"
+os.environ["BILDIRIM_EPOSTA"] = "sahte"            # e-posta gönderilmez, bellekte tutulur
+os.environ["BILDIRIM_WHATSAPP"] = "sahte"
+os.environ["BILDIRIM_ZAMANLAYICI"] = "0"         # testlerde bildirim işleri elle çalıştırılır
 # TC/IBAN şifreleme anahtarı her test çalıştırmasında yeniden üretilir.
 from cryptography.fernet import Fernet  # noqa: E402
 
@@ -46,6 +49,8 @@ def _temizle():
     with motor.begin() as baglanti:
         baglanti.execute(text(f"TRUNCATE {tablolar} RESTART IDENTITY CASCADE"))
     saat._elle_ayarlanan = None
+    from app.bildirim.saglayici import sahte as sahte_gonderici
+    sahte_gonderici.sifirla()
     yield
 
 
