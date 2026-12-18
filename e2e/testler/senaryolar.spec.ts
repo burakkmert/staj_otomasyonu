@@ -1,6 +1,6 @@
 // Öğrencinin baştan sona başvurusu, üç örnek formla (ornek_formlar/beklenen.json).
-import { expect, test } from "@playwright/test";
-import { gunleriSec, girisYap, kart, onaylaVeGonder, yatayKaydirmaYok, yukle } from "./yardimci";
+import { expect, test, type Page } from "@playwright/test";
+import { gunleriSec, girisYap, hocaGirisi, kart, onaylaVeGonder, yatayKaydirmaYok, yukle } from "./yardimci";
 
 test.describe.configure({ mode: "serial" });
 
@@ -164,5 +164,61 @@ test.describe("telefonda menü", () => {
     await expect(page.getByRole("heading", { name: "Bize ulaşın" })).toBeVisible();
     await expect(menu).toHaveAttribute("aria-expanded", "false");
     await yatayKaydirmaYok(page);
+  });
+});
+
+// --- Hoca ekranları (01 senaryosunun gönderdiği başvuruyla) ---
+// Başkan bir kez girer (giriş kodu isteği sınırlıdır); iki senaryo aynı oturumu kullanır.
+
+test.describe("komisyon başkanı", () => {
+  let page: Page;
+
+  test.beforeAll(async ({ browser }) => {
+    page = await browser.newPage();
+    await hocaGirisi(page, "baskan@ornek.test");
+  });
+
+  test.afterAll(async () => {
+    await page.close();
+  });
+
+  test("başvuruyu onaylıyor ve EK-3 Excel'i iniyor", async () => {
+    await page.goto("/hoca/basvurular");
+    await page.getByRole("link", { name: "Deniz Uydurma başvurusunu incele" }).first().click();
+    await expect(page).toHaveURL(/\/hoca\/basvurular\/\d+$/);
+    await page.getByRole("button", { name: "Onayla" }).click();
+    await expect(page.getByRole("status").getByText("Başvuru onaylandı.")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Onayla" })).toHaveCount(0);
+
+    await page.getByRole("link", { name: "Toplu işlem" }).click();
+    await expect(page).toHaveURL(/\/hoca\/toplu-islem$/);
+    await expect(page.getByRole("heading", { name: "1 onaylı başvuruyu tamamla" })).toBeVisible();
+    const indirme = page.waitForEvent("download");
+    await page.getByRole("button", { name: "EK-3 Excel indir" }).click();
+    const dosya = await indirme;
+    expect(dosya.suggestedFilename()).toBe("EK-3_2027_yaz.xlsx");
+    await expect(page.getByText("\"Büroda\" durumuna geçti")).toBeVisible();
+    await expect(page.getByRole("region", { name: /Onaylanan başvurular/ }).getByText("Büroda")).toBeVisible();
+    await yatayKaydirmaYok(page);
+  });
+
+  test("panelden teslim süresini değiştiriyor, değişiklik geçmişte görünüyor", async () => {
+    await page.getByRole("link", { name: "Yönetim paneli" }).click();
+    await expect(page.getByRole("heading", { name: "Yönetim paneli" })).toBeVisible();
+    const kutu = page.getByRole("textbox", { name: /^Teslim süresi/ });
+    await expect(kutu).toHaveValue("2");
+    await kutu.fill("3");
+    await kutu.press("Enter");
+    const cubuk = page.getByRole("region", { name: "Kaydedilmemiş değişiklik" });
+    await expect(cubuk.getByText("Teslim süresi: 2 ay → 3 ay")).toBeVisible();
+    await expect(cubuk.getByText(/başvurunun durumu değişmez/)).toBeVisible();
+    await cubuk.getByRole("button", { name: "Kaydet" }).click();
+    await expect(page.getByText("Teslim süresi kaydedildi.")).toBeVisible();
+
+    const satir = page.getByRole("region", { name: "Son değişiklikler" }).getByRole("row", { name: /Teslim süresi/ });
+    await expect(satir.getByRole("cell", { name: "2 ay" })).toBeVisible();
+    await expect(satir.getByRole("cell", { name: "3 ay" })).toBeVisible();
+    await expect(satir.getByText("Komisyon Başkanı (deneme)")).toBeVisible();
+    await expect(page.getByRole("textbox", { name: /^Teslim süresi/ })).toHaveValue("3");
   });
 });

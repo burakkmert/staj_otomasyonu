@@ -58,3 +58,14 @@ export async function onaylaVeGonder(page: Page) {
   await expect(page).toHaveURL(/\/basvurum\/sonuc$/);
   await expect(page.getByRole("heading", { name: "Başvurun gönderildi" })).toBeVisible();
 }
+
+/** Öğretmen sekmesinden girer; hoca hesabı başvuru listesine gelir. */
+export async function hocaGirisi(page: Page, eposta: string) {
+  await page.goto("/giris");
+  await page.getByLabel("Öğretmen", { exact: true }).check();
+  await page.getByLabel("Öğretmen e-postası").fill(eposta);
+  await page.getByRole("button", { name: "Kod gönder" }).click();
+  await page.getByLabel("6 haneli kod").fill(GIRIS_KODU);
+  await page.getByRole("button", { name: "Giriş yap" }).click();
+  await expect(page).toHaveURL(/\/hoca\/basvurular$/);
+}
