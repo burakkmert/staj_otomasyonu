@@ -37,7 +37,7 @@ from app.ek1_bicim import (
 )
 from app.gecerli import BELIRSIZ, BOS, DOLU, GecerliBelge
 from app.kontrol_listesi import DURUR, HOCAYA, MESAJ, SORU
-from app.metin import ayni_metin, bolum_ayni, sade
+from app.metin import ayni_metin, bolum_ayni, sade, tr_kucuk
 from app.okuma_denemesi.karsilastirma import tarih_coz, tutar_coz
 from app.tarih import (
     HAFTA_ICI,
@@ -616,16 +616,16 @@ class Kontrolcu:
             self._calisti(no)
             if deger == "yok":
                 self._sorun(no, (
-                    f"{gb.tur}'de {etiket(anahtar).lower()} yok. Eksiği tamamlatıp yeniden yükle; formunda "
+                    f"{gb.tur}'de {tr_kucuk(etiket(anahtar))} yok. Eksiği tamamlatıp yeniden yükle; formunda "
                     "varsa \"formumda var\" de."
                 ), self._ref(gb.tur, anahtar))
             elif deger == "emin_degil":
                 if emin_degilse_hocaya:
-                    self._hocaya(no, f"{gb.tur}'de {etiket(anahtar).lower()} net görülemedi; hoca bakar.",
+                    self._hocaya(no, f"{gb.tur}'de {tr_kucuk(etiket(anahtar))} net görülemedi; hoca bakar.",
                                  self._ref(gb.tur, anahtar))
                 else:
                     self._sorun(no, (
-                        f"{gb.tur}'de {etiket(anahtar).lower()} net görülemedi. Formunda varsa "
+                        f"{gb.tur}'de {tr_kucuk(etiket(anahtar))} net görülemedi. Formunda varsa "
                         "\"formumda var\" de; yoksa tamamlatıp yeniden yükle."
                     ), self._ref(gb.tur, anahtar))
 
@@ -648,14 +648,14 @@ class Kontrolcu:
             if nedenler:
                 bulundu = True
                 self._sorun(no, (
-                    f"{gb.tur}'de {etiket(anahtar).lower()} ıslak değil ya da resim olarak yapıştırılmış görünüyor "
+                    f"{gb.tur}'de {tr_kucuk(etiket(anahtar))} ıslak değil ya da resim olarak yapıştırılmış görünüyor "
                     f"({', '.join(nedenler)}). İmza ve kaşe kâğıda mürekkeple atılıp basılmış olmalı; "
                     "ıslak imzalı formu tarayıp yeniden yükle."
                 ), self._ref(gb.tur, anahtar), duzeltilebilir=False)
             elif any(inceleme.get(soru) == "emin_degil" for soru in ("islak", "duz_zemin", "keskin_kenar")) \
                     or not inceleme:
                 self._hocaya(no, (
-                    f"{gb.tur}'de {etiket(anahtar).lower()} ıslak mı, yapıştırılmış mı net anlaşılamadı; hoca bakar."
+                    f"{gb.tur}'de {tr_kucuk(etiket(anahtar))} ıslak mı, yapıştırılmış mı net anlaşılamadı; hoca bakar."
                 ), self._ref(gb.tur, anahtar))
         if bulundu or not any(gb.isaret(a) == "var" for a in anahtarlar):
             return
@@ -760,11 +760,11 @@ class Kontrolcu:
     def _bos_ama_kasede(self, no: int, alan: str, bilgi: str) -> None:
         kasede = self._kasede_var(no, alan, bilgi)
         if kasede is None:
-            self._hocaya(no, f"EK-1'de {etiket(alan).lower()} boş; kaşede yazıp yazmadığı net görülemedi, hoca bakar.",
+            self._hocaya(no, f"EK-1'de {tr_kucuk(etiket(alan))} boş; kaşede yazıp yazmadığı net görülemedi, hoca bakar.",
                          self._ref("EK-1", alan))
         elif not kasede:
             self._sorun(no, (
-                f"EK-1'de {etiket(alan).lower()} boş, ilgili bölümdeki kaşede de yazmıyor." + YENI_BELGE_YA_DA_DUZELT
+                f"EK-1'de {tr_kucuk(etiket(alan))} boş, ilgili bölümdeki kaşede de yazmıyor." + YENI_BELGE_YA_DA_DUZELT
             ), self._ref("EK-1", alan))
 
     def k48_telefonlar(self) -> None:
@@ -831,7 +831,7 @@ class Kontrolcu:
         if karar == "hayir":
             self._sorun(no, yanlis_mesaj.format(deger=a.deger) + YENI_BELGE_YA_DA_DUZELT, self._ref("EK-1", alan))
         elif karar != "evet":
-            self._hocaya(no, f"EK-1'de {etiket(alan).lower()} ({a.deger}) net değerlendirilemedi; hoca bakar.",
+            self._hocaya(no, f"EK-1'de {tr_kucuk(etiket(alan))} ({a.deger}) net değerlendirilemedi; hoca bakar.",
                          self._ref("EK-1", alan))
 
     def k50_calisan(self) -> None:
