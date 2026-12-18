@@ -19,6 +19,12 @@ Başvuru tabloları (3. aşama):
 - kontrol_maddeleri: her dönemin kontrol listesi, madde açık mı, sorun olunca ne olur.
 - kontrol_sonuclari: her başvuruda her maddenin son sonucu.
 - islem_kaydi: durum geçişleri, yüklemeler, belge açmalar, düzeltmeler: kim, ne, ne zaman, neden.
+
+Portal ve chatbot (5. aşama):
+- duyurular: başkanın panelden eklediği duyurular. Silinmez, kapatılır.
+- sohbet_sorulari: chatbot'a sorulan her soru, cevabı ve kaynağı; hocaya düşenler ve hocanın cevabı.
+- kaynak_parcalari: chatbot'un aradığı parçalar (güncel_ayarlar.md, açık duyurular, hocanın kaynak
+  yaptığı cevaplar) ve arama sütunu (tsvector).
 """
 
 from __future__ import annotations
@@ -39,9 +45,11 @@ from sqlalchemy import (
     Integer,
     String,
     Text,
+    Index,
     UniqueConstraint,
     func,
 )
+from sqlalchemy.dialects.postgresql import TSVECTOR
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.sifreleme import SifreliDuzeltmeler, SifreliEk3Ozeti, SifreliOkumaVerisi
@@ -368,3 +376,66 @@ class IslemKaydi(Taban):
     neden: Mapped[str | None] = mapped_column(Text)
     ayrinti: Mapped[Any] = mapped_column(JSON, nullable=True)
     zaman: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+# --- Portal ve chatbot (5. aşama) -------------------------------------------------
+
+
+class Duyuru(Taban):
+    __tablename__ = "duyurular"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    baslik: Mapped[str] = mapped_column(String(200))
+    metin: Mapped[str] = mapped_column(Text)
+    acik: Mapped[bool] = mapped_column(Boolean, default=True)
+    olusturan_id: Mapped[int | None] = mapped_column(ForeignKey("kullanicilar.id"))
+    olusturma: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    guncelleyen_id: Mapped[int | None] = mapped_column(ForeignKey("kullanicilar.id"))
+    guncelleme: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    kapatan_id: Mapped[int | None] = mapped_column(ForeignKey("kullanicilar.id"))
+    kapanis: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class SoruDurumu(str, enum.Enum):
+    cevaplandi = "cevaplandi"          # chatbot kaynaktan cevapladı
+    hocada = "hocada"                  # cevap verilmedi, komisyon başkanı bekleniyor
+    hoca_cevapladi = "hoca_cevapladi"
+
+
+class SohbetSorusu(Taban):
+    __tablename__ = "sohbet_sorulari"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    soru: Mapped[str] = mapped_column(Text)
+    soran_id: Mapped[int | None] = mapped_column(ForeignKey("kullanicilar.id"), index=True)  # boşsa girişsiz
+    durum: Mapped[str] = mapped_column(String(20), index=True)
+    # Hocaya neden düştü: kaynak_yok, model_cevaplamadi, gecersiz_kaynak, servis_hatasi
+    neden: Mapped[str | None] = mapped_column(String(30))
+    cevap: Mapped[str | None] = mapped_column(Text)                       # chatbot'un cevabı
+    # Cevabın geldiği parçalar: [{"parca_id", "kaynak", "bolum"}]; hocaya düştüyse modele gidenler
+    kaynaklar: Mapped[Any] = mapped_column(JSON, default=list)
+    saglayici: Mapped[str | None] = mapped_column(String(20))
+    model: Mapped[str | None] = mapped_column(String(100))
+    giris_token: Mapped[int] = mapped_column(Integer, default=0)
+    cikis_token: Mapped[int] = mapped_column(Integer, default=0)
+    hoca_cevabi: Mapped[str | None] = mapped_column(Text)
+    cevaplayan_id: Mapped[int | None] = mapped_column(ForeignKey("kullanicilar.id"))
+    cevap_zamani: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    kaynak_olsun: Mapped[bool] = mapped_column(Boolean, default=False)   # hoca işaretlerse kaynak olur
+    olusturma: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    soran: Mapped[Kullanici | None] = relationship(foreign_keys=[soran_id])
+
+
+class KaynakParcasi(Taban):
+    __tablename__ = "kaynak_parcalari"
+    __table_args__ = (Index("ix_kaynak_parcalari_arama", "arama", postgresql_using="gin"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    kaynak: Mapped[str] = mapped_column(String(20), index=True)   # ayarlar, duyuru, hoca_cevabi
+    ref_id: Mapped[int | None] = mapped_column(Integer)           # duyuru ya da soru numarası
+    bolum: Mapped[str] = mapped_column(Text)                      # ekranda gösterilen bölüm adı
+    sira: Mapped[int] = mapped_column(Integer, default=0)
+    metin: Mapped[str] = mapped_column(Text)
+    ozet: Mapped[str | None] = mapped_column(String(64))          # güncel_ayarlar.md'nin SHA-256 özeti
+    arama: Mapped[Any] = mapped_column(TSVECTOR)
