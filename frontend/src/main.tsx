@@ -1,24 +1,33 @@
 import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { ApiHatasi, ben, cikis, OTURUM_BITTI, type Kullanici } from "./api";
+import { ApiHatasi, ben, cikis, HOCA_ROLLERI, OTURUM_BITTI, type Kullanici } from "./api";
 import { Cerceve, Kutu, SayfaBasi } from "./ortak";
 import { AnaSayfa } from "./sayfalar/AnaSayfa";
 import { Belgeler } from "./sayfalar/Belgeler";
 import { BizeUlasin } from "./sayfalar/BizeUlasin";
 import { Ek3Onayi } from "./sayfalar/Ek3";
 import { Giris, IlkGiris } from "./sayfalar/Giris";
+import { HocaBasvurular } from "./sayfalar/hoca/Basvurular";
+import { Inceleme } from "./sayfalar/hoca/Inceleme";
 import { Sonuc } from "./sayfalar/Sonuc";
 import { StajGunleri } from "./sayfalar/StajGunleri";
-import { ADRESLER, git, HERKESE_ACIK, useAdres } from "./yonlendirme";
+import { ADRESLER, git, HERKESE_ACIK, incelemeNo, useAdres } from "./yonlendirme";
 import "./tema.css";
 import "./stil.css";
 
 const OGRENCI_SAYFALARI: string[] = [ADRESLER.anaSayfa, ADRESLER.gunler, ADRESLER.belgeler, ADRESLER.ek3, ADRESLER.sonuc];
 
-/** Girişten sonra dönülecek adres; yalnızca bilinen öğrenci sayfaları kabul edilir. */
-function donusAdresi(): string {
+const hocaSayfasi = (adres: string) => adres === ADRESLER.hocaBasvurular || incelemeNo(adres) !== null;
+const hocaMi = (k: Kullanici) => HOCA_ROLLERI.includes(k.rol);
+
+/** Kullanıcının açabildiği sayfa mı? Öğrenci hoca sayfalarını, hoca öğrenci sayfalarını açamaz. */
+const acabilir = (k: Kullanici, adres: string) => (hocaMi(k) ? hocaSayfasi(adres) : OGRENCI_SAYFALARI.includes(adres));
+const baslangicSayfasi = (k: Kullanici) => (hocaMi(k) ? ADRESLER.hocaBasvurular : ADRESLER.anaSayfa);
+
+/** Girişten sonra dönülecek adres; yalnızca kullanıcının açabildiği sayfalar kabul edilir. */
+function donusAdresi(k: Kullanici): string {
   const sonra = new URLSearchParams(window.location.search).get("sonra");
-  return sonra && OGRENCI_SAYFALARI.includes(sonra) ? sonra : ADRESLER.anaSayfa;
+  return sonra && acabilir(k, sonra) ? sonra : baslangicSayfasi(k);
 }
 
 function Uygulama() {
@@ -54,13 +63,14 @@ function Uygulama() {
     if (HERKESE_ACIK.includes(adres)) return;
     if (!kullanici) {
       if (adres !== ADRESLER.giris) {
-        const sonra = OGRENCI_SAYFALARI.includes(adres) && adres !== ADRESLER.anaSayfa ? `?sonra=${encodeURIComponent(adres)}` : "";
+        const bilinen = (OGRENCI_SAYFALARI.includes(adres) || hocaSayfasi(adres)) && adres !== ADRESLER.anaSayfa;
+        const sonra = bilinen ? `?sonra=${encodeURIComponent(adres)}` : "";
         git(ADRESLER.giris + sonra, true);
       }
     } else if (kullanici.profil_eksik) {
       if (adres !== ADRESLER.ilkGiris) git(ADRESLER.ilkGiris, true);
-    } else if (adres === ADRESLER.giris || adres === ADRESLER.ilkGiris || !OGRENCI_SAYFALARI.includes(adres)) {
-      git(adres === ADRESLER.giris ? donusAdresi() : ADRESLER.anaSayfa, true);
+    } else if (adres === ADRESLER.giris || adres === ADRESLER.ilkGiris || !acabilir(kullanici, adres)) {
+      git(adres === ADRESLER.giris ? donusAdresi(kullanici) : baslangicSayfasi(kullanici), true);
     }
   }, [yukleniyor, baglantiHatasi, kullanici, adres]);
 
@@ -109,11 +119,19 @@ function Uygulama() {
     );
   }
 
+  if (hocaMi(kullanici)) {
+    const no = incelemeNo(adres);
+    return (
+      <Cerceve kullanici={kullanici} cikisYap={cikisYap}>
+        {no !== null ? <Inceleme key={no} id={no} /> : <HocaBasvurular kullanici={kullanici} />}
+      </Cerceve>
+    );
+  }
   if (kullanici.rol !== "ogrenci") {
     return (
       <Cerceve kullanici={kullanici} cikisYap={cikisYap}>
-        <SayfaBasi baslik="Bu sayfalar öğrenciler içindir">
-          Hesabın öğrenci hesabı olmadığı için başvuru ekranlarını açamazsın.
+        <SayfaBasi baslik="Bu hesapla açılacak sayfa yok">
+          Hesabının rolü tanınmadı. Komisyon başkanına başvur.
         </SayfaBasi>
       </Cerceve>
     );

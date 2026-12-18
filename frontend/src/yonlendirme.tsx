@@ -10,7 +10,17 @@ export const ADRESLER = {
   ek3: "/basvurum/ek3",
   sonuc: "/basvurum/sonuc",
   bizeUlasin: "/bize-ulasin",
+  hocaBasvurular: "/hoca/basvurular",
 } as const;
+
+/** Hoca inceleme ekranının adresi: /hoca/basvurular/12 */
+export const incelemeAdresi = (id: number) => `${ADRESLER.hocaBasvurular}/${id}`;
+
+/** Adres bir inceleme ekranıysa başvurunun numarası, değilse null. */
+export function incelemeNo(adres: string): number | null {
+  const m = adres.match(/^\/hoca\/basvurular\/(\d+)$/);
+  return m ? Number(m[1]) : null;
+}
 
 /** Giriş yapmadan da açılabilen sayfalar. */
 export const HERKESE_ACIK: string[] = [ADRESLER.bizeUlasin];

@@ -1,6 +1,6 @@
 // Bütün sayfalarda kullanılan parçalar: çerçeve (üst çubuk, sol menü), rozet, mesaj kutusu.
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import type { Kullanici } from "./api";
+import { HOCA_ROLLERI, type Kullanici } from "./api";
 import type { Renk } from "./durum";
 import { MENU, type MenuOgesi } from "./menu";
 import { useTema } from "./tema";
@@ -8,7 +8,7 @@ import { ADRESLER, Bag, useAdres } from "./yonlendirme";
 
 const TELEFON = "(max-width: 900px)";
 
-function MenuListesi({ ogeler, adres, etiket }: { ogeler: MenuOgesi[]; adres: string; etiket?: string }) {
+function MenuListesi({ ogeler, secili, etiket }: { ogeler: MenuOgesi[]; secili: (o: MenuOgesi) => boolean; etiket?: string }) {
   if (ogeler.length === 0) return null;
   return (
     <div className="menu-grup">
@@ -16,7 +16,7 @@ function MenuListesi({ ogeler, adres, etiket }: { ogeler: MenuOgesi[]; adres: st
       <ul>
         {ogeler.map((o) => (
           <li key={o.adres}>
-            <Bag href={o.adres} aria-current={adres === o.adres ? "page" : undefined}>{o.ad}</Bag>
+            <Bag href={o.adres} aria-current={secili(o) ? "page" : undefined}>{o.ad}</Bag>
           </li>
         ))}
       </ul>
@@ -33,9 +33,15 @@ export function Cerceve({ kullanici, cikisYap, children }: { kullanici: Kullanic
   const yanMenu = useRef<HTMLElement>(null);
 
   const ogrenci = kullanici?.rol === "ogrenci" && !kullanici.profil_eksik;
+  const hoca = !!kullanici && HOCA_ROLLERI.includes(kullanici.rol);
   const gorunen = MENU.filter((o) => o.hazir);
   const genel = gorunen.filter((o) => o.kimin === "herkes");
   const ogrenciye = ogrenci ? gorunen.filter((o) => o.kimin === "ogrenci") : [];
+  const hocaya = hoca
+    ? gorunen.filter((o) => o.kimin === "hoca" || (o.kimin === "baskan" && kullanici?.rol === "baskan"))
+    : [];
+  // Inceleme ekranında (/hoca/basvurular/12) "Başvurular" seçili görünür.
+  const secili = (o: MenuOgesi) => adres === o.adres || (o.kimin !== "herkes" && adres.startsWith(o.adres + "/"));
 
   // Sayfa değişince telefondaki menü kapanır.
   useEffect(() => setAcik(false), [adres]);
@@ -90,8 +96,9 @@ export function Cerceve({ kullanici, cikisYap, children }: { kullanici: Kullanic
       <div className="sayfa-govde">
         {acik && <div className="perde" onClick={() => setAcik(false)} />}
         <nav ref={yanMenu} id="yan-menu" className={acik ? "yan acik" : "yan"} aria-label="Ana menü">
-          <MenuListesi ogeler={genel} adres={adres} />
-          <MenuListesi ogeler={ogrenciye} adres={adres} etiket="Başvuru" />
+          <MenuListesi ogeler={genel} secili={secili} />
+          <MenuListesi ogeler={ogrenciye} secili={secili} etiket="Başvuru" />
+          <MenuListesi ogeler={hocaya} secili={secili} etiket="Komisyon" />
           <div className="menu-alt">
             {kullanici ? (
               <>
@@ -100,7 +107,7 @@ export function Cerceve({ kullanici, cikisYap, children }: { kullanici: Kullanic
                   <div className="kimlik-yazi">
                     <span className="kimlik-ad">{kullanici.ad_soyad ?? kullanici.eposta}</span>
                     {kullanici.ogrenci_no && <span className="soluk">{kullanici.ogrenci_no}</span>}
-                    <span className="soluk">{kullanici.rol === "ogrenci" ? "Öğrenci" : "Öğretmen"}</span>
+                    <span className="soluk">{kullanici.rol_metni}</span>
                   </div>
                 </div>
                 <button type="button" className="ikincil kucuk" onClick={cikisYap}>Çıkış yap</button>

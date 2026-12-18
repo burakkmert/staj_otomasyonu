@@ -153,7 +153,7 @@ main {
 .dugmeler { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
 
 label { display: flex; flex-direction: column; gap: 6px; font-weight: 600; }
-input[type="text"], input[type="email"], input[type="tel"], input[type="date"], select, textarea {
+input[type="text"], input[type="email"], input[type="tel"], input[type="date"], input[type="search"], select, textarea {
   font: 400 16px var(--yazi); color: var(--metin); background: var(--yuzey);
   border: 1px solid var(--kenar-girdi); border-radius: var(--kose-dugme);
   min-height: 48px; padding: 10px 14px; width: 100%; max-width: 100%;
@@ -388,6 +388,87 @@ legend { font-weight: 600; padding: 0; margin-bottom: 10px; }
 .rol-secim input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; }
 .rol-secim:disabled { opacity: 0.6; }
 .rol-secim:disabled label { cursor: not-allowed; }
+
+/* --- Hoca ekranları ------------------------------------------------------------------------ */
+
+.genis-bas { max-width: none; }
+.kucuk-yazi { font-size: 14px; }
+.satir-ici { display: inline; }
+
+/* Süzgeç ve durum sekmeleri */
+.suzgec { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-end; }
+.suzgec > label { flex: 1 1 220px; min-width: 0; }
+.suzgec > .suzgec-arama { flex: 2 1 280px; }
+.sekmeler { display: flex; flex-wrap: wrap; gap: 8px; }
+.sekmeler button {
+  min-height: 44px; padding: 0 16px; border-radius: var(--kose-dugme); cursor: pointer;
+  border: 1px solid var(--cizgi); background: var(--yuzey); color: var(--metin); font: 600 15px var(--yazi);
+}
+.sekmeler button:hover { background: var(--ana-acik); color: var(--ana-koyu); }
+.sekmeler button[aria-pressed="true"] { background: var(--ana); border-color: var(--ana); color: var(--ana-ustu); }
+.sekmeler .sayi { font-weight: 400; margin-left: 4px; }
+
+/* Başvuru tablosu; telefonda her satır bir kart olur */
+.tablo-aciklama { padding: 0 16px; }
+.hoca-tablo { width: 100%; border-collapse: collapse; }
+.hoca-tablo th, .hoca-tablo td { text-align: left; padding: 14px 16px; border-bottom: 1px solid var(--cizgi); vertical-align: top; }
+.hoca-tablo thead th { font-size: 14px; color: var(--soluk); font-weight: 600; }
+.hoca-tablo tbody th { font-weight: 600; }
+.hoca-tablo tbody tr:last-child > * { border-bottom: 0; }
+.hoca-tablo td.islem { text-align: right; width: 1%; white-space: nowrap; vertical-align: middle; }
+.hucre-etiket { display: none; }
+.etiket-listesi { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.etiket-listesi .rozet { white-space: normal; }
+
+/* İzin istekleri */
+.izinler { list-style: none; padding: 0; }
+.izin {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px;
+  padding: 16px 0; border-bottom: 1px solid var(--cizgi);
+}
+.izin:last-child { border-bottom: 0; }
+.izin-govde { flex: 1 1 320px; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.izin-govde .ad { font-weight: 600; font-size: 17px; }
+.izin-red { flex: 1 1 100%; }
+.izin > .kutu { flex: 1 1 100%; }
+
+/* İnceleme: solda belge, sağda bilgiler; dar ekranda alt alta */
+.inceleme { display: flex; flex-wrap: wrap; gap: 28px; align-items: flex-start; }
+.inceleme-belge { flex: 1 1 400px; min-width: 0; display: flex; flex-direction: column; gap: 28px; }
+.inceleme-bilgi { flex: 1 1 340px; min-width: 0; display: flex; flex-direction: column; gap: 28px; }
+.belge-gorunum {
+  display: block; width: 100%; height: min(80vh, 900px); min-height: 420px;
+  border: 1px solid var(--cizgi); border-radius: var(--kose-kucuk); background: var(--zemin);
+}
+img.belge-gorunum { height: auto; min-height: 0; }
+.kart.vurgulu { border-color: var(--uyari); box-shadow: inset 4px 0 0 var(--uyari); }
+.karsilastir dl { display: flex; flex-wrap: wrap; gap: 8px 32px; margin-top: 6px; }
+.karsilastir dl > div { display: flex; flex-direction: column; }
+.karsilastir dt { font-size: 14px; color: var(--soluk); }
+.karsilastir dd { font-weight: 650; font-size: 18px; }
+.maddeler { list-style: none; padding: 0; }
+.maddeler li {
+  display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px 12px;
+  padding: 12px 0; border-bottom: 1px solid var(--cizgi);
+}
+.maddeler li:last-child { border-bottom: 0; }
+.maddeler li > div { flex: 1 1 220px; min-width: 0; }
+.madde-no { flex: none; min-width: 2.5ch; font-weight: 650; color: var(--soluk); }
+details > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; }
+.gecmis { list-style: none; padding: 0; }
+.gecmis li { padding: 10px 0 10px 16px; border-left: 2px solid var(--cizgi); }
+.belge-kart .kart-basi a { min-height: 44px; display: inline-flex; align-items: center; }
+
+@media (max-width: 760px) {
+  .hoca-tablo thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .hoca-tablo, .hoca-tablo tbody, .hoca-tablo tr, .hoca-tablo th, .hoca-tablo td { display: block; width: 100%; }
+  .hoca-tablo tr { padding: 14px 16px; border-bottom: 1px solid var(--cizgi); display: flex; flex-direction: column; gap: 10px; }
+  .hoca-tablo tbody tr:last-child { border-bottom: 0; }
+  .hoca-tablo th, .hoca-tablo td { padding: 0; border: 0; }
+  .hoca-tablo td.islem { text-align: left; width: auto; }
+  .hucre-etiket { display: block; font-size: 13px; font-weight: 600; color: var(--soluk); }
+  .belge-gorunum { height: 70vh; min-height: 360px; }
+}
 
 /* Hareketi azalt ayarı açıksa geçiş ve kayma yok. */
 @media (prefers-reduced-motion: reduce) {
