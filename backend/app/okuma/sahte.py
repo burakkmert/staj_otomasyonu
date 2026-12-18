@@ -5,32 +5,83 @@ Testler bununla ücretsiz ve internetsiz çalışır. Sunumda internet kesilirse
 
 import hashlib
 import json
+import re
 from collections.abc import Callable
+from datetime import date
 from pathlib import Path
 
 from app.metin import tr_buyuk
-from app.okuma.alanlar import BelgeTanimi, kaseler
+from app.okuma.alanlar import BelgeTanimi, incelenen_isaretler, kaseler
 from app.okuma.sema import cevabi_dogrula
 from app.okuma.temel import Belge, OkumaHatasi, OkumaSonucu
 
 Cevaplayici = Callable[[Belge, BelgeTanimi], dict]
 
 
+EMIN_DEGIL_INCELEME = {"islak": "emin_degil", "duz_zemin": "emin_degil", "keskin_kenar": "emin_degil"}
+ISLAK_INCELEME = {"islak": "evet", "duz_zemin": "yok", "keskin_kenar": "hayir"}
+
+# Örnek formlarda başlık kutusunun beklenen.json'da yazmayan iki alanı
+UST_BILGI_VARSAYILAN = {"ilk_yayin_tarihi": "2025-03-19", "sayfa_no": "1/1"}
+
+
 def hepsi_bos(_: Belge, tanim: BelgeTanimi) -> dict:
-    return {
+    cevap = {
         "belge_okunuyor": "evet",
         "alanlar": {a.anahtar: {"durum": "bos", "deger": None, "emin": "evet"} for a in tanim.alanlar},
         "isaretler": {a.anahtar: "yok" for a in tanim.isaretler},
         "kase_metinleri": {k: None for k in kaseler(tanim)},
+    }
+    if incelenen_isaretler(tanim):
+        cevap["isaret_incelemeleri"] = {k: dict(EMIN_DEGIL_INCELEME) for k in incelenen_isaretler(tanim)}
+    if tanim.degerlendirmeler:
+        cevap["degerlendirmeler"] = {a.anahtar: "hayir" for a in tanim.degerlendirmeler}
+    if tanim.kase_bolumleri:
+        cevap["kase_bolumleri"] = {a.anahtar: {"kase": "yok", "telefon": None, "eposta": None}
+                                   for a in tanim.kase_bolumleri}
+    return cevap
+
+
+def kagittaki_tarih(deger: str | None) -> str | None:
+    """beklenen.json'daki ISO tarihi kâğıtta yazdığı gibi (gün.ay.yıl) döndürür."""
+    if deger and re.fullmatch(r"\d{4}-\d{2}-\d{2}", deger):
+        return date.fromisoformat(deger).strftime("%d.%m.%Y")
+    return deger
+
+
+def _baslik_kutusu_gecerli(alanlar: dict) -> str:
+    deger = {k: (alanlar.get(k) or {}).get("deger") or "" for k in
+             ("dokuman_no", "ilk_yayin_tarihi", "revizyon_tarihi", "revizyon_no", "sayfa_no")}
+    ortak = (deger["dokuman_no"] == "KDYS.FR.0296" and deger["ilk_yayin_tarihi"] == "2025-03-19"
+             and deger["sayfa_no"] == "1/1")
+    surum = (deger["revizyon_no"], deger["revizyon_tarihi"]) in (("00", ""), ("01", "2026-07-08"))
+    return "evet" if ortak and surum else "hayir"
+
+
+def _degerlendirmeler(alanlar: dict) -> dict:
+    """Doğru okuyan bir modelin değerlendirme cevapları."""
+    calisan = (alanlar.get("calisan_sayisi") or {}).get("deger") or ""
+    muhendis = (alanlar.get("muhendis_sayisi_alani") or {}).get("deger") or ""
+    return {
+        "baslik_kutusu_gecerli": _baslik_kutusu_gecerli(alanlar),
+        "calisan_sayisi_gecerli": "evet" if re.search(r"[1-9]", calisan) else "hayir",
+        "muhendis_sayisi_ve_alani_gecerli": (
+            "evet" if re.search(r"[1-9]", muhendis) and re.search(r"[^\W\d_]{3}", muhendis) else "hayir"
+        ),
     }
 
 
 def beklenenden_cevap(form: dict, tanim: BelgeTanimi) -> dict:
     """beklenen.json'daki bir formu, doğru okuyan bir model cevabına çevirir.
 
-    Kaşe varsa kaşede firma adı okunmuş sayılır. Bulanık formda (3 numaralı kontrol)
-    model belgenin okunmadığını söyler ve hiçbir alanı okumaz. Form başka bir belge türüyse
-    (ör. EK-2, EK-1 yerine yüklendiyse) yalnızca o türde de bulunan alanlar doldurulur.
+    Kaşe varsa kaşede firma adı okunmuş sayılır; var olan imza ve kaşe ıslaktır. Bulanık formda
+    (3 numaralı kontrol) model belgenin okunmadığını söyler ve hiçbir alanı okumaz. Form başka bir
+    belge türüyse (ör. EK-2, EK-1 yerine yüklendiyse) yalnızca o türde de bulunan alanlar doldurulur.
+    Tarihler kâğıtta yazdığı gibi (gün.ay.yıl) döner.
+
+    Formda isteğe bağlı olarak şunlar yazabilir:
+    - "emin_degil_alanlar": modelin okuyup emin olmadığı alanlar (EK-3'te sarı gelir)
+    - "degerlendirmeler", "isaret_incelemeleri", "kase_bolumleri": modelin bu cevapları
     """
     cevap = hepsi_bos(None, tanim)
     if 3 in form.get("basarisiz_olmasi_gereken_kontroller", []):
@@ -38,20 +89,41 @@ def beklenenden_cevap(form: dict, tanim: BelgeTanimi) -> dict:
         for a in tanim.alanlar:
             cevap["alanlar"][a.anahtar] = {"durum": "okunamadi", "deger": None, "emin": "hayir"}
         cevap["isaretler"] = {a.anahtar: "emin_degil" for a in tanim.isaretler}
+        if "degerlendirmeler" in cevap:
+            cevap["degerlendirmeler"] = {k: "emin_degil" for k in cevap["degerlendirmeler"]}
+        if "kase_bolumleri" in cevap:
+            for d in cevap["kase_bolumleri"].values():
+                d["kase"] = "emin_degil"
         return cevap
 
     alanlar = dict(form.get("alanlar", {}))
     for ust in ("dokuman_no", "revizyon_no", "revizyon_tarihi"):
-        alanlar[ust] = {"durum": "dolu", "deger": form[ust]}
+        alanlar[ust] = {"durum": "dolu" if form[ust] else "bos", "deger": form[ust] or None}
+    for ust, deger in UST_BILGI_VARSAYILAN.items():
+        alanlar.setdefault(ust, {"durum": "dolu", "deger": form.get(ust, deger)})
+    emin_degil = set(form.get("emin_degil_alanlar", []))
+    turler = {a.anahtar: a.tur for a in tanim.alanlar}
     for anahtar, d in alanlar.items():
         if anahtar in cevap["alanlar"]:
-            cevap["alanlar"][anahtar] = {"durum": d["durum"], "deger": d.get("deger"), "emin": "evet"}
+            deger = kagittaki_tarih(d.get("deger")) if turler[anahtar] == "tarih" else d.get("deger")
+            cevap["alanlar"][anahtar] = {"durum": d["durum"], "deger": deger,
+                                         "emin": "hayir" if anahtar in emin_degil else "evet"}
     firma = (alanlar.get("isyeri_adi") or alanlar.get("firma_adi") or {}).get("deger")
     for a in tanim.isaretler:
         deger = form.get(a.anahtar, "yok")
         cevap["isaretler"][a.anahtar] = "yok" if deger == "bos" else deger
         if a.anahtar in cevap["kase_metinleri"] and deger == "var":
             cevap["kase_metinleri"][a.anahtar] = tr_buyuk(firma or "") + " BALIKESİR"
+        if a.incelenir and deger == "var":
+            cevap["isaret_incelemeleri"][a.anahtar] = dict(ISLAK_INCELEME)
+    if "degerlendirmeler" in cevap:
+        cevap["degerlendirmeler"] = _degerlendirmeler(alanlar)
+    if "kase_bolumleri" in cevap and form.get("isyeri_kasesi") == "var":
+        cevap["kase_bolumleri"]["yetkili_bolumu"]["kase"] = "var"
+    for bolum in ("degerlendirmeler", "isaret_incelemeleri", "kase_bolumleri"):
+        for anahtar, deger in form.get(bolum, {}).items():
+            if bolum in cevap and anahtar in cevap[bolum]:
+                cevap[bolum][anahtar] = deger
     return cevap
 
 

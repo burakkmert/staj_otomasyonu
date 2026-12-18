@@ -79,6 +79,14 @@ class BelgeKontrolu:
         return None if self.okunuyor else OGRENCIYE_MESAJ.format(belge=self.belge)
 
 
+# Şema genişlemeden önce kaydedilmiş okumalarda yeni alanlar yoktur; sorulmamış alan boş sayılır.
+SORULMAMIS = {"durum": "bos", "deger": None, "emin": "evet"}
+
+
+def alan_cevabi(veri: dict, anahtar: str) -> dict:
+    return (veri.get("alanlar") or {}).get(anahtar) or SORULMAMIS
+
+
 def alani_degerlendir(anahtar: str, okunan: dict) -> AlanSonucu:
     durum = okunan.get("durum")
     deger = okunan.get("deger")
@@ -95,7 +103,7 @@ def alani_degerlendir(anahtar: str, okunan: dict) -> AlanSonucu:
 
 
 def belge_kontrolu(veri: dict, tanim: BelgeTanimi, esik_yuzde: float = VARSAYILAN_ESIK_YUZDE) -> BelgeKontrolu:
-    alanlar = [alani_degerlendir(a.anahtar, veri["alanlar"][a.anahtar]) for a in tanim.alanlar]
+    alanlar = [alani_degerlendir(a.anahtar, alan_cevabi(veri, a.anahtar)) for a in tanim.alanlar]
     belirsiz = sum(not a.emin for a in alanlar)
     kontrol = BelgeKontrolu(
         belge=tanim.belge,

@@ -4,6 +4,11 @@ Bir alanın geçerli değeri:
 - öğrenci "yanlış okunmuş" deyip doğrusunu yazdıysa onun yazdığı,
 - yoksa modelin okuduğu değer; ama yalnızca kod da emin sayıyorsa (alan kontrolü).
   Emin olunmayan alanın geçerli değeri boştur ve alan "belirsiz"dir: EK-3'te sarı gelir.
+- Yalnızca "-", "—" ya da "yok" yazan alan boş sayılır (güncel_ayarlar 7. bölüm); okunan değer
+  yine saklanır.
+
+Modelin karar verdiği sorular (değerlendirmeler), imza ve kaşe incelemesi ve bölüm kaşeleri
+de burada okunur; karar kontrollerde (app.kontroller) verilir.
 
 Belge "okunamadı" ise (belge kontrolü) hiçbir değer kullanılmaz. Modelin okuduğu değer
 her zaman okumalar tablosunda olduğu gibi kalır; hoca ikisini birlikte görür.
@@ -12,10 +17,11 @@ her zaman okumalar tablosunda olduğu gibi kalır; hoca ikisini birlikte görür
 import re
 from dataclasses import dataclass, field
 
+from app.ek1_bicim import bos_sayilir
 from app.modeller import Belge, OkumaDurumu
 from app.metin import tr_kucuk
 from app.okuma.alanlar import BELGELER
-from app.okuma.kontrol import FIRMA_ADI_ALANI, alani_degerlendir, belge_kontrolu, isaret_degerlendir
+from app.okuma.kontrol import FIRMA_ADI_ALANI, alan_cevabi, alani_degerlendir, belge_kontrolu, isaret_degerlendir
 
 DOLU, BOS, BELIRSIZ = "dolu", "bos", "belirsiz"
 
@@ -51,6 +57,10 @@ class GecerliBelge:
     nedenler: list[str] = field(default_factory=list)
     alanlar: dict[str, GecerliAlan] = field(default_factory=dict)
     isaretler: dict[str, GecerliIsaret] = field(default_factory=dict)
+    # Modelin cevapları (yalnızca belge kullanılabilirse dolu)
+    degerlendirmeler: dict[str, str] = field(default_factory=dict)    # evet / hayir / emin_degil
+    incelemeler: dict[str, dict] = field(default_factory=dict)        # imza/kaşe: islak, duz_zemin, keskin_kenar
+    kase_bolumleri: dict[str, dict] = field(default_factory=dict)     # kase, telefon, eposta
 
     @property
     def kullanilabilir(self) -> bool:
@@ -109,13 +119,15 @@ def gecerli_belge(belge: Belge, esik_yuzde: float) -> GecerliBelge:
 
     duzeltmeler = okuma.duzeltmeler or {}
     for a in tanim.alanlar:
-        degerlendirme = alani_degerlendir(a.anahtar, veri["alanlar"][a.anahtar])
+        degerlendirme = alani_degerlendir(a.anahtar, alan_cevabi(veri, a.anahtar))
         okunan = degerlendirme.model_degeri
         if a.anahtar in duzeltmeler:
             yeni = duzeltmeler[a.anahtar]["deger"]
-            sonuc.alanlar[a.anahtar] = GecerliAlan(a.anahtar, yeni, okunan, DOLU if yeni else BOS, True)
+            dolu = not bos_sayilir(yeni)
+            sonuc.alanlar[a.anahtar] = GecerliAlan(a.anahtar, yeni if dolu else None, okunan, DOLU if dolu else BOS,
+                                                   True)
         elif degerlendirme.emin:
-            dolu = degerlendirme.model_durumu == "dolu" and bool(okunan)
+            dolu = degerlendirme.model_durumu == "dolu" and not bos_sayilir(okunan)
             sonuc.alanlar[a.anahtar] = GecerliAlan(a.anahtar, okunan if dolu else None, okunan, DOLU if dolu else BOS)
         else:
             sonuc.alanlar[a.anahtar] = GecerliAlan(
@@ -144,6 +156,10 @@ def gecerli_belge(belge: Belge, esik_yuzde: float) -> GecerliBelge:
                 sonuc.alanlar[anahtar] = GecerliAlan(
                     anahtar, deger, okunanlar[anahtar], DOLU if deger else BOS, kaynak.duzeltildi
                 )
+
+    sonuc.degerlendirmeler = dict(veri.get("degerlendirmeler") or {})
+    sonuc.incelemeler = dict(veri.get("isaret_incelemeleri") or {})
+    sonuc.kase_bolumleri = dict(veri.get("kase_bolumleri") or {})
 
     firma = sonuc.deger(FIRMA_ADI_ALANI.get(belge.tur, ""))
     for a in tanim.isaretler:

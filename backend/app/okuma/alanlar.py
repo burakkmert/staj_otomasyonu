@@ -14,6 +14,8 @@ class Alan:
     # Karşılaştırmada biçim farkını tanımak için: metin, tarih, telefon, iban, tutar, bolum.
     # İşaretlerde "kase": kaşe de aranır, kaşede okunan metin ayrıca istenir.
     tur: str = "metin"
+    # İşaretlerde: ıslak mı, resim olarak yapıştırılmış mı diye ayrıca incelenir (EK-1 madde 19, 20, 22).
+    incelenir: bool = False
 
 
 @dataclass(frozen=True)
@@ -22,12 +24,19 @@ class BelgeTanimi:
     baslik: str
     alanlar: tuple[Alan, ...]
     isaretler: tuple[Alan, ...]
+    # Modelin karar verdiği sorular ("Modelle karar"): evet / hayir / emin_degil
+    degerlendirmeler: tuple[Alan, ...] = ()
+    # Bölümlere basılan kaşeler: kaşe var mı, üzerinde telefon ve e-posta yazıyor mu (kaşe istisnası)
+    kase_bolumleri: tuple[Alan, ...] = ()
 
 
+# Başlık kutusunun beş alanı
 _UST_BILGI = (
     Alan("dokuman_no", "Sağ üstteki tabloda 'Doküman No' değeri"),
-    Alan("revizyon_no", "Sağ üstteki tabloda 'Revizyon No' değeri"),
+    Alan("ilk_yayin_tarihi", "Sağ üstteki tabloda 'İlk Yayın Tarihi' değeri", "tarih"),
     Alan("revizyon_tarihi", "Sağ üstteki tabloda 'Revizyon Tarihi' değeri", "tarih"),
+    Alan("revizyon_no", "Sağ üstteki tabloda 'Revizyon No' değeri"),
+    Alan("sayfa_no", "Sağ üstteki tabloda 'Sayfa No' değeri"),
 )
 
 EK1 = BelgeTanimi(
@@ -36,6 +45,7 @@ EK1 = BelgeTanimi(
     alanlar=_UST_BILGI + (
         # ÖĞRENCİNİN
         Alan("tc_kimlik_no", "'T.C. Kimlik No / Uyruğu' satırındaki kimlik numarası; uyruk yazısı hariç"),
+        Alan("uyruk", "'T.C. Kimlik No / Uyruğu' satırında numaranın yanına yazılan uyruk (ör. 'T.C.', 'Türk', 'Suriye'); yazılmamışsa boş"),
         Alan("ad_soyad", "Öğrencinin 'Adı Soyadı'"),
         Alan("dogum_tarihi", "Öğrencinin 'Doğum Tarihi (Gün-Ay-Yıl)'", "tarih"),
         Alan("ogrenci_no", "'Öğrenci Numarası'"),
@@ -44,8 +54,8 @@ EK1 = BelgeTanimi(
         Alan("telefon", "'E-Posta Adresi / Telefon No' satırındaki telefon numarası", "telefon"),
         Alan("bolum", "Formun giriş metninde öğrencinin öğrenim gördüğü bölümün adı (ör. '... Mühendisliği Bölümünde' ifadesindeki ilk kelime)", "bolum"),
         # STAJ YAPILAN YERİN
-        Alan("isyeri_adi", "'Staj Yapılan Yerin' bölümünde 'Adı'"),
-        Alan("faaliyet_alani", "'Faaliyet Alanı'"),
+        Alan("isyeri_adi", "'Staj Yapılan Yerin' bölümünde 'Adı'; alana kaşe basılmışsa kaşedeki firma adı"),
+        Alan("faaliyet_alani", "'Faaliyet Alanı'; elle, bilgisayarla ya da kaşeyle yazılmış olabilir"),
         Alan("isyeri_telefon", "Staj yapılan yerin 'Telefon No'", "telefon"),
         Alan("faks", "'Faks No'", "telefon"),
         Alan("isyeri_eposta", "Staj yapılan yerin 'E-Posta Adresi'"),
@@ -58,18 +68,39 @@ EK1 = BelgeTanimi(
         Alan("cumartesi", "'Cumartesi günü Çalışılıyor mu? (E/H)' cevabı"),
         Alan("ucret_aliyor_mu", "'Ücret Alıyor mu? (E/H)' cevabı"),
         # İŞVEREN VEYA YETKİLİNİN
-        Alan("yetkili_ad", "'İşveren veya Yetkilinin' bölümünde 'Adı Soyadı'"),
-        Alan("yetkili_unvan", "Yetkilinin 'Görev Unvanı'"),
+        Alan("yetkili_ad", "'İşveren veya Yetkilinin' bölümünde 'Adı Soyadı'; isim kaşesinde de yazabilir, unvanlarıyla birlikte"),
+        Alan("yetkili_unvan", "Yetkilinin 'Görev Unvanı'; isim kaşesinde de yazabilir"),
         Alan("yetkili_eposta", "Yetkilinin 'E-Posta adresi'"),
         Alan("yetkili_telefon", "Yetkilinin 'Telefon No'", "telefon"),
         # ÖĞRENCİNİN ONAYI
         Alan("ogrenci_onay_tarihi", "'Öğrencinin Onayı' bölümündeki 'Tarih'", "tarih"),
     ),
     isaretler=(
-        Alan("isyeri_imzasi", "'İmza / Kaşe' kutusunda işyeri yetkilisinin imzası"),
-        Alan("isyeri_kasesi", "'İmza / Kaşe' kutusunda işyerinin kaşesi (basılı damga)", "kase"),
-        Alan("ogrenci_imzasi", "'Öğrencinin Onayı' bölümünde öğrencinin imzası"),
+        Alan("isyeri_imzasi", "'İmza / Kaşe' kutusunda işyeri yetkilisinin imzası; kaşenin üzerinde ya da yanında olabilir",
+             incelenir=True),
+        Alan("isyeri_kasesi", "'İmza / Kaşe' kutusunda kaşe (basılı damga); firma kaşesi de kişinin adını ve "
+             "unvanını taşıyan isim kaşesi de sayılır", "kase", incelenir=True),
+        Alan("ogrenci_imzasi", "'Öğrencinin Onayı' bölümünde öğrencinin imzası", incelenir=True),
         Alan("komisyon_onayi", "'Bölüm Staj Komisyon Yetkilisi Onayı' bölümünde imza"),
+    ),
+    degerlendirmeler=(
+        Alan("baslik_kutusu_gecerli",
+             "Sağ üstteki başlık kutusunun beş alanı formun iki geçerli sürümünden birinin değerlerini "
+             "eksiksiz taşıyor mu? İlk sürüm: Doküman No KDYS.FR.0296, İlk Yayın Tarihi 19.03.2025, "
+             "Revizyon Tarihi boş, Revizyon No 00, Sayfa No 1/1. Güncel sürüm: Doküman No KDYS.FR.0296, "
+             "İlk Yayın Tarihi 19.03.2025, Revizyon Tarihi 08.07.2026, Revizyon No 01, Sayfa No 1/1. "
+             "İki sürümün değerleri karışmışsa (ör. Revizyon No 00 ama Revizyon Tarihi dolu) ya da bir alan "
+             "farklıysa, elle yazılmışsa ya da değiştirilmişse 'hayir'."),
+        Alan("calisan_sayisi_gecerli",
+             "'Çalışan Sayısı' alanındaki değer sıfırdan büyük bir sayı mı? Rakamla ya da yazıyla "
+             "('elli') yazılmış olabilir. Alan boşsa ya da bir sayı belirtmiyorsa 'hayir'."),
+        Alan("muhendis_sayisi_ve_alani_gecerli",
+             "'Mühendis Sayısı (Alan belirtilmesi)' alanında sıfırdan büyük bir sayı ve mühendislerin alanı "
+             "(bilgisayar, elektrik, elektronik, makine vb.) yazılmış mı? Yalnızca sayı yazılmışsa 'hayir'."),
+    ),
+    kase_bolumleri=(
+        Alan("firma_bolumu", "'Staj Yapılan Yerin' bölümündeki alanların üzerine ya da yanına basılmış kaşe"),
+        Alan("yetkili_bolumu", "'İşveren veya Yetkilinin' bölümüne ya da 'İmza / Kaşe' kutusuna basılmış kaşe"),
     ),
 )
 
@@ -110,6 +141,11 @@ EK2 = BelgeTanimi(
 )
 
 BELGELER: dict[str, BelgeTanimi] = {b.belge: b for b in (EK1, EK2)}
+
+
+def incelenen_isaretler(tanim: BelgeTanimi) -> list[str]:
+    """Islak mı, yapıştırılmış mı diye incelenen imza ve kaşeler."""
+    return [a.anahtar for a in tanim.isaretler if a.incelenir]
 
 
 def kaseler(tanim: BelgeTanimi) -> list[str]:

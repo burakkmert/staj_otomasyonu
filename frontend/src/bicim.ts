@@ -42,6 +42,12 @@ const TARIH_ALANLARI = new Set(["staj_baslama", "staj_bitis", "dogum_tarihi", "o
 /** Okunan değeri öğrencinin anlayacağı biçimde yazar: tarih, Evet/Hayır, Var/Yok. */
 export function okunur(alan: string, deger: string): string {
   if (TARIH_ALANLARI.has(alan) && /^\d{4}-\d{2}-\d{2}$/.test(deger)) return tamTarih(deger);
+  // Formda yazdığı gibi okunan tarih: gün, ay, yıl (03.08.2026, 03/08/2026, 03-08-2026)
+  const gay = TARIH_ALANLARI.has(alan) ? /^(\d{1,2})([./-])(\d{1,2})\2(\d{4})$/.exec(deger.trim()) : null;
+  if (gay) {
+    const iso = `${gay[4]}-${gay[3].padStart(2, "0")}-${gay[1].padStart(2, "0")}`;
+    if (!Number.isNaN(gunOku(iso).getTime())) return tamTarih(iso);
+  }
   const kucuk = deger.trim().toLocaleLowerCase("tr");
   if (kucuk === "e") return "Evet";
   if (kucuk === "h") return "Hayır";
