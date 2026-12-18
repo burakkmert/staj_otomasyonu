@@ -28,7 +28,7 @@
         },
         "ogrenci_no": {
           "durum": "dolu",
-          "deger": "2023000001"
+          "deger": "202313709001"
         },
         "onceki_stajlar": {
           "durum": "dolu",
@@ -147,7 +147,7 @@
         },
         "ogrenci_no": {
           "durum": "dolu",
-          "deger": "2023000002"
+          "deger": "202313709002"
         },
         "onceki_stajlar": {
           "durum": "dolu",
@@ -262,7 +262,7 @@
         },
         "ogrenci_no": {
           "durum": "dolu",
-          "deger": "2023000002"
+          "deger": "202313709002"
         },
         "bolum": {
           "durum": "dolu",
@@ -365,7 +365,7 @@
         },
         "ogrenci_no": {
           "durum": "dolu",
-          "deger": "2023000003"
+          "deger": "202313709003"
         },
         "onceki_stajlar": {
           "durum": "dolu",
@@ -486,7 +486,7 @@
         },
         "ogrenci_no": {
           "durum": "dolu",
-          "deger": "2023000004"
+          "deger": "202313709004"
         },
         "onceki_stajlar": {
           "durum": "dolu",
@@ -607,7 +607,7 @@
         },
         "ogrenci_no": {
           "durum": "dolu",
-          "deger": "2023000005"
+          "deger": "202313709005"
         },
         "onceki_stajlar": {
           "durum": "dolu",
@@ -728,7 +728,7 @@
         },
         "ogrenci_no": {
           "durum": "dolu",
-          "deger": "2023000006"
+          "deger": "202313709006"
         },
         "onceki_stajlar": {
           "durum": "dolu",
@@ -849,7 +849,7 @@
         },
         "ogrenci_no": {
           "durum": "dolu",
-          "deger": "2023000007"
+          "deger": "202313709007"
         },
         "onceki_stajlar": {
           "durum": "dolu",
@@ -970,7 +970,7 @@
         },
         "ogrenci_no": {
           "durum": "dolu",
-          "deger": "2023000008"
+          "deger": "202313709008"
         },
         "onceki_stajlar": {
           "durum": "dolu",
@@ -1061,6 +1061,128 @@
       "isyeri_kasesi": "var",
       "ogrenci_imzasi": "var",
       "komisyon_onayi": "bos"
+    },
+    {
+      "dosya": "EK-1_09_sari_alan.pdf",
+      "belge": "EK-1",
+      "aciklama": "03 ile aynı form (dosyanın sonuna yalnızca bir PDF yorumu eklendi). Sahte okuyucu doğum tarihini okur ama emin olmaz: EK-3'te sarı gelir, öğrenci yazmadan onaylanamaz.",
+      "basarisiz_olmasi_gereken_kontroller": [],
+      "dokuman_no": "KDYS.FR.0296",
+      "revizyon_no": "01",
+      "revizyon_tarihi": "2026-07-08",
+      "alanlar": {
+        "bolum": {
+          "durum": "dolu",
+          "deger": "Bilgisayar"
+        },
+        "tc_kimlik_no": {
+          "durum": "dolu",
+          "deger": "10000073966"
+        },
+        "ad_soyad": {
+          "durum": "dolu",
+          "deger": "Ceren Denemeci"
+        },
+        "dogum_tarihi": {
+          "durum": "dolu",
+          "deger": "2005-06-27"
+        },
+        "ogrenci_no": {
+          "durum": "dolu",
+          "deger": "202313709003"
+        },
+        "onceki_stajlar": {
+          "durum": "dolu",
+          "deger": "İlk staj, yok"
+        },
+        "eposta": {
+          "durum": "dolu",
+          "deger": "ogrenci3@ornek.test"
+        },
+        "telefon": {
+          "durum": "dolu",
+          "deger": "0555 000 00 03"
+        },
+        "isyeri_adi": {
+          "durum": "dolu",
+          "deger": "Mavi Kutu Teknoloji Ltd. Şti."
+        },
+        "faaliyet_alani": {
+          "durum": "dolu",
+          "deger": "Gömülü yazılım"
+        },
+        "isyeri_telefon": {
+          "durum": "dolu",
+          "deger": "0266 000 00 12"
+        },
+        "faks": {
+          "durum": "bos",
+          "deger": null
+        },
+        "isyeri_eposta": {
+          "durum": "dolu",
+          "deger": "bilgi@firma3.test"
+        },
+        "calisan_sayisi": {
+          "durum": "dolu",
+          "deger": "9"
+        },
+        "muhendis_sayisi_alani": {
+          "durum": "dolu",
+          "deger": "2 (Bilgisayar Müh.)"
+        },
+        "yurt_disi": {
+          "durum": "dolu",
+          "deger": "H"
+        },
+        "staj_baslama": {
+          "durum": "dolu",
+          "deger": "2027-07-19"
+        },
+        "staj_bitis": {
+          "durum": "dolu",
+          "deger": "2027-08-13"
+        },
+        "staj_turu_gun_sayisi": {
+          "durum": "dolu",
+          "deger": "Yaz stajı 1, 20 iş günü"
+        },
+        "cumartesi": {
+          "durum": "dolu",
+          "deger": "H"
+        },
+        "ucret_aliyor_mu": {
+          "durum": "dolu",
+          "deger": "H"
+        },
+        "yetkili_ad": {
+          "durum": "dolu",
+          "deger": "Nuri Yokyer"
+        },
+        "yetkili_unvan": {
+          "durum": "dolu",
+          "deger": "Genel Müdür"
+        },
+        "yetkili_eposta": {
+          "durum": "dolu",
+          "deger": "yetkili@firma3.test"
+        },
+        "yetkili_telefon": {
+          "durum": "dolu",
+          "deger": "0266 000 00 12"
+        },
+        "ogrenci_onay_tarihi": {
+          "durum": "dolu",
+          "deger": "2027-05-27"
+        }
+      },
+      "isyeri_imzasi": "var",
+      "isyeri_kasesi": "var",
+      "ogrenci_imzasi": "var",
+      "komisyon_onayi": "bos",
+      "emin_degil_alanlar": [
+        "dogum_tarihi"
+      ]
     }
   ]
 }
