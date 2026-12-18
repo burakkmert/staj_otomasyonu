@@ -18,7 +18,7 @@ export async function yatayKaydirmaYok(page: Page) {
 export async function girisYap(page: Page, eposta: string) {
   await page.goto("/basvurum");
   await expect(page).toHaveURL(/\/giris/);
-  await page.getByLabel("Okul e-postası").fill(eposta);
+  await page.getByLabel("Öğrenci e-postası").fill(eposta);
   await page.getByRole("button", { name: "Kod gönder" }).click();
   await page.getByLabel("6 haneli kod").fill(GIRIS_KODU);
   await page.getByRole("button", { name: "Giriş yap" }).click();

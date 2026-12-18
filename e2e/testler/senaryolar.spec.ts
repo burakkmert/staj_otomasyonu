@@ -114,3 +114,55 @@ test("09: doğum tarihi net okunamamış, EK-3'te sarı ve doldurulmadan onaylan
   await expect(page.getByText("1 sarı alan doldurulmadı")).toHaveCount(0);
   await onaylaVeGonder(page);
 });
+
+test("tema düğmesi açık ve koyu tema arasında geçiyor, seçim hatırlanıyor", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.goto("/bize-ulasin");
+  const kok = page.locator("html");
+  const dugme = page.getByRole("button", { name: "Koyu tema" });
+  await expect(kok).toHaveAttribute("data-tema", "acik");
+  await expect(dugme).toHaveAttribute("aria-pressed", "false");
+  const acikZemin = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+
+  await dugme.click();
+  await expect(kok).toHaveAttribute("data-tema", "koyu");
+  await expect(dugme).toHaveAttribute("aria-pressed", "true");
+  expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).not.toBe(acikZemin);
+
+  await page.reload();
+  await expect(kok).toHaveAttribute("data-tema", "koyu");
+});
+
+test.describe("telefonda menü", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test("☰ ile açılıp kapanıyor, yatay kaydırma yok", async ({ page }) => {
+    await page.goto("/giris");
+    const menu = page.getByRole("button", { name: "Menü" });
+    const bizeUlasin = page.getByRole("link", { name: "Bize ulaşın" });
+    await expect(bizeUlasin).toBeHidden();
+    await yatayKaydirmaYok(page);
+
+    // Klavyeyle aç: odak menüdeki ilk bağlantıya geçer.
+    await menu.focus();
+    await page.keyboard.press("Enter");
+    await expect(menu).toHaveAttribute("aria-expanded", "true");
+    await expect(bizeUlasin).toBeVisible();
+    await expect(bizeUlasin).toBeFocused();
+    await expect(page.getByRole("link", { name: "Giriş yap" })).toBeVisible();
+    await yatayKaydirmaYok(page);
+
+    // Esc ile kapanır, odak ☰ düğmesine döner.
+    await page.keyboard.press("Escape");
+    await expect(bizeUlasin).toBeHidden();
+    await expect(menu).toBeFocused();
+
+    // Fareyle açıp bağlantıya basınca sayfa açılır, menü kapanır.
+    await menu.click();
+    await bizeUlasin.click();
+    await expect(page).toHaveURL(/\/bize-ulasin$/);
+    await expect(page.getByRole("heading", { name: "Bize ulaşın" })).toBeVisible();
+    await expect(menu).toHaveAttribute("aria-expanded", "false");
+    await yatayKaydirmaYok(page);
+  });
+});
