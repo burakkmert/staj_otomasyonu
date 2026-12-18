@@ -24,7 +24,7 @@ from sqlalchemy.orm import Session
 
 from pathlib import Path
 
-from app import ayarlar, basvuru_islemleri as bi, belge_dosyasi, okuma_isi, saat
+from app import ayarlar, basvuru_islemleri as bi, belge_dosyasi, okuma_isi, pdf_inceleme, saat
 from app.kontroller import etiket
 from app.yapilandirma import yapilandirma
 from app.giris import gecerli_kullanici, rol_gerekli
@@ -292,7 +292,8 @@ async def belge_yukle(
         raise HTTPException(e.durum_kodu, {"mesaj": str(e)})
     dosya_adi = belge_dosyasi.kaydet(icerik, uzanti)
     belge = bi.belge_ekle(db, basvuru, kullanici, tur, dosya_adi, belge_dosyasi.ozgun_ad_temizle(dosya.filename),
-                          belge_dosyasi.ozet(icerik), mime, len(icerik))
+                          belge_dosyasi.ozet(icerik), mime, len(icerik),
+                          resimler=pdf_inceleme.resimleri_bul(icerik) if mime == "application/pdf" else None)
     db.commit()
     okuma_isi.hemen_calistir()
     return {"belge": _belge_bilgisi(belge), "basvuru_durumu": basvuru.durum}

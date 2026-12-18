@@ -34,6 +34,7 @@ from sqlalchemy import (
     Date,
     DateTime,
     Enum,
+    Float,
     ForeignKey,
     Integer,
     String,
@@ -225,6 +226,10 @@ class Belge(Taban):
     boyut: Mapped[int] = mapped_column(BigInteger)
     yukleyen_id: Mapped[int] = mapped_column(ForeignKey("kullanicilar.id"))
     yukleme: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    # Sistemin "bugün"ü (app.saat): 54 numaralı kontrol onay tarihini ve 20 gün kuralını buna göre denetler
+    yukleme_gunu: Mapped[date | None] = mapped_column(Date)
+    # PDF iç yapısı incelendi mi (resimler tablosu dolu ya da boş); PDF değilse ya da incelenemediyse False
+    pdf_incelendi: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     okuma_durumu: Mapped[str] = mapped_column(String(20), default=OkumaDurumu.sirada.value, index=True)
     okuma_denemesi: Mapped[int] = mapped_column(Integer, default=0)
     sonraki_deneme: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -232,6 +237,19 @@ class Belge(Taban):
 
     basvuru: Mapped[Basvuru] = relationship(back_populates="belgeler")
     okuma: Mapped[Okuma | None] = relationship(back_populates="belge", uselist=False)
+    resimler: Mapped[list[BelgeResmi]] = relationship(order_by="BelgeResmi.id")
+
+
+class BelgeResmi(Taban):
+    """PDF içinde ayrı resim olarak eklenmiş görüntü (app.pdf_inceleme). Sayfa taramaları yazılmaz."""
+
+    __tablename__ = "belge_resimleri"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    belge_id: Mapped[int] = mapped_column(ForeignKey("belgeler.id", ondelete="CASCADE"), index=True)
+    sayfa: Mapped[int] = mapped_column(Integer)
+    ozet: Mapped[str] = mapped_column(String(64), index=True)    # resmin SHA-256 özeti
+    oran: Mapped[float] = mapped_column(Float)                   # sayfada kapladığı alan oranı
 
 
 class Okuma(Taban):
