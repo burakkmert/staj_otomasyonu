@@ -10,12 +10,12 @@ Kim ne yapar (18 Aralık 2026 kararı):
 Her karar ve izin cevabı işlem kaydına kim, ne zaman, neden bilgisiyle yazılır.
 """
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
-from app import basvuru_islemleri as bi, saat
+from app import basvuru_islemleri as bi, denetim_raporu, saat
 from app.basvuru_api import basvuru_detay, gizli_ek3
 from app.giris import rol_gerekli
 from app.kontroller import etiket
@@ -191,11 +191,26 @@ def basvuru_incele(basvuru_id: int, kullanici: Kullanici = Depends(HOCA),
         "donem": {"id": basvuru.donem_id, "yil": basvuru.donem.yil, "staj_turu": basvuru.donem.staj_turu.value},
         "ek3": gizli_ek3(bi.ek3_olustur(durum)),
         "gecmis": _gecmis(db, basvuru),
+        "denetim_raporu": denetim_raporu.basvuru_raporu(db, basvuru),
         "belge_acabilir": baskan,
         "karar_verebilir": baskan and basvuru.durum == BasvuruDurumu.komisyonda.value,
         "izinler": [_izin_bilgisi(db, i) for i in db.scalars(
             select(Izin).where(Izin.basvuru_id == basvuru.id).order_by(Izin.id))],
     }
+
+
+@router.get("/denetim-raporu.xlsx")
+def denetim_raporu_indir(donem_id: int | None = None, _: Kullanici = Depends(BASKAN),
+                         db: Session = Depends(db_oturumu)) -> Response:
+    """Dönemdeki bütün başvurular için hocanın EK-1 maddelerine göre kararlar ve gerekçeler."""
+    donem = db.get(Donem, donem_id) if donem_id is not None else \
+        db.scalars(select(Donem).order_by(Donem.yil.desc(), Donem.id.desc())).first()
+    if donem is None:
+        raise HTTPException(404, "Dönem bulunamadı.")
+    icerik = denetim_raporu.donem_excel(db, donem)
+    ad = f"denetim_raporu_{donem.yil}_{donem.staj_turu.value}.xlsx"
+    return Response(icerik, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition": f'attachment; filename="{ad}"'})
 
 
 class KararIstegi(BaseModel):
