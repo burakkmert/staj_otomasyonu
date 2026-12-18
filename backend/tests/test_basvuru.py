@@ -167,7 +167,8 @@ def test_05_yanlis_okunmus_denince_hocaya_isaretli_gidebiliyor(okuyucu):
     d = cevap.json()
     assert engelleyen_maddeler(d) == set()
     assert d["hocaya_isaretli"]
-    assert {"belge": "EK-1", "alan": "staj_bitis", "okunan": "2027-07-30", "duzeltilen": "2027-08-02"} \
+    # Okunan değer formda yazdığı gibidir (gün.ay.yıl).
+    assert {"belge": "EK-1", "alan": "staj_bitis", "okunan": "30.07.2027", "duzeltilen": "2027-08-02"} \
         in d["duzeltilen_bilgiler"]
     gonder = onayla_gonder(c, bid)
     assert gonder.status_code == 200 and gonder.json()["durum"] == "komisyonda"

@@ -105,11 +105,10 @@ def test_08_gercek_cevap_belge_okunamadi():
 
 
 def test_08_karsilastirmada_okunamadi_dogru_sonuc():
-    form = json.loads((Path("/ornek_formlar") / "beklenen.json").read_text(encoding="utf-8"))["formlar"][-1] \
-        if Path("/ornek_formlar/beklenen.json").exists() else None
-    if form is None:
+    if not Path("/ornek_formlar/beklenen.json").exists():
         pytest.skip("ornek_formlar bağlı değil")
-    assert form["dosya"].startswith("EK-1_08")
+    form = next(f for f in json.loads((Path("/ornek_formlar") / "beklenen.json").read_text(encoding="utf-8"))["formlar"]
+                if f["dosya"].startswith("EK-1_08"))
     sonuc = karsilastir(form, gemini_08(), EK1)
     assert sonuc.belge_okunuyor is False and sonuc.belge_kontrolu_dogru
     assert sonuc.hata_sayisi == 0
@@ -149,20 +148,20 @@ def _belirsiz(cevap, adet):
 
 
 def test_esik_yuzde_20():
-    # EK-1'de 29 alan var: 5 belirsiz alan %17, 6 belirsiz alan %21.
-    assert len(EK1.alanlar) == 29
-    assert belge_kontrolu(_belirsiz(iyi_ek1(), 5), EK1).okunuyor
-    assert not belge_kontrolu(_belirsiz(iyi_ek1(), 6), EK1).okunuyor
+    # EK-1'de 32 alan var: 6 belirsiz alan %19, 7 belirsiz alan %22.
+    assert len(EK1.alanlar) == 32
+    assert belge_kontrolu(_belirsiz(iyi_ek1(), 6), EK1).okunuyor
+    assert not belge_kontrolu(_belirsiz(iyi_ek1(), 7), EK1).okunuyor
 
 
 def test_esik_ayardan_degisir():
-    cevap = _belirsiz(iyi_ek1(), 6)
+    cevap = _belirsiz(iyi_ek1(), 7)
     assert belge_kontrolu(cevap, EK1, esik_yuzde=50).okunuyor
 
 
 def test_bicimi_tutmayan_alanlar_da_esige_sayilir():
-    cevap = _belirsiz(iyi_ek1(), 5)
-    cevap["alanlar"]["tc_kimlik_no"] = dolu("12345678901")       # biçim tutmuyor: 6. belirsiz alan
+    cevap = _belirsiz(iyi_ek1(), 6)
+    cevap["alanlar"]["tc_kimlik_no"] = dolu("12345678901")       # biçim tutmuyor: 7. belirsiz alan
     assert not belge_kontrolu(cevap, EK1).okunuyor
 
 
