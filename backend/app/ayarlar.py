@@ -4,12 +4,24 @@ Kod sayıları kendi içine yazmaz, buradan okur. Komisyon başkanı bir ayarı 
 (4. aşamada panelden) yalnızca o dönemin ayarı değişir ve değişiklik ayar_gecmisi'ne yazılır.
 """
 
+from copy import deepcopy
 from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.modeller import Ayar, AyarGecmisi, Donem
+
+# Güncel form sürümleri (güncel_ayarlar 4. bölüm); 1 ve 2 numaralı kontroller ve EK-1 okuması buna bakar
+VARSAYILAN_FORM_SURUMLERI: dict = {
+    # EK-1'de iki sürüm geçerli (hocanın 25. kuralı); okuma ve 1. kontrol buradan okur
+    "EK-1": {"dokuman_no": "KDYS.FR.0296", "revizyon_no": "01", "revizyon_tarihi": "2026-07-08",
+             "ilk_yayin_tarihi": "2025-03-19", "sayfa_no": "1/1",
+             "gecerli_surumler": [{"revizyon_no": "00", "revizyon_tarihi": None},
+                                  {"revizyon_no": "01", "revizyon_tarihi": "2026-07-08"}]},
+    "EK-1A": {"dokuman_no": "KDYS.FR.0297", "revizyon_no": "01", "revizyon_tarihi": "2026-07-08"},
+    "EK-2": {"dokuman_no": "KDYS.FR.0298", "revizyon_no": "02", "revizyon_tarihi": "2026-07-08"},
+}
 
 # Ayarların bugünkü değerleri (docs/güncel_ayarlar.md 2, 3, 5, 10, 11 ve 12. bölüm).
 # (ad, değer, açık mı)
@@ -28,12 +40,8 @@ VARSAYILAN_AYARLAR: list[tuple[str, Any, bool]] = [
     ("en_buyuk_dosya_mb", 10, True),
     # EK-1 yükleme tarihi staj başlangıcından en az bu kadar gün önce olmalı (54. kontrol)
     ("teslim_en_az_gun_once", 20, True),
-    # Güncel form sürümleri (4. bölüm); 1 ve 2 numaralı kontroller buna bakar
-    ("form_surumleri", {
-        "EK-1": {"dokuman_no": "KDYS.FR.0296", "revizyon_no": "01", "revizyon_tarihi": "2026-07-08"},
-        "EK-1A": {"dokuman_no": "KDYS.FR.0297", "revizyon_no": "01", "revizyon_tarihi": "2026-07-08"},
-        "EK-2": {"dokuman_no": "KDYS.FR.0298", "revizyon_no": "02", "revizyon_tarihi": "2026-07-08"},
-    }, True),
+    # Güncel form sürümleri (4. bölüm)
+    ("form_surumleri", VARSAYILAN_FORM_SURUMLERI, True),
     # EK-2
     ("net_asgari_ucret", None, True),           # girilmedi; 31. kontrol hocaya düşer
     ("ucret_alt_sinir_yuzde", 30, True),
@@ -70,7 +78,7 @@ def varsayilanlari_yaz(db: Session, donem: Donem) -> None:
     mevcut = set(db.scalars(select(Ayar.ad).where(Ayar.donem_id == donem.id)))
     for ad, deger, acik in VARSAYILAN_AYARLAR:
         if ad not in mevcut:
-            db.add(Ayar(donem_id=donem.id, ad=ad, deger=deger, acik=acik))
+            db.add(Ayar(donem_id=donem.id, ad=ad, deger=deepcopy(deger), acik=acik))
     db.flush()
 
 

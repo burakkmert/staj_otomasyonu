@@ -49,21 +49,23 @@ def kagittaki_tarih(deger: str | None) -> str | None:
     return deger
 
 
-def _baslik_kutusu_gecerli(alanlar: dict) -> str:
+def _baslik_kutusu_gecerli(alanlar: dict, tanim: BelgeTanimi) -> str:
+    """Doğru okuyan model gibi: başlık kutusu, tanımdaki (dönem ayarındaki) sürümlerden birine uyuyor mu?"""
     deger = {k: (alanlar.get(k) or {}).get("deger") or "" for k in
              ("dokuman_no", "ilk_yayin_tarihi", "revizyon_tarihi", "revizyon_no", "sayfa_no")}
-    ortak = (deger["dokuman_no"] == "KDYS.FR.0296" and deger["ilk_yayin_tarihi"] == "2025-03-19"
-             and deger["sayfa_no"] == "1/1")
-    surum = (deger["revizyon_no"], deger["revizyon_tarihi"]) in (("00", ""), ("01", "2026-07-08"))
+    dokuman_no, ilk_yayin, sayfa, surumler = tanim.gecerli_surumler
+    ortak = (deger["dokuman_no"] == dokuman_no and deger["ilk_yayin_tarihi"] == (ilk_yayin or "")
+             and deger["sayfa_no"] == sayfa)
+    surum = (deger["revizyon_no"], deger["revizyon_tarihi"]) in {(no, tarih or "") for no, tarih in surumler}
     return "evet" if ortak and surum else "hayir"
 
 
-def _degerlendirmeler(alanlar: dict) -> dict:
+def _degerlendirmeler(alanlar: dict, tanim: BelgeTanimi) -> dict:
     """Doğru okuyan bir modelin değerlendirme cevapları."""
     calisan = (alanlar.get("calisan_sayisi") or {}).get("deger") or ""
     muhendis = (alanlar.get("muhendis_sayisi_alani") or {}).get("deger") or ""
     return {
-        "baslik_kutusu_gecerli": _baslik_kutusu_gecerli(alanlar),
+        "baslik_kutusu_gecerli": _baslik_kutusu_gecerli(alanlar, tanim),
         "calisan_sayisi_gecerli": "evet" if re.search(r"[1-9]", calisan) else "hayir",
         "muhendis_sayisi_ve_alani_gecerli": (
             "evet" if re.search(r"[1-9]", muhendis) and re.search(r"[^\W\d_]{3}", muhendis) else "hayir"
@@ -117,7 +119,7 @@ def beklenenden_cevap(form: dict, tanim: BelgeTanimi) -> dict:
         if a.incelenir and deger == "var":
             cevap["isaret_incelemeleri"][a.anahtar] = dict(ISLAK_INCELEME)
     if "degerlendirmeler" in cevap:
-        cevap["degerlendirmeler"] = _degerlendirmeler(alanlar)
+        cevap["degerlendirmeler"] = _degerlendirmeler(alanlar, tanim)
     if "kase_bolumleri" in cevap and form.get("isyeri_kasesi") == "var":
         cevap["kase_bolumleri"]["yetkili_bolumu"]["kase"] = "var"
     for bolum in ("degerlendirmeler", "isaret_incelemeleri", "kase_bolumleri"):

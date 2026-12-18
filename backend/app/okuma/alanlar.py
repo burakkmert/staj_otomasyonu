@@ -4,7 +4,10 @@ Bu liste okuma sağlayıcısına gönderilir. Açıklamalar formdaki etiketleri 
 hiçbir zaman beklenen değeri içermez.
 """
 
-from dataclasses import dataclass
+import json
+from dataclasses import dataclass, replace
+from datetime import date
+from functools import lru_cache
 
 
 @dataclass(frozen=True)
@@ -28,6 +31,9 @@ class BelgeTanimi:
     degerlendirmeler: tuple[Alan, ...] = ()
     # Bölümlere basılan kaşeler: kaşe var mı, üzerinde telefon ve e-posta yazıyor mu (kaşe istisnası)
     kase_bolumleri: tuple[Alan, ...] = ()
+    # EK-1 başlık kutusunun geçerli sürümleri (dönem ayarı "form_surumleri"); sağlayıcıya yalnızca
+    # baslik_kutusu_gecerli sorusunun metninde gider. (doküman no, ilk yayın, sayfa, ((rev no, rev tarihi), ...))
+    gecerli_surumler: tuple = ()
 
 
 # Başlık kutusunun beş alanı
@@ -84,13 +90,8 @@ EK1 = BelgeTanimi(
         Alan("komisyon_onayi", "'Bölüm Staj Komisyon Yetkilisi Onayı' bölümünde imza"),
     ),
     degerlendirmeler=(
-        Alan("baslik_kutusu_gecerli",
-             "Sağ üstteki başlık kutusunun beş alanı formun iki geçerli sürümünden birinin değerlerini "
-             "eksiksiz taşıyor mu? İlk sürüm: Doküman No KDYS.FR.0296, İlk Yayın Tarihi 19.03.2025, "
-             "Revizyon Tarihi boş, Revizyon No 00, Sayfa No 1/1. Güncel sürüm: Doküman No KDYS.FR.0296, "
-             "İlk Yayın Tarihi 19.03.2025, Revizyon Tarihi 08.07.2026, Revizyon No 01, Sayfa No 1/1. "
-             "İki sürümün değerleri karışmışsa (ör. Revizyon No 00 ama Revizyon Tarihi dolu) ya da bir alan "
-             "farklıysa, elle yazılmışsa ya da değiştirilmişse 'hayir'."),
+        # baslik_kutusu_gecerli: metni dönemin form sürümlerinden kurulur (belge_tanimi)
+
         Alan("calisan_sayisi_gecerli",
              "'Çalışan Sayısı' alanındaki değer sıfırdan büyük bir sayı mı? Rakamla ya da yazıyla "
              "('elli') yazılmış olabilir. Alan boşsa ya da bir sayı belirtmiyorsa 'hayir'."),
@@ -139,6 +140,60 @@ EK2 = BelgeTanimi(
         Alan("alt_firma_imza_kase", "Sayfanın altında 'Firma Kaşe İmza Tarih' kutusunda kaşe ve imza", "kase"),
     ),
 )
+
+
+
+def _gun(iso: str | None) -> str:
+    return date.fromisoformat(iso).strftime("%d.%m.%Y") if iso else "boş"
+
+
+def _baslik_kutusu_sorusu(dokuman_no: str, ilk_yayin: str | None, sayfa: str, surumler: tuple) -> Alan:
+    adlar = ["İlk sürüm", "Güncel sürüm"] if len(surumler) == 2 else [f"{i}. sürüm" for i in range(1, len(surumler) + 1)]
+    tarifler = " ".join(
+        f"{ad}: Doküman No {dokuman_no}, İlk Yayın Tarihi {_gun(ilk_yayin)}, Revizyon Tarihi {_gun(rev_tarih)}, "
+        f"Revizyon No {rev_no}, Sayfa No {sayfa}."
+        for ad, (rev_no, rev_tarih) in zip(adlar, surumler)
+    )
+    sayi = {1: "tek", 2: "iki", 3: "üç"}.get(len(surumler), str(len(surumler)))
+    sayi_basta = {"iki": "İki", "üç": "Üç"}.get(sayi, sayi)
+    tarihsiz = next((no for no, tarih in surumler if not tarih), None)
+    ornek = (f" (ör. Revizyon No {tarihsiz} ama Revizyon Tarihi dolu)" if tarihsiz is not None
+             else " (ör. bir sürümün Revizyon No'su ile başka sürümün Revizyon Tarihi)")
+    karisma = (f"{sayi_basta} sürümün değerleri karışmışsa{ornek} ya da " if len(surumler) > 1 else "")
+    return Alan(
+        "baslik_kutusu_gecerli",
+        f"Sağ üstteki başlık kutusunun beş alanı formun {sayi} geçerli sürümünden birinin değerlerini "
+        f"eksiksiz taşıyor mu? {tarifler} {karisma}"
+        f"{'bir' if karisma else 'Bir'} alan farklıysa, elle yazılmışsa ya da değiştirilmişse 'hayir'.",
+    )
+
+
+@lru_cache(maxsize=32)
+def _ek1_tanimi(anahtar: str) -> BelgeTanimi:
+    ek1 = json.loads(anahtar)
+    surumler = tuple((s["revizyon_no"], s.get("revizyon_tarihi")) for s in ek1.get("gecerli_surumler") or [
+        {"revizyon_no": ek1["revizyon_no"], "revizyon_tarihi": ek1.get("revizyon_tarihi")}])
+    soru = _baslik_kutusu_sorusu(ek1["dokuman_no"], ek1.get("ilk_yayin_tarihi"), ek1.get("sayfa_no", "1/1"), surumler)
+    return replace(
+        _EK1_TABAN,
+        degerlendirmeler=(soru,) + _EK1_TABAN.degerlendirmeler,
+        gecerli_surumler=(ek1["dokuman_no"], ek1.get("ilk_yayin_tarihi"), ek1.get("sayfa_no", "1/1"), surumler),
+    )
+
+
+def belge_tanimi(tur: str, form_surumleri: dict | None = None) -> BelgeTanimi:
+    """Belge türünün tanımı. EK-1'in başlık kutusu sorusu dönemin form sürümlerinden kurulur;
+    aynı sürümler için hep aynı nesne döner (önbellek anahtarı da değişmez)."""
+    if tur == "EK-1":
+        from app.ayarlar import VARSAYILAN_FORM_SURUMLERI
+
+        ek1 = (form_surumleri or {}).get("EK-1") or VARSAYILAN_FORM_SURUMLERI["EK-1"]
+        return _ek1_tanimi(json.dumps(ek1, sort_keys=True))
+    return BELGELER[tur]
+
+
+_EK1_TABAN = EK1
+EK1 = belge_tanimi("EK-1")
 
 BELGELER: dict[str, BelgeTanimi] = {b.belge: b for b in (EK1, EK2)}
 

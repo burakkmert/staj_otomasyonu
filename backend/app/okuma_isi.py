@@ -22,12 +22,12 @@ from datetime import timedelta
 from sqlalchemy import or_, select, update
 from sqlalchemy.orm import Session
 
-from app import saat, sifreleme
+from app import ayarlar, saat, sifreleme
 from app.basvuru_islemleri import islem_yaz, yeniden_kontrol
 from app.belge_dosyasi import yol
 from app.modeller import Belge, Okuma, OkumaDurumu
 from app.okuma import okuyucu_olustur
-from app.okuma.alanlar import BELGELER, BelgeTanimi
+from app.okuma.alanlar import BelgeTanimi, belge_tanimi
 from app.okuma.sema import TALIMAT, alan_listesi_metni, json_semasi
 from app.okuma.temel import Belge as OkunacakBelge
 from app.okuma.temel import GunlukSinirDoldu, OkumaHatasi, Okuyucu, ServisHatasi
@@ -92,7 +92,8 @@ def bir_belge_oku(db: Session, belge: Belge, okuyucu: Okuyucu) -> None:
         islem_yaz(db, "okuma_bekliyor", kullanici_id=None, basvuru_id=belge.basvuru_id, belge_id=belge.id,
                   neden=str(e)[:500])
         return
-    tanim = BELGELER[belge.tur]
+    # EK-1'in başlık kutusu sorusu dönemin form sürümlerinden (panel: takvim ve formlar) kurulur
+    tanim = belge_tanimi(belge.tur, ayarlar.deger(db, belge.basvuru.donem_id, "form_surumleri"))
     anahtar = onbellek_anahtari(belge.ozet, tanim, okuyucu)
     onceki = db.scalar(select(Okuma).where(Okuma.onbellek_anahtari == anahtar).order_by(Okuma.id).limit(1))
     if onceki is not None:
