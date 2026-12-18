@@ -9,7 +9,7 @@ const DURUM_ACIKLAMASI: Record<string, string> = {
   komisyonda: "Başvurun hocanda. İnceleyip onaylayınca ya da düzeltme isteyince ana sayfanda görürsün.",
   duzeltme_istendi: "Hocan bir düzeltme istedi. Ana sayfadan neyin düzeltileceğine bakabilirsin.",
   onaylandi: "Başvurun onaylandı.",
-  reddedildi: "Başvurun reddedildi. Ayrıntı için hocanla görüş.",
+  reddedildi: "Başvurun reddedildi.",
 };
 
 export function Sonuc() {
@@ -44,6 +44,13 @@ export function Sonuc() {
         </div>
         <Bag className="dugme" href={ADRESLER.anaSayfa}>Ana sayfaya dön</Bag>
       </section>
+
+      {b.hoca_notu && (
+        <Kutu renk={b.durum === "reddedildi" ? "hata" : "uyari"}
+          baslik={b.durum === "reddedildi" ? "Hocanın ret gerekçesi" : "Hocanın düzeltme isteği"}>
+          <p>{b.hoca_notu}</p>
+        </Kutu>
+      )}
 
       {b.hocaya_isaretli && (
         <Kutu renk="uyari" baslik="Başvurun hocana işaretli gitti">

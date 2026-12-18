@@ -1,8 +1,11 @@
 // Öğrencinin ana sayfası: sıradaki iş, başvurunun beş adımı, staj özeti, telefon.
 import { useState, type FormEvent, type ReactNode } from "react";
-import { telefonDegistir, type Basvuru, type Donem, type Kullanici } from "../api";
+import { gecBasvuruIzniIste, telefonDegistir, type Basvuru, type Donem, type Kullanici } from "../api";
 import { gunAyHafta, gunSaat, tamTarih, tamTarihGun } from "../bicim";
-import { BELGE_ADI, bekleyenIzin, belgeHali, belgeSorunlari, genelSorunlar, OGRENCIDE, reddedilenIzin, type BelgeTuru, type Renk } from "../durum";
+import {
+  BELGE_ADI, bekleyenGecIzin, bekleyenIzin, belgeHali, belgeSorunlari, genelSorunlar, OGRENCIDE, reddedilenGecIzin,
+  reddedilenIzin, type BelgeTuru, type Renk,
+} from "../durum";
 import { useBasvuru } from "../kancalar";
 import { Kutu, Rozet, Yukleniyor } from "../ortak";
 import { ADRESLER, Bag } from "../yonlendirme";
@@ -38,6 +41,19 @@ function siradakiIs(b: Basvuru | null, donem: Donem | null): Is {
     };
   }
   const belgelere = { yazi: "Belgelere git", adres: ADRESLER.belgeler };
+  if (b.durum === "duzeltme_istendi") {
+    return {
+      baslik: "Hocan düzeltme istedi",
+      metin: `${b.hoca_notu ?? "Hocanın notuna bak."} Düzelttikten sonra başvurunu yeniden gönder.`,
+      dugme: belgelere,
+    };
+  }
+  if (bekleyenGecIzin(b)) {
+    return {
+      baslik: "Hocanın özel iznini bekliyorsun",
+      metin: "Başvuru dönemi kapandığı için hocandan özel izin istedin. Cevap gelince burada görürsün.",
+    };
+  }
   for (const tur of ["EK-1", "EK-2"] as BelgeTuru[]) {
     const hal = belgeHali(b, tur);
     if (hal.tur === "yok") {
@@ -68,10 +84,11 @@ function siradakiIs(b: Basvuru | null, donem: Donem | null): Is {
     if (hal.tur === "okunuyor") return { baslik: `${tur} okunuyor`, metin: "Birkaç saniye içinde sonuç burada görünecek." };
     if (hal.tur === "bekliyor") return { baslik: `${tur} okunmayı bekliyor`, metin: hal.aciklama };
   }
-  if (reddedilenIzin(b)) {
+  const red = reddedilenIzin(b);
+  if (red) {
     return {
       baslik: "Seçtiğin gün için izin verilmedi",
-      metin: "Pazartesi başlayan bir gün seç ya da hocanla görüş.",
+      metin: `${red.cevap_notu ? `Hocanın notu: ${red.cevap_notu} ` : ""}Pazartesi başlayan bir gün seç ya da hocanla görüş.`,
       dugme: { yazi: "Staj günlerini değiştir", adres: ADRESLER.gunler },
     };
   }
@@ -100,7 +117,7 @@ function siradakiIs(b: Basvuru | null, donem: Donem | null): Is {
 type Adim = { ad: string; aciklama: string; rozet: string; renk: Renk };
 
 function adimlar(b: Basvuru): Adim[] {
-  const izin = bekleyenIzin(b);
+  const izin = bekleyenIzin(b) ?? bekleyenGecIzin(b);
   const red = reddedilenIzin(b);
   const gunler: Adim = {
     ad: "Staj günleri",
@@ -129,6 +146,58 @@ function adimlar(b: Basvuru): Adim[] {
   const [rozet, renk] = hocaRozet[b.durum] ?? (gitti ? [b.durum_metni, "tamam"] : ["Sırada", "sade"]);
   return [gunler, belge("EK-1"), belge("EK-2"), ek3,
     { ad: "Hoca onayı", aciklama: "Gönderdikten sonra hocan inceler.", rozet, renk: renk as Renk }];
+}
+
+/** Başvuru dönemi kapandıysa hocadan özel izin isteme kutusu. */
+function GecIzin({ basvuru, degisti }: { basvuru: Basvuru; degisti: (b: Basvuru) => void }) {
+  const [acik, setAcik] = useState(false);
+  const [aciklama, setAciklama] = useState("");
+  const [hata, setHata] = useState("");
+  const [bekle, setBekle] = useState(false);
+  const red = reddedilenGecIzin(basvuru);
+
+  async function gonder(e: FormEvent) {
+    e.preventDefault();
+    if (!aciklama.trim()) {
+      setHata("Neden geç başvurduğunu kısaca yaz; hocan bunu görecek.");
+      return;
+    }
+    setBekle(true);
+    setHata("");
+    try {
+      degisti(await gecBasvuruIzniIste(basvuru.id, aciklama.trim()));
+    } catch (err) {
+      setHata((err as Error).message);
+      setBekle(false);
+    }
+  }
+
+  return (
+    <Kutu renk="uyari" baslik={red ? "Özel izin isteğin reddedildi" : "Başvuru dönemi kapandı"}>
+      <p>
+        {red
+          ? `${red.cevap_notu ? `Hocanın notu: ${red.cevap_notu} ` : ""}İstersen yeni bir açıklamayla yeniden isteyebilirsin.`
+          : "Başvurunu gönderebilmen için hocanın özel izin vermesi gerekiyor."}
+      </p>
+      {acik ? (
+        <form className="duzeltme" onSubmit={gonder} noValidate>
+          <label>
+            Neden geç başvuruyorsun?
+            <textarea rows={3} maxLength={500} value={aciklama} onChange={(e) => setAciklama(e.target.value)} autoFocus />
+          </label>
+          {hata && <Kutu renk="hata">{hata}</Kutu>}
+          <div className="dugmeler">
+            <button type="submit" className="dugme kucuk" disabled={bekle}>Hocana gönder</button>
+            <button type="button" className="ikincil kucuk" onClick={() => { setAcik(false); setHata(""); }}>Vazgeç</button>
+          </div>
+        </form>
+      ) : (
+        <div className="dugmeler">
+          <button type="button" className="dugme kucuk" onClick={() => setAcik(true)}>Özel izin iste</button>
+        </div>
+      )}
+    </Kutu>
+  );
 }
 
 function Telefon({ kullanici, degisti }: { kullanici: Kullanici; degisti: (k: Kullanici) => void }) {
@@ -179,18 +248,25 @@ function Telefon({ kullanici, degisti }: { kullanici: Kullanici; degisti: (k: Ku
 }
 
 export function AnaSayfa({ kullanici, kullaniciDegisti }: { kullanici: Kullanici; kullaniciDegisti: (k: Kullanici) => void }) {
-  const { donem, donemHatasi, basvuru, yukleniyor, hata } = useBasvuru();
+  const { donem, donemHatasi, basvuru, yukleniyor, hata, koy } = useBasvuru();
   if (yukleniyor) return <Yukleniyor />;
 
   const is = siradakiIs(basvuru, donem);
   const isyeri = basvuru?.belgeler["EK-1"]?.alanlar?.isyeri_adi?.deger;
   const degisebilir = basvuru && OGRENCIDE.has(basvuru.durum);
+  const gecIzinVerildi = !!basvuru && degisebilir && basvuru.izinler.some((i) => i.tur === "gec_basvuru" && i.durum === "onaylandi");
+  const gecIzinVar = !!basvuru && (basvuru.gec_basvuru_izni_istenebilir || gecIzinVerildi || !!bekleyenGecIzin(basvuru));
 
   return (
     <>
       {hata && <Kutu renk="hata" baslik="Başvurun yüklenemedi">{hata}</Kutu>}
       {donemHatasi && <Kutu renk="uyari" baslik="Başvuru dönemi bilgisi alınamadı">{donemHatasi}</Kutu>}
-      {donem && !donem.acik && (
+      {gecIzinVerildi && (
+        <Kutu renk="tamam" baslik="Hocan özel izin verdi">
+          <p>Başvuru dönemi kapanmış olsa da başvurunu gönderebilirsin.</p>
+        </Kutu>
+      )}
+      {donem && !donem.acik && !gecIzinVar && (
         <Kutu renk="uyari" baslik="Başvuru dönemi kapalı">
           <p>
             {donem.acilis
@@ -200,6 +276,7 @@ export function AnaSayfa({ kullanici, kullaniciDegisti }: { kullanici: Kullanici
           </p>
         </Kutu>
       )}
+      {basvuru?.gec_basvuru_izni_istenebilir && <GecIzin basvuru={basvuru} degisti={koy} />}
       {!hata && (
         <section className="siradaki" aria-labelledby="siradaki-baslik">
           <div>

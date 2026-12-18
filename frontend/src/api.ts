@@ -7,14 +7,18 @@ export type Kullanici = {
   ogrenci_no: string | null;
   telefon: string | null;
   rol: string;
+  /** Menüde görünen rol: Öğrenci, Komisyon başkanı, Danışman, Staj bürosu */
+  rol_metni: string;
   profil_eksik: boolean;
 };
+
+export const HOCA_ROLLERI = ["baskan", "danisman", "buro"];
 
 export type Profil = { ad_soyad: string; ogrenci_no: string; telefon: string };
 
 export type OkumaDurumu = "sirada" | "okunuyor" | "okundu" | "okuma_bekliyor" | "hata";
 
-export type Alan = { etiket: string; deger: string | null; okunan: string | null; durum: string; duzeltildi: boolean };
+export type Alan = { etiket: string; deger: string | null; okunan: string | null; durum: string; duzeltildi: boolean; gizli?: boolean };
 export type Isaret = { etiket: string; deger: string | null; okunan: string | null; duzeltildi: boolean };
 
 export type BelgeBilgisi = {
@@ -42,7 +46,7 @@ export type Kontrol = {
   dikkat: boolean;
 };
 
-export type Izin = { tur: string; istenen_gun: string | null; durum: string; aciklama: string | null };
+export type Izin = { tur: string; istenen_gun: string | null; durum: string; aciklama: string | null; cevap_notu: string | null };
 
 export type BasvuruOzeti = {
   id: number;
@@ -58,6 +62,8 @@ export type BasvuruOzeti = {
   son_teslim: string | null;
   eksik_sayisi: number;
   gonderim_zamani: string | null;
+  /** Hoca düzeltme istediyse ya da reddettiyse yazdığı gerekçe */
+  hoca_notu: string | null;
 };
 
 export type Basvuru = BasvuruOzeti & {
@@ -71,6 +77,7 @@ export type Basvuru = BasvuruOzeti & {
   engeller: string[];
   hocaya_isaretli: boolean;
   duzeltilen_bilgiler: { belge: string; alan: string; okunan: string | null; duzeltilen: string | null }[];
+  gec_basvuru_izni_istenebilir: boolean;
 };
 
 export type Donem = {
@@ -205,6 +212,8 @@ export type Ek3Hucresi = {
   sari: boolean;
   duzeltildi: boolean;
   belge_hazir: boolean;
+  /** TC ve IBAN: değer gizlenmiş gelir, düzeltme kutusu boş açılır. */
+  gizli?: boolean;
 };
 
 export type Ek3 = {
@@ -220,6 +229,9 @@ export const ek3Getir = (id: number) => al<Ek3>(`/api/basvurular/${id}/ek3`);
 export const onayVer = (id: number) => istek<Basvuru>(`/api/basvurular/${id}/onay`);
 export const gonder = (id: number) => istek<Basvuru>(`/api/basvurular/${id}/gonder`);
 
+export const gecBasvuruIzniIste = (id: number, aciklama: string) =>
+  istek<Basvuru>(`/api/basvurular/${id}/gec-basvuru-izni`, { aciklama });
+
 export const belgeAdresi = (belgeId: number) => `/api/belgeler/${belgeId}/dosya`;
 export const bosFormAdresi = (tur: "EK-1" | "EK-2") => `/api/bos-formlar/${tur}`;
 
@@ -228,3 +240,85 @@ export async function guncelBasvuru(): Promise<Basvuru | null> {
   const liste = (await basvurularim()).filter((b) => b.durum !== "iptal");
   return liste.length ? basvuruGetir(liste[liste.length - 1].id) : null;
 }
+
+// --- hoca ---
+
+export type HocaSatiri = {
+  id: number;
+  ogrenci: { ad_soyad: string | null; ogrenci_no: string | null };
+  donem: { id: number; yil: number; staj_turu: string };
+  kacinci_staj: number;
+  baslangic: string;
+  bitis: string;
+  cumartesi: boolean;
+  isyeri: string | null;
+  durum: string;
+  durum_metni: string;
+  gonderim_zamani: string | null;
+  isaretli: boolean;
+  dikkat: string[];
+  rutin: string[];
+};
+
+export type HocaListesi = {
+  sekme: string;
+  sekmeler: { ad: string; metin: string; sayi: number }[];
+  donemler: { id: number; yil: number; staj_turu: string; acilis: string | null; kapanis: string | null }[];
+  basvurular: HocaSatiri[];
+  karar_verebilir: boolean;
+};
+
+export type HocaIzni = {
+  id: number;
+  tur: string;
+  tur_metni: string;
+  durum: string;
+  istenen_gun: string | null;
+  aciklama: string | null;
+  olusturma: string;
+  cevap_notu: string | null;
+  cevap_zamani: string | null;
+  cevaplayan: string | null;
+  ogrenci: { ad_soyad: string | null; ogrenci_no: string | null };
+  basvuru: { id: number; baslangic: string; bitis: string; durum_metni: string } | null;
+};
+
+export type GecmisKaydi = {
+  islem: string;
+  eski: string | null;
+  yeni: string | null;
+  neden: string | null;
+  zaman: string;
+  kim: string;
+  rol: string | null;
+};
+
+export type Inceleme = Omit<Basvuru, "belgeler" | "izinler"> & {
+  belgeler: Record<"EK-1" | "EK-2", (BelgeBilgisi & { mime_turu: string }) | null>;
+  ogrenci: { ad_soyad: string | null; ogrenci_no: string | null; eposta: string; telefon: string | null };
+  donem: { id: number; yil: number; staj_turu: string };
+  ek3: Omit<Ek3, "onay">;
+  gecmis: GecmisKaydi[];
+  belge_acabilir: boolean;
+  karar_verebilir: boolean;
+  izinler: HocaIzni[];
+};
+
+export type Karar = "onayla" | "duzeltme" | "reddet";
+
+export function hocaBasvurulari(suzgec: { sekme: string; ogrenci: string; donem_id: string }) {
+  const p = new URLSearchParams({ sekme: suzgec.sekme });
+  if (suzgec.ogrenci.trim()) p.set("ogrenci", suzgec.ogrenci.trim());
+  if (suzgec.donem_id) p.set("donem_id", suzgec.donem_id);
+  return al<HocaListesi>(`/api/hoca/basvurular?${p}`);
+}
+
+export const basvuruIncele = (id: number) => al<Inceleme>(`/api/hoca/basvurular/${id}`);
+
+export const kararVer = (id: number, karar: Karar, gerekce: string | null) =>
+  istek<Inceleme>(`/api/hoca/basvurular/${id}/karar`, { karar, gerekce });
+
+export const hocaIzinleri = (durum = "bekliyor") => al<HocaIzni[]>(`/api/hoca/izinler?durum=${durum}`);
+
+export const izinCevapla = (id: number, karar: "onayla" | "reddet", not: string | null) =>
+  istek<HocaIzni>(`/api/hoca/izinler/${id}/cevap`, { karar, not });

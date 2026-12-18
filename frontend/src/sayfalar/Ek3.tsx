@@ -93,7 +93,7 @@ function Satir({ hucre, basvuruId, koy, kilitli }: {
       Geri al
     </button>
   ) : (
-    <button type="button" className="ikincil kucuk" onClick={() => { setYeni(hucre.deger ?? ""); setAcik(true); }}
+    <button type="button" className="ikincil kucuk" onClick={() => { setYeni(hucre.gizli ? "" : hucre.deger ?? ""); setAcik(true); }}
       aria-label={`${hucre.baslik} bilgisini düzelt`}>
       Düzelt
     </button>

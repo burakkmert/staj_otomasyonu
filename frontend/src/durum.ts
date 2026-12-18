@@ -93,3 +93,10 @@ export function okumaSuruyor(b: Basvuru): boolean {
 export const bekleyenIzin = (b: Basvuru) => b.izinler.find((i) => i.tur === "farkli_gun" && i.durum === "bekliyor");
 export const reddedilenIzin = (b: Basvuru) =>
   b.izinler.find((i) => i.tur === "farkli_gun" && i.durum === "reddedildi" && i.istenen_gun === b.baslangic);
+
+/** Geç başvuru (özel izin) isteği: bekleyen ve reddedilen. */
+export const bekleyenGecIzin = (b: Basvuru) => b.izinler.find((i) => i.tur === "gec_basvuru" && i.durum === "bekliyor");
+export const reddedilenGecIzin = (b: Basvuru) =>
+  !b.izinler.some((i) => i.tur === "gec_basvuru" && i.durum !== "reddedildi" && i.durum !== "iptal")
+    ? b.izinler.find((i) => i.tur === "gec_basvuru" && i.durum === "reddedildi")
+    : undefined;
