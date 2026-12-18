@@ -489,3 +489,76 @@ export const maddeEkle = (donemId: number, belge: string, aciklama: string) =>
 export const geriAlOnizle = (gecmisId: number) => istek<Onizleme>(`/api/yonetim/gecmis/${gecmisId}/geri-al/onizle`);
 export const geriAl = (gecmisId: number) =>
   istek<{ gecmis_id: number; etkilenen: number }>(`/api/yonetim/gecmis/${gecmisId}/geri-al`);
+
+// --- portal ve chatbot ---
+
+export type Duyuru = {
+  id: number;
+  baslik: string;
+  metin: string;
+  acik: boolean;
+  olusturma: string;
+  guncelleme: string | null;
+  kapanis: string | null;
+};
+
+export type PortalFormu = {
+  tur: string;
+  aciklama: string;
+  adres: string;
+  dokuman_no: string | null;
+  revizyon_no: string | null;
+  revizyon_tarihi: string | null;
+};
+
+export type Portal = {
+  duyurular: Duyuru[];
+  donem: { yil: number; acilis: string | null; kapanis: string | null; acik: boolean; en_erken_baslangic: string | null } | null;
+  formlar: PortalFormu[];
+  /** Staj süreci sayfasındaki sayılar (dönemin ayarları) */
+  sayilar: Partial<Record<string, number>>;
+  /** Panelde açılıp kapanan şartlar: ek2, staj_defteri, vlog, banka_dekontu, sicil_fisi */
+  sartlar: Record<string, boolean>;
+};
+
+export const portalGetir = () => al<Portal>("/api/portal");
+
+export type SoruKaynagi = { kaynak: string; kaynak_adi: string; bolum: string };
+
+export type Soru = {
+  id: number;
+  soru: string;
+  durum: "cevaplandi" | "hocada" | "hoca_cevapladi";
+  durum_metni: string;
+  cevap: string | null;
+  cevaplayan: "chatbot" | "komisyon" | null;
+  kaynaklar: SoruKaynagi[];
+  olusturma: string;
+  cevap_zamani: string | null;
+};
+
+export type SoruCevabi = Soru & { mesaj: string | null; girisli: boolean };
+
+export const soruSor = (soru: string) => istek<SoruCevabi>("/api/sohbet/sor", { soru });
+export const sorularim = () => al<Soru[]>("/api/sohbet/sorularim");
+
+export type HocaSorusu = Soru & {
+  soran: string | null;
+  neden: string | null;
+  neden_metni: string | null;
+  chatbot_cevabi: string | null;
+  bakilan_bolumler: { kaynak_adi: string; bolum: string }[];
+  hoca_cevabi: string | null;
+  kaynak_olsun: boolean;
+};
+
+export const hocaSorulari = (durum: string) =>
+  al<{ sorular: HocaSorusu[]; bekleyen: number }>(`/api/hoca/sorular?durum=${durum}`);
+export const soruCevapla = (id: number, cevap: string, kaynakOlsun: boolean) =>
+  istek<HocaSorusu>(`/api/hoca/sorular/${id}/cevap`, { cevap, kaynak_olsun: kaynakOlsun });
+
+export const duyurulariGetir = () => al<Duyuru[]>("/api/yonetim/duyurular");
+export const duyuruEkle = (baslik: string, metin: string) => istek<Duyuru>("/api/yonetim/duyurular", { baslik, metin });
+export const duyuruDuzenle = (id: number, baslik: string, metin: string) =>
+  istek<Duyuru>(`/api/yonetim/duyurular/${id}`, { baslik, metin }, "PUT");
+export const duyuruKapat = (id: number) => istek<Duyuru>(`/api/yonetim/duyurular/${id}/kapat`);

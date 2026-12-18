@@ -14,9 +14,9 @@ export type MenuOgesi = {
 };
 
 export const MENU: MenuOgesi[] = [
-  { ad: "Ana sayfa", adres: "/", kimin: "herkes", hazir: false },
-  { ad: "Staj süreci", adres: "/staj-sureci", kimin: "herkes", hazir: false },
-  { ad: "Soru sor", adres: "/soru-sor", kimin: "herkes", hazir: false },
+  { ad: "Ana sayfa", adres: ADRESLER.portal, kimin: "herkes", hazir: true },
+  { ad: "Staj süreci", adres: ADRESLER.stajSureci, kimin: "herkes", hazir: true },
+  { ad: "Soru sor", adres: ADRESLER.soruSor, kimin: "herkes", hazir: true },
   { ad: "Bize ulaşın", adres: ADRESLER.bizeUlasin, kimin: "herkes", hazir: true },
 
   { ad: "Başvurum", adres: ADRESLER.anaSayfa, kimin: "ogrenci", hazir: true },
@@ -26,6 +26,7 @@ export const MENU: MenuOgesi[] = [
 
   { ad: "Başvurular", adres: ADRESLER.hocaBasvurular, kimin: "hoca", hazir: true },
   { ad: "Toplu işlem", adres: ADRESLER.topluIslem, kimin: "hoca", roller: ["baskan", "buro"], hazir: true },
+  { ad: "Sorular", adres: ADRESLER.hocaSorular, kimin: "hoca", hazir: true },
   { ad: "Yönetim paneli", adres: ADRESLER.yonetim, kimin: "baskan", hazir: true },
 ];
 

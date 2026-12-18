@@ -8,6 +8,7 @@ import {
 } from "../../api";
 import { gunSaat } from "../../bicim";
 import { Kutu, Rozet, Yukleniyor } from "../../ortak";
+import { Duyurular } from "./Duyurular";
 
 const TURLER: Record<string, string> = { yaz: "yaz", donem_ici: "dönem içi" };
 
@@ -394,6 +395,8 @@ export function YonetimPaneli() {
             onizle={(deger) => onizle({ tur: "ayar", anahtar: `form_surumleri:${f.form}`, deger })} />
         ))}
       </section>
+
+      <Duyurular />
 
       <section className="kart tablo" aria-labelledby="p-gecmis">
         <div className="kart-basi"><h2 id="p-gecmis">Son değişiklikler</h2></div>
