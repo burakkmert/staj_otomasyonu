@@ -241,6 +241,35 @@ function DenetimRaporu({ rapor }: { rapor: DenetimMaddesi[] }) {
   );
 }
 
+function Bildirimler({ veri }: { veri: IncelemeVerisi }) {
+  return (
+    <section className="kart" aria-labelledby="bildirim-baslik">
+      <h2 id="bildirim-baslik">Giden bildirimler</h2>
+      {veri.bildirimler.length === 0 ? (
+        <p className="soluk">Bu başvuru için öğrenciye henüz mesaj gitmedi.</p>
+      ) : (
+        <ol className="gecmis">
+          {veri.bildirimler.map((b) => (
+            <li key={b.id}>
+              <div className="soluk kucuk-yazi">
+                {gunSaat(b.gonderim ?? b.olusturma)} · {b.kanal_metni}{b.yedek && ` (${b.yedek})`}
+              </div>
+              <div className="bildirim-basi">
+                <b>{b.tur_metni}</b>
+                {b.durum !== "gonderildi" && <Rozet renk={b.durum === "hata" ? "hata" : "sade"}>{b.durum_metni}</Rozet>}
+              </div>
+              <details>
+                <summary className="kucuk-yazi">{b.konu}</summary>
+                <p className="duz-metin kucuk-yazi">{b.metin}</p>
+              </details>
+            </li>
+          ))}
+        </ol>
+      )}
+    </section>
+  );
+}
+
 function Gecmis({ veri }: { veri: IncelemeVerisi }) {
   return (
     <section className="kart" aria-labelledby="gecmis-baslik">
@@ -335,6 +364,7 @@ export function Inceleme({ id }: { id: number }) {
             </details>
           </section>
           <DenetimRaporu rapor={veri.denetim_raporu} />
+          <Bildirimler veri={veri} />
           <Gecmis veri={veri} />
         </div>
       </div>

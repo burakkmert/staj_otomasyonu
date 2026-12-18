@@ -1,6 +1,6 @@
 // Öğrencinin ana sayfası: sıradaki iş, başvurunun beş adımı, staj özeti, telefon.
 import { useState, type FormEvent, type ReactNode } from "react";
-import { gecBasvuruIzniIste, telefonDegistir, type Basvuru, type Donem, type Kullanici } from "../api";
+import { gecBasvuruIzniIste, telefonDegistir, whatsappIzni, type Basvuru, type Donem, type Kullanici } from "../api";
 import { gunAyHafta, gunSaat, tamTarih, tamTarihGun } from "../bicim";
 import {
   BELGE_ADI, bekleyenGecIzin, bekleyenIzin, belgeHali, belgeSorunlari, genelSorunlar, OGRENCIDE, reddedilenGecIzin,
@@ -218,6 +218,16 @@ function Telefon({ kullanici, degisti }: { kullanici: Kullanici; degisti: (k: Ku
     }
   }
 
+  async function whatsappDegistir(izin: boolean) {
+    setHata("");
+    try {
+      degisti(await whatsappIzni(izin));
+      setMesaj(izin ? "Bildirimler WhatsApp'tan gelecek." : "Bildirimler e-postana gelecek.");
+    } catch (err) {
+      setHata((err as Error).message);
+    }
+  }
+
   return (
     <section className="kart" aria-labelledby="telefon-baslik">
       <h2 id="telefon-baslik">İletişim</h2>
@@ -225,8 +235,16 @@ function Telefon({ kullanici, degisti }: { kullanici: Kullanici; degisti: (k: Ku
         <div><dt>Cep telefonu</dt><dd className="bolunmez">{kullanici.telefon}</dd></div>
         <div><dt>E-posta</dt><dd className="bolunmez">{kullanici.eposta}</dd></div>
         <div><dt>Öğrenci numarası</dt><dd>{kullanici.ogrenci_no}</dd></div>
+        <div><dt>Bildirimler</dt><dd>{kullanici.whatsapp_izni ? "WhatsApp" : "E-posta"}</dd></div>
       </dl>
-      {mesaj && <Kutu renk="tamam">{mesaj}</Kutu>}
+      <label className="onay-kutusu">
+        <input type="checkbox" checked={kullanici.whatsapp_izni} onChange={(e) => void whatsappDegistir(e.target.checked)} />
+        <span>
+          Bildirimler WhatsApp'tan gelsin
+          <small>İşaretli değilse ya da komisyon WhatsApp'ı kapattıysa mesajlar e-postana gider.</small>
+        </span>
+      </label>
+      <div aria-live="polite">{mesaj && <Kutu renk="tamam">{mesaj}</Kutu>}</div>
       {acik ? (
         <form onSubmit={gonder} className="dikey">
           <label>

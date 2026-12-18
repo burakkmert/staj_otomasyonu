@@ -577,6 +577,8 @@ main { padding-bottom: 88px; }
   .formlar li { flex-wrap: wrap; }
 }
 
+.bildirim-basi { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
 /* Hareketi azalt ayarı açıksa geçiş ve kayma yok. */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }

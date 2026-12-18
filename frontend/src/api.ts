@@ -6,6 +6,8 @@ export type Kullanici = {
   ad_soyad: string | null;
   ogrenci_no: string | null;
   telefon: string | null;
+  /** Öğrenci WhatsApp'tan bildirim almayı kabul etti mi (yoksa e-posta gider) */
+  whatsapp_izni: boolean;
   rol: string;
   /** Menüde görünen rol: Öğrenci, Komisyon başkanı, Danışman, Staj bürosu */
   rol_metni: string;
@@ -14,7 +16,7 @@ export type Kullanici = {
 
 export const HOCA_ROLLERI = ["baskan", "danisman", "buro"];
 
-export type Profil = { ad_soyad: string; ogrenci_no: string; telefon: string };
+export type Profil = { ad_soyad: string; ogrenci_no: string; telefon: string; whatsapp_izni: boolean };
 
 export type OkumaDurumu = "sirada" | "okunuyor" | "okundu" | "okuma_bekliyor" | "hata";
 
@@ -178,6 +180,8 @@ export const profilDoldur = (profil: Profil) => istek<Kullanici>("/api/ben/profi
 
 export const telefonDegistir = (telefon: string) => istek<Kullanici>("/api/ben/telefon", { telefon }, "PUT");
 
+export const whatsappIzni = (izin: boolean) => istek<Kullanici>("/api/ben/whatsapp", { izin }, "PUT");
+
 // --- başvuru ---
 
 export const basvuruDonemi = () => al<Donem>("/api/basvuru-donemi");
@@ -305,6 +309,25 @@ export type Inceleme = Omit<Basvuru, "belgeler" | "izinler"> & {
   belge_acabilir: boolean;
   karar_verebilir: boolean;
   izinler: HocaIzni[];
+  bildirimler: GidenBildirim[];
+};
+
+/** Öğrenciye bu başvuru için giden mesaj (yeniden eskiye) */
+export type GidenBildirim = {
+  id: number;
+  tur: string;
+  tur_metni: string;
+  kanal: "eposta" | "whatsapp";
+  kanal_metni: string;
+  durum: "bekliyor" | "gonderildi" | "hata";
+  durum_metni: string;
+  konu: string;
+  metin: string;
+  gun: string;
+  olusturma: string;
+  gonderim: string | null;
+  hatirlatma: number | null;
+  yedek: string | null;
 };
 
 export type DenetimMaddesi = {
