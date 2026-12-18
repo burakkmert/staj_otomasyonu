@@ -1,6 +1,9 @@
 // Öğrencinin baştan sona başvurusu, üç örnek formla (ornek_formlar/beklenen.json).
 import { expect, test, type Page } from "@playwright/test";
-import { gunleriSec, girisYap, hocaGirisi, kart, onaylaVeGonder, yatayKaydirmaYok, yukle } from "./yardimci";
+import {
+  bildirimTuru, bugunuAyarla, gunleriSec, girisYap, hocaGirisi, kart, onaylaVeGonder, postaBekle, postalar,
+  yatayKaydirmaYok, yukle,
+} from "./yardimci";
 
 test.describe.configure({ mode: "serial" });
 
@@ -337,5 +340,61 @@ test.describe("komisyon başkanı", () => {
     await ikinci.goto("/");
     await expect(ikinci.getByText("Şu an duyuru yok.")).toBeVisible();
     await ikinci.close();
+  });
+
+  test("başkan düzeltme isteyince öğrenciye gerekçeyle mesaj gider, incelemede görünür", async ({ request }) => {
+    const gerekce = "İşyeri adresini posta koduyla birlikte yaz.";
+    await page.goto("/hoca/basvurular");
+    await page.getByRole("link", { name: "Ege Örnekçi başvurusunu incele" }).first().click();
+    await page.getByRole("button", { name: "Düzeltme iste" }).click();
+    await page.getByLabel("Öğrenci neyi düzeltsin? (zorunlu)").fill(gerekce);
+    await page.getByRole("button", { name: "Öğrenciye gönder" }).click();
+    await expect(page.getByText("Düzeltme istendi; öğrenci gerekçeni görecek.")).toBeVisible();
+
+    const posta = await postaBekle(request, "ogrenci2@ornek.test", "Staj başvurunda düzeltme istendi");
+    expect(posta.metin).toContain(`"${gerekce}"`);
+    expect(posta.metin).not.toMatch(/TR\d{2}/);           // IBAN yok
+
+    await page.reload();
+    const bolum = page.getByRole("region", { name: "Giden bildirimler" });
+    await expect(bolum.getByText("Karar: düzeltme")).toBeVisible();
+    await expect(bolum.getByText("E-posta").first()).toBeVisible();
+    await yatayKaydirmaYok(page);
+  });
+});
+
+test.describe("bildirim: e-postalar posta kutusuna düşüyor, dışarı çıkmıyor", () => {
+  const OGRENCI = "ogrenci4@ornek.test";
+  const TC_04 = "10000075250";       // EK-1_04 formundaki uydurma TC (beklenen.json)
+
+  test.afterAll(async ({ request }) => {
+    await bugunuAyarla(request, "2027-06-01");
+  });
+
+  test("eksikle çıkan öğrenciye tek mesaj gider, 2 gün sonra hatırlatma gelir", async ({ page, request }) => {
+    await girisYap(page, OGRENCI);
+    await gunleriSec(page, "26 Temmuz", false);
+    await yukle(page, "EK-1 kabul formu", "EK-1 dosyası seç", "EK-1_04_dogum_tarihi_bos.pdf");
+    await expect(kart(page, "EK-1 kabul formu").getByText("Düzeltme gerekiyor", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Çıkış yap" }).click();
+    await expect(page).toHaveURL(/\/giris/);
+
+    const ilk = await postaBekle(request, OGRENCI, "Staj başvurunda eksik var");
+    expect(ilk.metin).toContain("Merhaba Barış Hayalioğlu,");
+    expect(ilk.metin).toContain("Başvurunda şunlar henüz tamam değil:");
+    expect(ilk.metin).toContain("Doğum tarihi");
+    expect(ilk.metin).toContain("EK-3'ü okuyup onay kutusunu işaretlemelisin.");
+    expect(ilk.metin).not.toContain(TC_04);
+    expect(await postalar(request, OGRENCI)).toHaveLength(1);
+
+    // Bir gün sonra hatırlatma yok, iki gün sonra birinci hatırlatma
+    await bugunuAyarla(request, "2027-06-02");
+    await bildirimTuru(request);
+    expect(await postalar(request, OGRENCI)).toHaveLength(1);
+    await bugunuAyarla(request, "2027-06-03");
+    await bildirimTuru(request);
+    const hatirlatma = await postaBekle(request, OGRENCI, "Hatırlatma (1/3): Staj başvurunda eksik var");
+    expect(hatirlatma.metin).toContain("Doğum tarihi");
+    expect(hatirlatma.metin).not.toContain(TC_04);
   });
 });

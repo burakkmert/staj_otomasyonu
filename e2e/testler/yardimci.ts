@@ -1,6 +1,6 @@
 // Senaryoların ortak adımları. Bütün hesaplar ve belgeler uydurmadır (ornek_formlar/).
 import path from "node:path";
-import { expect, type Page } from "@playwright/test";
+import { expect, type APIRequestContext, type Page } from "@playwright/test";
 
 const ORNEK_FORMLAR = process.env.ORNEK_FORMLAR ?? path.resolve("../ornek_formlar");
 // docker-compose.e2e.yml'deki E2E_GIRIS_KODU ile aynı
@@ -68,4 +68,45 @@ export async function hocaGirisi(page: Page, eposta: string) {
   await page.getByLabel("6 haneli kod").fill(GIRIS_KODU);
   await page.getByRole("button", { name: "Giriş yap" }).click();
   await expect(page).toHaveURL(/\/hoca\/basvurular$/);
+}
+
+// --- posta kutusu (docker-compose.e2e.yml'deki mailpit-e2e) -------------------------------
+
+const POSTA_KUTUSU = process.env.POSTA_KUTUSU ?? "http://localhost:8026";
+const API = process.env.API ?? "http://localhost:5174";
+
+export type Posta = { alici: string; konu: string; metin: string };
+
+/** Mailpit'in yakaladığı postalar (giriş kodu postaları hariç), eskiden yeniye. */
+export async function postalar(request: APIRequestContext, alici: string): Promise<Posta[]> {
+  const liste = await (await request.get(`${POSTA_KUTUSU}/api/v1/messages?limit=200`)).json();
+  const sonuc: Posta[] = [];
+  for (const m of [...liste.messages].reverse()) {
+    if (m.Subject === "Staj Portalı giriş kodun" || m.To[0]?.Address !== alici) continue;
+    const ayrinti = await (await request.get(`${POSTA_KUTUSU}/api/v1/message/${m.ID}`)).json();
+    sonuc.push({ alici, konu: m.Subject, metin: ayrinti.Text });
+  }
+  return sonuc;
+}
+
+/** Bu konulu posta gelene kadar bekler, postayı verir. */
+export async function postaBekle(request: APIRequestContext, alici: string, konu: string): Promise<Posta> {
+  let bulunan: Posta | undefined;
+  await expect.poll(async () => {
+    bulunan = (await postalar(request, alici)).find((p) => p.konu === konu);
+    return bulunan !== undefined;
+  }, { message: `${alici} adresine "${konu}" postası gelmeli` }).toBe(true);
+  return bulunan!;
+}
+
+/** Geliştirme ucu: sistemin "bugün"ünü değiştirir. */
+export async function bugunuAyarla(request: APIRequestContext, bugun: string) {
+  expect((await request.put(`${API}/api/gelistirme/bugun`, { data: { bugun } })).ok()).toBe(true);
+}
+
+/** Geliştirme ucu: zamanlayıcıyı beklemeden bir bildirim turu çalıştırır. */
+export async function bildirimTuru(request: APIRequestContext) {
+  const cevap = await request.post(`${API}/api/gelistirme/bildirim-turu`);
+  expect(cevap.ok()).toBe(true);
+  return cevap.json();
 }
