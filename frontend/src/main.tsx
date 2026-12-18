@@ -1,177 +1,110 @@
-import { StrictMode, useEffect, useState, type FormEvent } from "react";
+import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { ben, cikis, kodGir, kodIste, profilDoldur, telefonDegistir, type Kullanici } from "./api";
+import { ApiHatasi, ben, cikis, OTURUM_BITTI, type Kullanici } from "./api";
+import { Cerceve, Kutu, SayfaBasi } from "./ortak";
+import { AnaSayfa } from "./sayfalar/AnaSayfa";
+import { Belgeler } from "./sayfalar/Belgeler";
+import { Giris, IlkGiris } from "./sayfalar/Giris";
+import { StajGunleri } from "./sayfalar/StajGunleri";
+import { ADRESLER, git, useAdres } from "./yonlendirme";
+import "./tema.css";
 import "./stil.css";
 
-const ROL_ADI: Record<string, string> = {
-  ogrenci: "Öğrenci",
-  baskan: "Komisyon başkanı",
-  danisman: "Danışman",
-  buro: "Staj bürosu",
-};
+const OGRENCI_SAYFALARI: string[] = [ADRESLER.anaSayfa, ADRESLER.gunler, ADRESLER.belgeler];
 
-function Giris({ girdi }: { girdi: (k: Kullanici) => void }) {
-  const [eposta, setEposta] = useState("");
-  const [kod, setKod] = useState("");
-  const [asama, setAsama] = useState<"eposta" | "kod">("eposta");
-  const [mesaj, setMesaj] = useState("");
-  const [hata, setHata] = useState("");
-
-  async function gonder(e: FormEvent) {
-    e.preventDefault();
-    setHata("");
-    try {
-      if (asama === "eposta") {
-        const c = await kodIste(eposta);
-        setMesaj(c.mesaj);
-        setAsama("kod");
-      } else {
-        await kodGir(eposta, kod);
-        girdi(await ben());
-      }
-    } catch (err) {
-      setHata((err as Error).message);
-    }
-  }
-
-  return (
-    <form className="kart" onSubmit={gonder}>
-      <h1>Staj Otomasyonu</h1>
-      <label>
-        Okul e-postası
-        <input
-          type="email"
-          value={eposta}
-          onChange={(e) => setEposta(e.target.value)}
-          disabled={asama === "kod"}
-          required
-          autoFocus
-        />
-      </label>
-      {asama === "kod" && (
-        <>
-          <p className="bilgi">{mesaj}</p>
-          <label>
-            6 haneli kod
-            <input
-              inputMode="numeric"
-              pattern="[0-9]{6}"
-              maxLength={6}
-              value={kod}
-              onChange={(e) => setKod(e.target.value)}
-              required
-              autoFocus
-            />
-          </label>
-        </>
-      )}
-      {hata && <p className="hata">{hata}</p>}
-      <button type="submit">{asama === "eposta" ? "Kod gönder" : "Giriş yap"}</button>
-      {asama === "kod" && (
-        <button type="button" className="ikincil" onClick={() => { setAsama("eposta"); setKod(""); setMesaj(""); }}>
-          E-postayı değiştir
-        </button>
-      )}
-    </form>
-  );
-}
-
-function IlkGiris({ kaydedildi }: { kaydedildi: (k: Kullanici) => void }) {
-  const [adSoyad, setAdSoyad] = useState("");
-  const [ogrenciNo, setOgrenciNo] = useState("");
-  const [telefon, setTelefon] = useState("");
-  const [hata, setHata] = useState("");
-
-  async function gonder(e: FormEvent) {
-    e.preventDefault();
-    setHata("");
-    try {
-      kaydedildi(await profilDoldur({ ad_soyad: adSoyad, ogrenci_no: ogrenciNo, telefon }));
-    } catch (err) {
-      setHata((err as Error).message);
-    }
-  }
-
-  return (
-    <form className="kart" onSubmit={gonder}>
-      <h1>İlk giriş</h1>
-      <p className="bilgi">Başvurularınızda kullanılacak bilgilerinizi girin.</p>
-      <label>
-        Ad soyad
-        <input value={adSoyad} onChange={(e) => setAdSoyad(e.target.value)} required autoFocus />
-      </label>
-      <label>
-        Öğrenci numarası
-        <input value={ogrenciNo} onChange={(e) => setOgrenciNo(e.target.value)} required />
-      </label>
-      <label>
-        Cep telefonu
-        <input type="tel" value={telefon} onChange={(e) => setTelefon(e.target.value)} required />
-      </label>
-      {hata && <p className="hata">{hata}</p>}
-      <button type="submit">Kaydet</button>
-    </form>
-  );
-}
-
-function Telefon({ kullanici, degisti }: { kullanici: Kullanici; degisti: (k: Kullanici) => void }) {
-  const [telefon, setTelefon] = useState(kullanici.telefon ?? "");
-  const [mesaj, setMesaj] = useState("");
-  const [hata, setHata] = useState("");
-
-  async function gonder(e: FormEvent) {
-    e.preventDefault();
-    setHata("");
-    setMesaj("");
-    try {
-      degisti(await telefonDegistir(telefon));
-      setMesaj("Telefon kaydedildi.");
-    } catch (err) {
-      setHata((err as Error).message);
-    }
-  }
-
-  return (
-    <form onSubmit={gonder} className="satir">
-      <label>
-        Cep telefonu
-        <input type="tel" value={telefon} onChange={(e) => setTelefon(e.target.value)} required />
-      </label>
-      <button type="submit">Telefonu kaydet</button>
-      {mesaj && <p className="bilgi">{mesaj}</p>}
-      {hata && <p className="hata">{hata}</p>}
-    </form>
-  );
+/** Girişten sonra dönülecek adres; yalnızca bilinen öğrenci sayfaları kabul edilir. */
+function donusAdresi(): string {
+  const sonra = new URLSearchParams(window.location.search).get("sonra");
+  return sonra && OGRENCI_SAYFALARI.includes(sonra) ? sonra : ADRESLER.anaSayfa;
 }
 
 function Uygulama() {
+  const adres = useAdres();
   const [kullanici, setKullanici] = useState<Kullanici | null>(null);
   const [yukleniyor, setYukleniyor] = useState(true);
+  const [baglantiHatasi, setBaglantiHatasi] = useState("");
+  const [girisUyarisi, setGirisUyarisi] = useState("");
 
   useEffect(() => {
-    ben().then(setKullanici).catch(() => setKullanici(null)).finally(() => setYukleniyor(false));
+    ben()
+      .then(setKullanici)
+      .catch((e) => {
+        setKullanici(null);
+        if (e instanceof ApiHatasi && e.durum !== 401) setBaglantiHatasi(e.message);
+      })
+      .finally(() => setYukleniyor(false));
   }, []);
 
+  // Oturum süresi dolunca herhangi bir istek 401 alır; kullanıcı giriş sayfasına döner.
+  useEffect(() => {
+    const bitti = () => {
+      setKullanici(null);
+      setGirisUyarisi("Oturumun sona erdi. Kaldığın yerden devam etmek için yeniden giriş yap.");
+    };
+    window.addEventListener(OTURUM_BITTI, bitti);
+    return () => window.removeEventListener(OTURUM_BITTI, bitti);
+  }, []);
+
+  // Adresi kullanıcının durumuna göre düzelt: giriş yoksa giriş sayfası, profil eksikse ilk giriş.
+  useEffect(() => {
+    if (yukleniyor || baglantiHatasi) return;
+    if (!kullanici) {
+      if (adres !== ADRESLER.giris) {
+        const sonra = OGRENCI_SAYFALARI.includes(adres) && adres !== ADRESLER.anaSayfa ? `?sonra=${encodeURIComponent(adres)}` : "";
+        git(ADRESLER.giris + sonra, true);
+      }
+    } else if (kullanici.profil_eksik) {
+      if (adres !== ADRESLER.ilkGiris) git(ADRESLER.ilkGiris, true);
+    } else if (adres === ADRESLER.giris || adres === ADRESLER.ilkGiris || !OGRENCI_SAYFALARI.includes(adres)) {
+      git(adres === ADRESLER.giris ? donusAdresi() : ADRESLER.anaSayfa, true);
+    }
+  }, [yukleniyor, baglantiHatasi, kullanici, adres]);
+
+  function girdi(k: Kullanici) {
+    setGirisUyarisi("");
+    setKullanici(k);
+  }
+
+  function cikisYap() {
+    cikis().finally(() => {
+      setKullanici(null);
+      git(ADRESLER.giris);
+    });
+  }
+
   if (yukleniyor) return null;
-  if (!kullanici) return <Giris girdi={setKullanici} />;
+  if (baglantiHatasi) {
+    return (
+      <main id="icerik" className="ortala">
+        <div className="kart">
+          <Kutu renk="hata" baslik="Sayfa açılamadı">{baglantiHatasi}</Kutu>
+          <button type="button" className="dugme" onClick={() => window.location.reload()}>Yeniden dene</button>
+        </div>
+      </main>
+    );
+  }
+  if (!kullanici) return <Giris girdi={girdi} uyari={girisUyarisi} />;
   if (kullanici.profil_eksik) return <IlkGiris kaydedildi={setKullanici} />;
 
+  if (kullanici.rol !== "ogrenci") {
+    return (
+      <Cerceve kullanici={kullanici} cikisYap={cikisYap}>
+        <SayfaBasi baslik="Bu sayfalar öğrenciler içindir">
+          Hesabın öğrenci hesabı olmadığı için başvuru ekranlarını açamazsın.
+        </SayfaBasi>
+      </Cerceve>
+    );
+  }
+
+  let sayfa;
+  if (adres === ADRESLER.gunler) sayfa = <StajGunleri />;
+  else if (adres === ADRESLER.belgeler) sayfa = <Belgeler />;
+  else sayfa = <AnaSayfa kullanici={kullanici} kullaniciDegisti={setKullanici} />;
+
   return (
-    <div className="kart">
-      <h1>Hoş geldiniz</h1>
-      <p>{kullanici.ad_soyad}</p>
-      <p className="bilgi">{kullanici.eposta} · {ROL_ADI[kullanici.rol] ?? kullanici.rol}</p>
-      {kullanici.rol === "ogrenci" && (
-        <>
-          <p className="bilgi">
-            Öğrenci no: {kullanici.ogrenci_no}. Ad soyad ve öğrenci numarası değiştirilemez;
-            düzeltme için komisyon başkanına başvurun.
-          </p>
-          <Telefon kullanici={kullanici} degisti={setKullanici} />
-        </>
-      )}
-      <button onClick={() => cikis().finally(() => setKullanici(null))}>Çıkış</button>
-    </div>
+    <Cerceve kullanici={kullanici} cikisYap={cikisYap}>
+      {sayfa}
+    </Cerceve>
   );
 }
 
