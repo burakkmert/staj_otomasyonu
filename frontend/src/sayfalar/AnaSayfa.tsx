@@ -1,7 +1,7 @@
 // Öğrencinin ana sayfası: sıradaki iş, başvurunun beş adımı, staj özeti, telefon.
 import { useState, type FormEvent, type ReactNode } from "react";
 import { telefonDegistir, type Basvuru, type Donem, type Kullanici } from "../api";
-import { gunAy, gunAyHafta, tamTarih } from "../bicim";
+import { gunAyHafta, gunSaat, tamTarih, tamTarihGun } from "../bicim";
 import { BELGE_ADI, bekleyenIzin, belgeHali, belgeSorunlari, genelSorunlar, OGRENCIDE, reddedilenIzin, type BelgeTuru, type Renk } from "../durum";
 import { useBasvuru } from "../kancalar";
 import { Kutu, Rozet, Yukleniyor } from "../ortak";
@@ -32,8 +32,9 @@ function siradakiIs(b: Basvuru | null, donem: Donem | null): Is {
     return {
       baslik: b.siradaki_adim ?? `Başvurun: ${b.durum_metni}`,
       metin: b.gonderim_zamani
-        ? `Başvurunu ${gunAy(b.gonderim_zamani)} tarihinde gönderdin. Artık değişiklik yapamazsın.`
+        ? `Başvurunu ${gunSaat(b.gonderim_zamani)} tarihinde gönderdin. Artık değişiklik yapamazsın.`
         : "Başvurun hocanda. Artık değişiklik yapamazsın.",
+      dugme: { yazi: "Başvurunun durumu", adres: ADRESLER.sonuc },
     };
   }
   const belgelere = { yazi: "Belgelere git", adres: ADRESLER.belgeler };
@@ -82,9 +83,17 @@ function siradakiIs(b: Basvuru | null, donem: Donem | null): Is {
   }
   const genel = genelSorunlar(b);
   if (genel.length) return { baslik: "Başvurun şu an gönderilemez", metin: genel[0].mesaj ?? genel[0].aciklama };
+  if (b.onay || !b.onay_gerekli) {
+    return {
+      baslik: "Başvurunu gönder",
+      metin: `EK-3'ü onayladın. Son adım başvurunu göndermek.${kapanis}`,
+      dugme: { yazi: "EK-3'e git", adres: ADRESLER.ek3 },
+    };
+  }
   return {
     baslik: "Belgelerin tamam",
     metin: `Sıradaki adım EK-3 bilgilerini kontrol edip onaylamak.${kapanis}`,
+    dugme: { yazi: "EK-3'ü kontrol et", adres: ADRESLER.ek3 },
   };
 }
 
@@ -105,9 +114,13 @@ function adimlar(b: Basvuru): Adim[] {
     return { ad: BELGE_ADI[tur], aciklama: h.aciklama, rozet: h.rozet, renk: h.renk };
   };
   const gitti = !OGRENCIDE.has(b.durum);
+  const belgelerTamam = belgeHali(b, "EK-1").tur === "tamam"
+    && ["tamam", "gerekmiyor"].includes(belgeHali(b, "EK-2").tur);
   const ek3: Adim = b.onay || gitti
     ? { ad: "EK-3 bilgi onayı", aciklama: "Onayladın", rozet: "Tamam", renk: "tamam" }
-    : { ad: "EK-3 bilgi onayı", aciklama: "Belgeler tamamlanınca açılır; onaylayınca başvurunu gönderirsin.", rozet: "Sırada", renk: "sade" };
+    : belgelerTamam
+      ? { ad: "EK-3 bilgi onayı", aciklama: "Bilgileri kontrol edip onayla, sonra başvurunu gönder.", rozet: "Onay bekliyor", renk: "uyari" }
+      : { ad: "EK-3 bilgi onayı", aciklama: "Belgeler tamamlanınca açılır; onaylayınca başvurunu gönderirsin.", rozet: "Sırada", renk: "sade" };
   const hocaRozet: Record<string, [string, Renk]> = {
     komisyonda: ["İnceleniyor", "bilgi"],
     duzeltme_istendi: ["Düzeltme istendi", "hata"],
@@ -221,6 +234,9 @@ export function AnaSayfa({ kullanici, kullaniciDegisti }: { kullanici: Kullanici
                 <div><dt>Başlama ve bitiş</dt><dd>{tamTarih(basvuru.baslangic)} – {tamTarih(basvuru.bitis)}</dd></div>
                 <div><dt>Cumartesi</dt><dd>{basvuru.cumartesi ? "Çalışılıyor" : "Çalışılmıyor"}</dd></div>
                 <div><dt>Durum</dt><dd>{basvuru.durum_metni}</dd></div>
+                {basvuru.son_teslim && (
+                  <div><dt>Defter ve vlog için son gün</dt><dd>{tamTarihGun(basvuru.son_teslim)}</dd></div>
+                )}
               </dl>
               {degisebilir && <Bag href={ADRESLER.gunler}>Staj günlerini değiştir</Bag>}
             </section>

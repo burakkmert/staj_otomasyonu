@@ -2,7 +2,7 @@
 // Her alan hatasında iki yol vardır: yeni belge yüklemek ya da "yanlış okunmuş" deyip doğrusunu yazmak.
 import { useId, useState, type ChangeEvent, type DragEvent, type FormEvent } from "react";
 import { belgeAdresi, belgeYukle, bosFormAdresi, duzeltmeYap, type Basvuru, type BelgeBilgisi, type Kontrol } from "../api";
-import { gunSaat, tamTarih } from "../bicim";
+import { gunSaat, okunur } from "../bicim";
 import { BELGE_ADI, belgeHali, belgeSorunlari, genelSorunlar, OGRENCIDE, type BelgeTuru } from "../durum";
 import { useBasvuru } from "../kancalar";
 import { Kutu, Rozet, SayfaBasi, Yukleniyor } from "../ortak";
@@ -19,18 +19,6 @@ const OZET_ALANLAR: Record<BelgeTuru, string[]> = {
 const BOLUNMEZ = new Set(["tc_kimlik_no", "eposta", "isyeri_eposta", "yetkili_eposta", "iban", "vergi_no"]);
 // Komisyonun dolduracağı yer öğrenciye gösterilmez.
 const GIZLI = new Set(["komisyon_onayi"]);
-const TARIH_ALANLARI = new Set(["staj_baslama", "staj_bitis", "dogum_tarihi", "ogrenci_onay_tarihi"]);
-
-/** Okunan değeri öğrencinin anlayacağı biçimde yazar: tarih, Evet/Hayır, Var/Yok. */
-function okunur(alan: string, deger: string): string {
-  if (TARIH_ALANLARI.has(alan) && /^\d{4}-\d{2}-\d{2}$/.test(deger)) return tamTarih(deger);
-  const kucuk = deger.trim().toLocaleLowerCase("tr");
-  if (kucuk === "e") return "Evet";
-  if (kucuk === "h") return "Hayır";
-  if (kucuk === "var") return "Var";
-  if (kucuk === "yok") return "Yok";
-  return deger;
-}
 
 type Yukleyici = (dosya: File) => Promise<void>;
 
@@ -362,9 +350,9 @@ export function Belgeler() {
       {ek2Goster ? (
         <BelgeKarti basvuru={basvuru} tur="EK-2" koy={koy} yenile={yenile} kilitli={kilitli} />
       ) : (
-        <section className="kart">
+        <section className="kart" aria-labelledby="ek2-baslik">
           <div className="kart-basi">
-            <h2>{BELGE_ADI["EK-2"]}</h2>
+            <h2 id="ek2-baslik">{BELGE_ADI["EK-2"]}</h2>
             <Rozet renk="sade">{belgeHali(basvuru, "EK-2").rozet}</Rozet>
           </div>
           <p className="soluk">{belgeHali(basvuru, "EK-2").aciklama}</p>

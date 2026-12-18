@@ -7,6 +7,8 @@ export const ADRESLER = {
   anaSayfa: "/basvurum",
   gunler: "/basvurum/staj-gunleri",
   belgeler: "/basvurum/belgeler",
+  ek3: "/basvurum/ek3",
+  sonuc: "/basvurum/sonuc",
 } as const;
 
 const DEGISTI = "adres-degisti";

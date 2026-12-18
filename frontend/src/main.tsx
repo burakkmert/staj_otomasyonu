@@ -4,13 +4,15 @@ import { ApiHatasi, ben, cikis, OTURUM_BITTI, type Kullanici } from "./api";
 import { Cerceve, Kutu, SayfaBasi } from "./ortak";
 import { AnaSayfa } from "./sayfalar/AnaSayfa";
 import { Belgeler } from "./sayfalar/Belgeler";
+import { Ek3Onayi } from "./sayfalar/Ek3";
 import { Giris, IlkGiris } from "./sayfalar/Giris";
+import { Sonuc } from "./sayfalar/Sonuc";
 import { StajGunleri } from "./sayfalar/StajGunleri";
 import { ADRESLER, git, useAdres } from "./yonlendirme";
 import "./tema.css";
 import "./stil.css";
 
-const OGRENCI_SAYFALARI: string[] = [ADRESLER.anaSayfa, ADRESLER.gunler, ADRESLER.belgeler];
+const OGRENCI_SAYFALARI: string[] = [ADRESLER.anaSayfa, ADRESLER.gunler, ADRESLER.belgeler, ADRESLER.ek3, ADRESLER.sonuc];
 
 /** Girişten sonra dönülecek adres; yalnızca bilinen öğrenci sayfaları kabul edilir. */
 function donusAdresi(): string {
@@ -99,6 +101,8 @@ function Uygulama() {
   let sayfa;
   if (adres === ADRESLER.gunler) sayfa = <StajGunleri />;
   else if (adres === ADRESLER.belgeler) sayfa = <Belgeler />;
+  else if (adres === ADRESLER.ek3) sayfa = <Ek3Onayi />;
+  else if (adres === ADRESLER.sonuc) sayfa = <Sonuc />;
   else sayfa = <AnaSayfa kullanici={kullanici} kullaniciDegisti={setKullanici} />;
 
   return (

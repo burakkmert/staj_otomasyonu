@@ -55,6 +55,7 @@ export type BasvuruOzeti = {
   durum_metni: string;
   siradaki_adim: string | null;
   donem_kapanis: string;
+  son_teslim: string | null;
   eksik_sayisi: number;
   gonderim_zamani: string | null;
 };
@@ -193,6 +194,31 @@ export function belgeYukle(id: number, tur: string, dosya: File) {
 
 export const duzeltmeYap = (id: number, belge: string, alan: string, deger: string | null) =>
   istek<Basvuru>(`/api/basvurular/${id}/duzeltme`, { belge, alan, deger }, "PUT");
+
+export type Ek3Hucresi = {
+  sutun: string;
+  baslik: string;
+  belge: string;
+  alan: string;
+  deger: string | null;
+  okunan: string | null;
+  sari: boolean;
+  duzeltildi: boolean;
+  belge_hazir: boolean;
+};
+
+export type Ek3 = {
+  ucretli: boolean;
+  ogrenci_bilgileri: Ek3Hucresi[];
+  isletme_bilgileri: Ek3Hucresi[];
+  sari_alanlar: string[];
+  tamam: boolean;
+  onay: { zaman: string } | null;
+};
+
+export const ek3Getir = (id: number) => al<Ek3>(`/api/basvurular/${id}/ek3`);
+export const onayVer = (id: number) => istek<Basvuru>(`/api/basvurular/${id}/onay`);
+export const gonder = (id: number) => istek<Basvuru>(`/api/basvurular/${id}/gonder`);
 
 export const belgeAdresi = (belgeId: number) => `/api/belgeler/${belgeId}/dosya`;
 export const bosFormAdresi = (tur: "EK-1" | "EK-2") => `/api/bos-formlar/${tur}`;

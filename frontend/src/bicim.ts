@@ -21,6 +21,9 @@ export const gunAyHafta = (iso: string) => `${gunAy(iso)} ${GUNLER[gunOku(iso).g
 /** 12 Temmuz 2027 */
 export const tamTarih = (iso: string) => `${gunAy(iso)} ${gunOku(iso).getFullYear()}`;
 
+/** 4 Ekim 2027 Pazartesi */
+export const tamTarihGun = (iso: string) => `${tamTarih(iso)} ${GUNLER[gunOku(iso).getDay()]}`;
+
 /** 12 Tem */
 export const kisaGunAy = (iso: string) => {
   const t = gunOku(iso);
@@ -32,4 +35,17 @@ export function gunSaat(zaman: string): string {
   const t = new Date(zaman);
   const dk = String(t.getMinutes()).padStart(2, "0");
   return `${t.getDate()} ${AYLAR[t.getMonth()]} ${t.getHours()}.${dk}`;
+}
+
+const TARIH_ALANLARI = new Set(["staj_baslama", "staj_bitis", "dogum_tarihi", "ogrenci_onay_tarihi"]);
+
+/** Okunan değeri öğrencinin anlayacağı biçimde yazar: tarih, Evet/Hayır, Var/Yok. */
+export function okunur(alan: string, deger: string): string {
+  if (TARIH_ALANLARI.has(alan) && /^\d{4}-\d{2}-\d{2}$/.test(deger)) return tamTarih(deger);
+  const kucuk = deger.trim().toLocaleLowerCase("tr");
+  if (kucuk === "e") return "Evet";
+  if (kucuk === "h") return "Hayır";
+  if (kucuk === "var") return "Var";
+  if (kucuk === "yok") return "Yok";
+  return deger;
 }
