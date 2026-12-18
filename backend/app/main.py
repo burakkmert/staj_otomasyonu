@@ -12,6 +12,8 @@ from app import okuma_isi, saat
 from app.basvuru_api import router as basvuru_router
 from app.giris import gecerli_kullanici, rol_gerekli, router as giris_router
 from app.hoca_api import ROL_METINLERI, router as hoca_router
+from app.toplu_api import router as toplu_router
+from app.panel_api import router as panel_router
 from app.modeller import Donem, Kullanici, Rol
 from app.veritabani import db_oturumu
 from app.yapilandirma import yapilandirma
@@ -30,6 +32,8 @@ app = FastAPI(title="Staj otomasyonu", lifespan=omur)
 app.include_router(giris_router)
 app.include_router(basvuru_router)
 app.include_router(hoca_router)
+app.include_router(toplu_router)
+app.include_router(panel_router)
 
 
 @app.get("/api/saglik")

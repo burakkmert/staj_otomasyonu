@@ -138,6 +138,26 @@ class AyarGecmisi(Taban):
     zaman: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+class PanelGecmisi(Taban):
+    """Yönetim panelindeki her değişiklik: kim, ne zaman, neyi değiştirdi; geri alınabilir.
+
+    tur: ayar, madde, madde_ekle, donem, takvim. anahtar: ayarın adı, madde no, "acilis"/"kapanis"
+    ya da takvim olayı."""
+
+    __tablename__ = "panel_gecmisi"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    donem_id: Mapped[int] = mapped_column(ForeignKey("donemler.id", ondelete="CASCADE"), index=True)
+    tur: Mapped[str] = mapped_column(String(20))
+    anahtar: Mapped[str] = mapped_column(String(100))
+    eski: Mapped[Any] = mapped_column(JSON, nullable=True)
+    yeni: Mapped[Any] = mapped_column(JSON, nullable=True)
+    etkilenen: Mapped[int] = mapped_column(Integer, default=0)      # durumu değişen başvuru sayısı
+    geri_alinan_id: Mapped[int | None] = mapped_column(ForeignKey("panel_gecmisi.id"))
+    degistiren_id: Mapped[int | None] = mapped_column(ForeignKey("kullanicilar.id"))
+    zaman: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 class AkademikTakvim(Taban):
     __tablename__ = "akademik_takvim"
     __table_args__ = (UniqueConstraint("akademik_yil", "olay"),)
