@@ -157,6 +157,8 @@ class Baglam:
     onay_kutusu_acik: bool = True
     gecerli_onay: bool = False
     teslim_en_az_gun: int = 20
+    # Kapalı şart (vlog, EK-2 ...) yüzünden duran kontroller
+    sartla_duran: frozenset[int] = frozenset()
     # PDF incelemesi, belge türüne göre: ayrı eklenmiş resim sayısı ve başka öğrencide de bulunanlar
     pdf_resimleri: dict[str, int] = field(default_factory=dict)
     tekrar_eden_resimler: dict[str, int] = field(default_factory=dict)
@@ -175,7 +177,9 @@ class Kontrolcu:
 
     def _acik(self, no: int) -> bool:
         m = self.maddeler.get(no)
-        return m is not None and (m.acik or m.sabit)
+        if m is None or (not m.sabit and no in self.b.sartla_duran):
+            return False
+        return m.acik or m.sabit
 
     def _kapali(self, no: int) -> bool:
         return not self._acik(no)

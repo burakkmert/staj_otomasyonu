@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from app import ayarlar, saat, sifreleme
 from app.gecerli import BELIRSIZ, GecerliBelge, gecerli_belge
-from app.kontrol_listesi import donem_maddeleri
+from app.kontrol_listesi import donem_maddeleri, sart_ile_duranlar
 from app.kontroller import ENGELLEYEN, Baglam, Kontrolcu, MaddeSonucu
 from app.modeller import (
     OGRENCIDE_DURUMLAR,
@@ -382,6 +382,7 @@ class Durum:
     ek2: GecerliBelge | None
     sonuclar: list[MaddeSonucu]
     gecerli_onay: Onay | None
+    ek2_istenir: bool = True          # panelde EK-2 şartı açık mı
 
 
 def gecerli_onay(db: Session, basvuru: Basvuru) -> Onay | None:
@@ -444,6 +445,7 @@ def _baglam(db: Session, basvuru: Basvuru, ek1, ek2, onay) -> Baglam:
         teslim_en_az_gun=ayarlar.deger(db, donem.id, "teslim_en_az_gun_once"),
         pdf_resimleri=resimler,
         tekrar_eden_resimler=tekrarlar,
+        sartla_duran=frozenset(sart_ile_duranlar(db, donem.id)),
     )
 
 
@@ -455,7 +457,7 @@ def durum_hesapla(db: Session, basvuru: Basvuru, gonderim: bool = False) -> Duru
     onay = gecerli_onay(db, basvuru)
     baglam = _baglam(db, basvuru, ek1, ek2, onay)
     sonuclar = Kontrolcu(baglam, donem_maddeleri(db, basvuru.donem_id), gonderim).calistir()
-    return Durum(ek1, ek2, sonuclar, onay)
+    return Durum(ek1, ek2, sonuclar, onay, baglam.ek2_istenir_mi)
 
 
 def _okuma_bitti(gb: GecerliBelge | None) -> bool:
@@ -514,8 +516,10 @@ def ek3_olustur(durum: Durum) -> dict:
     def hucre(sutun, baslik, tur, alan) -> dict:
         gb = belgeler[tur]
         if not (gb and gb.kullanilabilir) or alan not in gb.alanlar:
+            # EK-2 şartı kapalıysa EK-2'den gelen hücreler boş kalır, beklenmez
+            istenmez = tur == "EK-2" and not durum.ek2_istenir
             return {"sutun": sutun, "baslik": baslik, "belge": tur, "alan": alan, "deger": None,
-                    "okunan": None, "sari": False, "duzeltildi": False, "belge_hazir": False}
+                    "okunan": None, "sari": False, "duzeltildi": False, "belge_hazir": istenmez}
         a = gb.alanlar[alan]
         return {"sutun": sutun, "baslik": baslik, "belge": tur, "alan": alan, "deger": a.deger,
                 "okunan": a.okunan, "sari": a.durum == BELIRSIZ, "duzeltildi": a.duzeltildi,

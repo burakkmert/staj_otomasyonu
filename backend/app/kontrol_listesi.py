@@ -14,9 +14,27 @@ maddeleri panelden açıp kapatır, sorun olunca ne olacağını seçer (4. aşa
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app import ayarlar
 from app.modeller import Donem, KontrolMaddesi
 
 MESAJ, SORU, HOCAYA, DURUR = "mesaj", "soru", "hocaya_duser", "durur"
+
+# Tek tuşla kapanan şart ve onunla duran kontroller (güncel_ayarlar 12. bölüm: "vlog kapatılınca
+# 40 ve 41 numaralı kontroller durur"; diğer şartlar da kendi belgesinin kontrollerini durdurur).
+SART_MADDELERI: dict[str, tuple[int, ...]] = {
+    "ek2": (27, 28, 29, 30, 31, 32),
+    "ek3_onay_kutusu": (33,),
+    "sicil_fisi": (34, 35, 36, 37),
+    "staj_defteri": (38, 39),
+    "vlog": (40, 41),
+    "banka_dekontu": (42,),
+}
+
+
+def sart_ile_duranlar(db: Session, donem_id: int) -> dict[int, str]:
+    """Kapalı bir şart yüzünden duran kontroller: {madde no: şartın adı}."""
+    return {no: ad for ad, nolar in SART_MADDELERI.items() if not ayarlar.acik_mi(db, donem_id, ad)
+            for no in nolar}
 
 # (no, belge, açıklama, kararı veren, sorun olursa, sabit)
 KONTROL_LISTESI: list[tuple[int, str, str, str, str, bool]] = [
