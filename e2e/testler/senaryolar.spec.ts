@@ -86,3 +86,31 @@ test("05: bitiş tarihi yanlış okunmuş, öğrenci doğrusunu yazıp gönderiy
   await expect(page.getByText("Başvurun hocana işaretli gitti")).toBeVisible();
   await expect(page.getByText(/Staj bitiş tarihi: okunan "30 Temmuz 2027", senin yazdığın "2 Ağustos 2027"/)).toBeVisible();
 });
+
+test("09: doğum tarihi net okunamamış, EK-3'te sarı ve doldurulmadan onaylanamıyor", async ({ page }) => {
+  await girisYap(page, "ogrenci3@ornek.test");
+  await gunleriSec(page, "19 Temmuz", false);
+
+  // Sahte okuyucu bu formda doğum tarihini okur ama emin olmaz (beklenen.json: emin_degil_alanlar).
+  await yukle(page, "EK-1 kabul formu", "EK-1 dosyası seç", "EK-1_09_sari_alan.pdf");
+  await expect(kart(page, "EK-1 kabul formu").getByText("Tamam", { exact: true })).toBeVisible();
+
+  await page.goto("/basvurum/ek3");
+  const ogrenci = page.getByRole("region", { name: "EK-3 öğrenci bilgileri" });
+  const satir = ogrenci.getByRole("row").filter({ has: page.getByRole("rowheader", { name: "Doğum tarihi" }) });
+  await expect(satir).toHaveClass(/sari/);
+  await expect(satir.getByText("Bu alan net okunamadı, formuna bakıp yaz")).toBeVisible();
+  // Yalnızca bu satır sarı
+  await expect(ogrenci.locator("tr.sari")).toHaveCount(1);
+
+  // Doldurulmadan onaylanamaz
+  await expect(page.getByText("1 sarı alan doldurulmadı")).toBeVisible();
+  await expect(page.getByLabel("EK-3'ü okudum, onayladım")).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Başvuruyu gönder" })).toBeDisabled();
+
+  await satir.getByLabel("Doğum tarihi").fill("2004-11-02");
+  await satir.getByRole("button", { name: "Kaydet" }).click();
+  await expect(satir).not.toHaveClass(/sari/);
+  await expect(page.getByText("1 sarı alan doldurulmadı")).toHaveCount(0);
+  await onaylaVeGonder(page);
+});
