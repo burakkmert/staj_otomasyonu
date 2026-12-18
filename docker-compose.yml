@@ -27,6 +27,7 @@ services:
       VERI_KLASORU: /veri
       ORNEK_FORMLAR_KLASORU: /ornek_formlar
       BOS_FORMLAR_KLASORU: /bos_formlar
+      SOHBET_KAYNAK_DOSYASI: /docs/güncel_ayarlar.md
     ports:
       - "8000:8000"
     volumes:
@@ -34,6 +35,7 @@ services:
       - ./veri:/veri
       - ./ornek_formlar:/ornek_formlar:ro
       - ./bos_formlar:/bos_formlar:ro
+      - ./docs:/docs:ro              # chatbot kaynağı: docs/güncel_ayarlar.md
     depends_on:
       db:
         condition: service_healthy

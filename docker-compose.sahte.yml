@@ -1,8 +1,9 @@
 # Dış servise gitmeden denemek için: belgeleri sahte okuyucu okur (ornek_formlar/ içindeki
-# örnek formları tanır). Kullanım:
+# örnek formları tanır), chatbot'u sahte cevaplayıcı cevaplar. Kullanım:
 #   docker compose -f docker-compose.yml -f docker-compose.sahte.yml up -d
 services:
   backend:
     environment:
       OKUMA_SAGLAYICI: sahte
       OKUMA_BEKLEME_SN: "0"
+      SOHBET_SAGLAYICI: sahte

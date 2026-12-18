@@ -1,5 +1,5 @@
 # Uçtan uca (Playwright) testleri. Geliştirme verisine dokunmaz: ayrı veritabanı (staj_e2e),
-# ayrı belge klasörü (veri/e2e), sahte okuyucu (dış servise gitmez), sabit "bugün" ve sabit giriş kodu.
+# ayrı belge klasörü (veri/e2e), sahte okuyucu ve sahte chatbot (dış servise gitmez), sabit "bugün" ve sabit giriş kodu.
 # .env okunmaz; API anahtarları bu kapsayıcılara girmez. TC/IBAN şifreleme anahtarı her açılışta
 # rastgele üretilir (veritabanı da her açılışta sıfırlanır).
 #
@@ -16,6 +16,8 @@ services:
       JWT_GIZLI_ANAHTAR: yalnizca-uctan-uca-test-icin-anahtar-xxxxxxxxxxxxxxxxxxxxxxxx
       OKUMA_SAGLAYICI: sahte
       OKUMA_BEKLEME_SN: "0"
+      SOHBET_SAGLAYICI: sahte
+      SOHBET_KAYNAK_DOSYASI: /docs/güncel_ayarlar.md
       E2E_GIRIS_KODU: "246810"
       SAHTE_BUGUN: "2027-06-01"          # 2027 yaz başvuru dönemi açık (24 Mayıs - 14 Haziran)
       IZINLI_ALAN_ADLARI: ornek.test
@@ -29,6 +31,7 @@ services:
       - ./veri/e2e:/veri
       - ./ornek_formlar:/ornek_formlar:ro
       - ./bos_formlar:/bos_formlar:ro
+      - ./docs:/docs:ro
     depends_on:
       db:
         condition: service_healthy

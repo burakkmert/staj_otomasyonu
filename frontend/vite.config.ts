@@ -11,7 +11,8 @@ export default defineConfig({
     // Docker'da Windows klasöründen gelen değişiklikler ancak yoklamayla görülür.
     watch: process.env.DOSYA_YOKLAMA ? { usePolling: true, interval: 500 } : undefined,
     proxy: {
-      "/api": process.env.API_HEDEF ?? "http://localhost:8000",
+      // xfwd: arka uç girişsiz chatbot sorularını IP başına sayabilsin diye gerçek adresi iletir.
+      "/api": { target: process.env.API_HEDEF ?? "http://localhost:8000", xfwd: true },
     },
   },
 });

@@ -224,6 +224,17 @@ def gecerli_kullanici(
     return kullanici
 
 
+def istege_bagli_kullanici(
+    staj_oturum: str | None = Cookie(default=None),
+    db: Session = Depends(db_oturumu),
+) -> Kullanici | None:
+    """Girişsiz de açılan uçlar için: oturum geçerliyse kullanıcı, değilse None."""
+    try:
+        return gecerli_kullanici(staj_oturum, db)
+    except HTTPException:
+        return None
+
+
 def rol_gerekli(*roller: Rol):
     """Uç noktayı yalnızca verilen rollere açar. Rol JWT'den değil veritabanından okunur."""
 
