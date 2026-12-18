@@ -9,6 +9,7 @@ Ekranlar ve kullandıkları uçlar (docs/taslaklar):
 4. EK-3 onayı: GET /api/basvurular/{id}/ek3, PUT /api/basvurular/{id}/duzeltme,
    POST /api/basvurular/{id}/onay, POST /api/basvurular/{id}/gonder
 Boş EK-1 ve EK-2: GET /api/bos-formlar/{tur}
+Başvuru özetindeki son_teslim: defter ve vlogun son teslim günü.
 
 Öğrenci yalnızca kendi başvurusunu ve belgesini görür; belgeyi sahibi ve komisyon başkanı açabilir.
 """
@@ -30,7 +31,9 @@ from app.giris import gecerli_kullanici, rol_gerekli
 from app.kontrol_listesi import donem_maddeleri
 from app.modeller import Basvuru, Belge, Izin, KontrolSonucuKaydi, Kullanici, Rol, Tatil
 from app.takvim import bahar_butunlemesi_son_gun, takvimi_yukle
-from app.tarih import PAZARTESI, TakvimEksikHatasi, en_erken_baslangic, sayilir_mi
+from app.tarih import (
+    HAFTA_ICI, PAZARTESI, TakvimEksikHatasi, bitis_hesapla, en_erken_baslangic, sayilir_mi, son_teslim,
+)
 from app.veritabani import db_oturumu
 
 router = APIRouter(prefix="/api")
@@ -154,12 +157,26 @@ def _belge_bilgisi(belge: Belge | None) -> dict | None:
     }
 
 
+def _son_teslim(db: Session, basvuru: Basvuru) -> date | None:
+    """Defter ve vlogun son teslim günü: cumartesi sayılmayan bitişten teslim süresi kadar ay sonra
+    (güncel_ayarlar 3. bölüm, "Son teslim" sütunu)."""
+    bitis = basvuru.bitis
+    try:
+        if basvuru.cumartesi:
+            gun_sayisi = ayarlar.deger(db, basvuru.donem_id, "staj_suresi_is_gunu")
+            bitis = bitis_hesapla(basvuru.baslangic, takvimi_yukle(db), HAFTA_ICI, gun_sayisi)
+    except TakvimEksikHatasi:
+        return None
+    return son_teslim(bitis, ayarlar.deger(db, basvuru.donem_id, "teslim_suresi_ay"))
+
+
 def _ozet(db: Session, basvuru: Basvuru) -> dict:
     belgeler = bi.gecerli_belgeler(basvuru)
     sonuclar = db.scalars(select(KontrolSonucuKaydi).where(KontrolSonucuKaydi.basvuru_id == basvuru.id)).all()
     return {
         "id": basvuru.id, "staj_turu": basvuru.staj_turu, "kacinci_staj": basvuru.kacinci_staj,
         "baslangic": basvuru.baslangic, "bitis": basvuru.bitis, "cumartesi": basvuru.cumartesi,
+        "son_teslim": _son_teslim(db, basvuru),
         "durum": basvuru.durum, "durum_metni": bi.DURUM_METINLERI[basvuru.durum],
         "siradaki_adim": SIRADAKI_ADIM.get(basvuru.durum),
         "donem_kapanis": basvuru.donem.kapanis,
