@@ -16,6 +16,7 @@ from app import ayarlar
 from app import basvuru_islemleri as bi
 from app.gecerli import GecerliBelge
 from app.kontrol_listesi import SORU, donem_maddeleri   # SORU: öğrenciye ekranda sorulan soru
+from app.ek1_bicim import tarih_bicimi_coz
 from app.kontroller import DUR, OGRENCI, etiket
 from app.metin import tr_kucuk
 from app.modeller import Basvuru, BasvuruDurumu, Izin
@@ -45,15 +46,24 @@ class EksikListesi:
 
 
 def _tarih_bicimleri(deger: str) -> set[str]:
-    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", deger):
-        return set()
-    try:
-        g = date.fromisoformat(deger)
-    except ValueError:
+    """Okunan bir tarihin mesajda görünebileceği bütün yazılışları.
+
+    Okunan tarih formdaki gibi kaydedilir (26.07.2027, 26/07/2027, 26 Temmuz 2027); kontrol mesajı
+    ise onu başka biçimde yazabilir ("26 Temmuz 2027 Pazartesi"). Hangisiyle okunduysa hepsi aranır.
+    """
+    g = None
+    if re.fullmatch(r"\d{4}-\d{2}-\d{2}", deger):
+        try:
+            g = date.fromisoformat(deger)
+        except ValueError:
+            g = None
+    if g is None:
+        g = tarih_bicimi_coz(deger)
+    if g is None:
         return set()
     ay = AY_ADLARI[g.month - 1]
-    return {g.strftime("%d.%m.%Y"), f"{g.day}.{g.month}.{g.year}", g.strftime("%d/%m/%Y"),
-            f"{g.day} {ay} {g.year}", f"{g.day} {ay}"}
+    return {g.isoformat(), g.strftime("%d.%m.%Y"), f"{g.day}.{g.month}.{g.year}", g.strftime("%d/%m/%Y"),
+            f"{g.day}/{g.month}/{g.year}", g.strftime("%d-%m-%Y"), f"{g.day} {ay} {g.year}", f"{g.day} {ay}"}
 
 
 def okunan_degerler(belgeler: list[GecerliBelge | None]) -> set[str]:
@@ -76,17 +86,23 @@ def okunan_degerler(belgeler: list[GecerliBelge | None]) -> set[str]:
 
 
 _HARF = "0-9a-zçğıöşüâîû"
+_AYRAC = re.compile(r"[\s.\-/()]")
 
 
 def deger_iceriyor(metin: str, degerler: set[str]) -> bool:
-    """Metin okunan değerlerden birini içeriyor mu? Kısa değerler (E, H, 14) tam sözcük olarak aranır."""
+    """Metin okunan değerlerden birini içeriyor mu? Kısa değerler (E, H, 14) tam sözcük olarak aranır.
+    Uzun sayılar (telefon, IBAN, TC) boşluk ve noktalardan bağımsız aranır: "0555 000 00 01" = "05550000001"."""
     sade = tr_kucuk(metin)
+    bitisik = _AYRAC.sub("", sade)
     for d in degerler:
         d = tr_kucuk(d)
         if len(d) >= 4:
             if d in sade:
                 return True
         elif re.search(rf"(?<![{_HARF}]){re.escape(d)}(?![{_HARF}])", sade):
+            return True
+        d_bitisik = _AYRAC.sub("", d)
+        if sum(ch.isdigit() for ch in d_bitisik) >= 6 and d_bitisik in bitisik:
             return True
     return False
 
