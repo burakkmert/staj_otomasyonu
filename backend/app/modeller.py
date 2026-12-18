@@ -25,6 +25,10 @@ Portal ve chatbot (5. aşama):
 - sohbet_sorulari: chatbot'a sorulan her soru, cevabı ve kaynağı; hocaya düşenler ve hocanın cevabı.
 - kaynak_parcalari: chatbot'un aradığı parçalar (güncel_ayarlar.md, açık duyurular, hocanın kaynak
   yaptığı cevaplar) ve arama sütunu (tsvector).
+
+Bildirim (6. aşama):
+- bildirimler: öğrenciye giden her mesaj (kanal, metin, durum, ne zaman). Tekil anahtar aynı
+  mesajın iki kez gitmesini engeller. kullanicilar.son_islem ve basvurular.eksik_turu da bu aşamada.
 """
 
 from __future__ import annotations
@@ -85,6 +89,8 @@ class Kullanici(Taban):
     telefon: Mapped[str | None] = mapped_column(String(20))
     whatsapp_izni: Mapped[bool] = mapped_column(Boolean, default=False)
     olusturma: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    # Son istek zamanı: öğrenci eksikle çıktı mı (30 dakika işlem yok) buna bakılır (app.bildirim)
+    son_islem: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     @property
     def profil_eksik(self) -> bool:
@@ -236,6 +242,9 @@ class Basvuru(Taban):
     durum: Mapped[str] = mapped_column(String(30), default=BasvuruDurumu.taslak.value)
     gonderim_zamani: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     olusturma: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    # Başvuru öğrenciye her geri döndüğünde (komisyondan "Eksik var"a ya da "Düzeltme istendi"ye)
+    # bir artar. Eksik mesajı ve hatırlatma sayacı her turda baştan başlar (app.bildirim).
+    eksik_turu: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
 
     donem: Mapped[Donem] = relationship()
     ogrenci: Mapped[Kullanici] = relationship()
@@ -439,3 +448,31 @@ class KaynakParcasi(Taban):
     metin: Mapped[str] = mapped_column(Text)
     ozet: Mapped[str | None] = mapped_column(String(64))          # güncel_ayarlar.md'nin SHA-256 özeti
     arama: Mapped[Any] = mapped_column(TSVECTOR)
+
+
+# --- Bildirim (6. aşama) ------------------------------------------------------------
+
+
+class Bildirim(Taban):
+    """Öğrenciye giden her mesaj. Önce "bekliyor" olarak yazılır, sonra gönderilir (app.bildirim).
+
+    anahtar tekildir: aynı mesaj (ör. bir başvurunun 2. hatırlatması) iki kez yazılamaz, iki kez gitmez.
+    Giriş kodu mesajının metni kaydedilmez."""
+
+    __tablename__ = "bildirimler"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    kullanici_id: Mapped[int | None] = mapped_column(ForeignKey("kullanicilar.id", ondelete="CASCADE"), index=True)
+    basvuru_id: Mapped[int | None] = mapped_column(ForeignKey("basvurular.id", ondelete="CASCADE"), index=True)
+    tur: Mapped[str] = mapped_column(String(40))
+    anahtar: Mapped[str] = mapped_column(String(150), unique=True)
+    kanal: Mapped[str] = mapped_column(String(20))            # whatsapp ya da eposta
+    konu: Mapped[str] = mapped_column(String(200))
+    metin: Mapped[str] = mapped_column(Text)
+    durum: Mapped[str] = mapped_column(String(20), default="bekliyor")   # bekliyor, gonderildi, hata
+    deneme: Mapped[int] = mapped_column(Integer, default=0)
+    hata: Mapped[str | None] = mapped_column(String(300))
+    gun: Mapped[date] = mapped_column(Date)                    # sistemin "bugün"ü (hatırlatma aralığı buna göre)
+    ayrinti: Mapped[Any] = mapped_column(JSON, nullable=True)  # madde numaraları, hatırlatma sırası
+    olusturma: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    gonderim: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

@@ -1,0 +1,162 @@
+"""Bütün mesaj metinleri (19 Aralık 2026'da kullanıcı onayladı).
+
+Kural: mesajda öğrencinin adı, eksik maddenin adı ya da öğrencinin ekranda gördüğü sorun yazısı
+olur. TC kimlik no, IBAN, telefon ve belgeden okunan değerler hiçbir mesajda olmaz. Hocanın
+düzeltme ve ret gerekçesi, hocanın kendi yazdığı metin olduğu için mesaja girer.
+Metin WhatsApp'ta ve e-postada aynıdır; e-postada ayrıca konu var.
+"""
+
+from datetime import date, timedelta
+
+from app.tarih import AY_ADLARI
+from app.yapilandirma import yapilandirma
+
+MADDE = "•"
+EKSIK_BASLIGI = "Başvurunda şunlar henüz tamam değil:"
+
+# Sayının okunuşunun son sözcüğüne göre ekler: (yönelme, bulunma). "2027'ye", "2027'de"
+_BIRLER = {1: ("e", "de"), 2: ("ye", "de"), 3: ("e", "te"), 4: ("e", "te"), 5: ("e", "te"),
+           6: ("ya", "da"), 7: ("ye", "de"), 8: ("e", "de"), 9: ("a", "da")}
+_ONLAR = {1: ("a", "da"), 2: ("ye", "de"), 3: ("a", "da"), 4: ("a", "ta"), 5: ("ye", "de"),
+          6: ("a", "ta"), 7: ("e", "te"), 8: ("e", "de"), 9: ("a", "da")}
+_YUZ_BIN = ("e", "de")          # "yüz", "bin" ile biten sayılar
+
+
+def _ekler(sayi: int) -> tuple[str, str]:
+    if sayi % 10:
+        return _BIRLER[sayi % 10]
+    if sayi % 100:
+        return _ONLAR[(sayi // 10) % 10]
+    return _YUZ_BIN
+
+
+def tarih_yaz(gun: date) -> str:
+    """5 Temmuz 2027"""
+    return f"{gun.day} {AY_ADLARI[gun.month - 1]} {gun.year}"
+
+
+def tarihe(gun: date) -> str:
+    """2 Ekim 2027'ye"""
+    return f"{tarih_yaz(gun)}'{_ekler(gun.year)[0]}"
+
+
+def tarihte(gun: date) -> str:
+    """5 Temmuz 2027'de"""
+    return f"{tarih_yaz(gun)}'{_ekler(gun.year)[1]}"
+
+
+def aralik_yaz(baslangic: date, bitis: date) -> str:
+    """5 Temmuz – 2 Ağustos 2027 (yıl aynıysa bir kez yazılır)"""
+    if baslangic.year == bitis.year:
+        return f"{baslangic.day} {AY_ADLARI[baslangic.month - 1]} – {tarih_yaz(bitis)}"
+    return f"{tarih_yaz(baslangic)} – {tarih_yaz(bitis)}"
+
+
+def _selam(ad: str | None) -> str:
+    return f"Merhaba {ad}," if ad else "Merhaba,"
+
+
+def adres(yol: str = "/basvurum") -> str:
+    return yapilandirma().site_adresi.rstrip("/") + yol
+
+
+def _liste(satirlar: list[str]) -> str:
+    return "\n".join(f"{MADDE} {s}" for s in satirlar)
+
+
+def _sure_metni(sure: timedelta) -> str:
+    dakika = int(sure.total_seconds() // 60)
+    if dakika and dakika % 60 == 0:
+        return f"{dakika // 60} saat"
+    return f"{dakika} dakika"
+
+
+# --- giriş -----------------------------------------------------------------------
+
+
+def giris_kodu(kod: str, gecerlilik: timedelta) -> tuple[str, str]:
+    return ("Staj Portalı giriş kodun",
+            f"Giriş kodun: {kod}\n\n"
+            f"Kod {_sure_metni(gecerlilik)} geçerli. Bu kodu sen istemediysen bu e-postayı yok sayabilirsin.")
+
+
+# --- eksikler ---------------------------------------------------------------------
+
+
+def eksik(ad: str | None, satirlar: list[str], hatirlatma_no: int = 0, en_cok: int = 3) -> tuple[str, str]:
+    """hatirlatma_no 0: ilk mesaj (öğrenci eksikle çıktı); 1..en_cok: hatırlatma."""
+    konu = "Staj başvurunda eksik var"
+    if hatirlatma_no:
+        konu = f"Hatırlatma ({hatirlatma_no}/{en_cok}): {konu}"
+    return konu, (f"{_selam(ad)}\n\n{EKSIK_BASLIGI}\n{_liste(satirlar)}\n\n"
+                  f"Eksikleri tamamlayıp başvurunu gönder: {adres()}")
+
+
+def panel_eksik(ad: str | None, satirlar: list[str]) -> tuple[str, str]:
+    return ("Staj başvurunda yeni bir şart var",
+            f"{_selam(ad)}\n\nKomisyon staj şartlarını değiştirdi ve başvurun \"Eksik var\" durumuna döndü.\n\n"
+            f"{EKSIK_BASLIGI}\n{_liste(satirlar)}\n\nEksikleri tamamlayıp başvurunu gönder: {adres()}")
+
+
+# --- hocanın kararı ----------------------------------------------------------------
+
+
+def karar_onay(ad: str | None, donem_adi: str, baslangic: date, bitis: date) -> tuple[str, str]:
+    return ("Staj başvurun onaylandı",
+            f"{_selam(ad)}\n\n{donem_adi} başvurunu ({aralik_yaz(baslangic, bitis)}) komisyon başkanı onayladı. "
+            f"Sıradaki adım: SGK girişin staj bürosu tarafından yapılacak.\n\n{adres()}")
+
+
+def karar_duzeltme(ad: str | None, notu: str) -> tuple[str, str]:
+    return ("Staj başvurunda düzeltme istendi",
+            f"{_selam(ad)}\n\nKomisyon başkanı başvurunda düzeltme istedi. Başkanın notu: \"{notu}\"\n\n"
+            f"Düzeltip yeniden gönder: {adres()}")
+
+
+def karar_ret(ad: str | None, notu: str) -> tuple[str, str]:
+    return ("Staj başvurun reddedildi",
+            f"{_selam(ad)}\n\nKomisyon başkanı başvurunu reddetti. Başkanın notu: \"{notu}\"\n\n"
+            f"Sorun varsa komisyona yaz: {yapilandirma().komisyon_eposta}")
+
+
+# --- takvim hatırlatmaları ------------------------------------------------------------
+
+
+def hatirlatma_onay(ad: str | None, baslangic: date) -> tuple[str, str]:
+    return ("Staj başvurun henüz onaylanmadı",
+            f"{_selam(ad)}\n\nStajın {tarihte(baslangic)} başlıyor ama başvurun henüz onaylanmadı. "
+            f"Komisyona yaz: {yapilandirma().komisyon_eposta}")
+
+
+def hatirlatma_dilekce(ad: str | None, baslangic: date, en_az_gun: int) -> tuple[str, str]:
+    return ("Staj tarihin değişirse dilekçe ver",
+            f"{_selam(ad)}\n\nStaj tarihlerin değişirse ya da stajdan vazgeçersen bunu en az {en_az_gun} gün önce "
+            f"dilekçeyle fakülteye bildirmelisin. Stajın {tarihte(baslangic)} başlıyor.")
+
+
+def hatirlatma_sgk(ad: str | None, baslangic: date) -> tuple[str, str]:
+    return ("SGK kaydını kontrol et",
+            f"{_selam(ad)}\n\nStajın {tarihte(baslangic)} başlıyor. "
+            f"SGK kaydının yapıldığını e-Devlet'ten kontrol et.")
+
+
+def _birlestir(parcalar: list[str]) -> str:
+    if len(parcalar) == 1:
+        return parcalar[0]
+    return ", ".join(parcalar[:-1]) + " ve " + parcalar[-1]
+
+
+def hatirlatma_teslim(ad: str | None, bitis: date, son_teslim: date, defter: bool, vlog: bool, sicil: bool,
+                      kalan_gun: int | None = None) -> tuple[str, str] | None:
+    """Bitiş günü (kalan_gun None) ve son teslimden önce (kalan_gun dolu) gider. Panelde kapalı olan
+    şart yazılmaz; üçü de kapalıysa mesaj yok (None). Sicil fişini öğrenci kapalı zarfla elden verir."""
+    parcalar = [p for p, acik in (("staj defterini", defter), ("vlog bağlantını", vlog), ("sicil fişini", sicil))
+                if acik]
+    if not parcalar:
+        return None
+    ilk = f"Teslime {kalan_gun} gün kaldı." if kalan_gun is not None else f"Stajın bugün, {tarihte(bitis)} bitiyor."
+    metin = f"{_selam(ad)}\n\n{ilk} {_birlestir(parcalar).capitalize()} {tarihe(son_teslim)} kadar teslim et."
+    if sicil:
+        metin += " Sicil fişini kapalı zarfla komisyona elden teslim edersin."
+    konu = "Staj belgelerini teslim et" if kalan_gun is None else f"Teslime {kalan_gun} gün kaldı"
+    return konu, metin + f"\n\n{adres()}"

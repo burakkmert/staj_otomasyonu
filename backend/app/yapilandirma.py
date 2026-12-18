@@ -42,6 +42,27 @@ class Yapilandirma(BaseSettings):
     sohbet_parca_sayisi: int = 4
     sohbet_dakikada_soru: int = 5
     sohbet_arama_esigi: float = 0.5
+    # Bildirim (app/bildirim). E-posta: smtp ya da sahte. WhatsApp: şimdilik yalnızca sahte
+    # (Meta hesabı hazır değil, 19 Aralık 2026). Geliştirmede SMTP, Mailpit kapsayıcısıdır;
+    # e-postalar dışarı çıkmaz, http://localhost:8025 adresinde görünür.
+    bildirim_eposta: str = "smtp"
+    bildirim_whatsapp: str = "sahte"
+    smtp_sunucu: str = "localhost"
+    smtp_port: int = 1025
+    smtp_kullanici: str = ""
+    smtp_sifre: SecretStr = SecretStr("")
+    smtp_tls: bool = False
+    bildirim_gonderen: str = "Staj Portalı <staj.komisyonu@ornek.test>"
+    # Mesajlardaki komisyon adresi ve site bağlantısı
+    komisyon_eposta: str = "staj.komisyonu@ornek.test"
+    site_adresi: str = "http://localhost:5173"
+    # Teknik değerler (19 Aralık 2026, kullanıcı): öğrenci "Çıkış yap"a basmazsa son işleminden
+    # 30 dakika sonra "eksikle çıktı" sayılır. Zamanlayıcı kaç dakikada bir bakar; gönderilemeyen
+    # mesaj en çok kaç kez denenir.
+    bildirim_zamanlayici: bool = True
+    bildirim_aralik_dk: int = 5
+    bildirim_cikis_bekleme_dk: int = 30
+    bildirim_en_cok_deneme: int = 5
     ornek_formlar_klasoru: str = "../ornek_formlar"
     bos_formlar_klasoru: str = "../bos_formlar"
     jwt_gizli_anahtar: str
