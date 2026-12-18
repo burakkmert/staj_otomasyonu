@@ -249,6 +249,8 @@ def basvuru_detay(db: Session, basvuru: Basvuru) -> dict:
     return {
         **_ozet(db, basvuru),
         "belgeler": belgeler,
+        # Komisyonun imzaladığı EK-1 (toplu işlemde dağıtılır); öğrenci indirir
+        "imzali_ek1": _belge_bilgisi(bi.gecerli_belgeler(basvuru).get("EK-1-imza")),
         "ek2_gerekli": bi.ucretli_mi(durum.ek1) and ayarlar.acik_mi(db, basvuru.donem_id, "ek2"),
         "kontroller": [{
             "no": k.madde_no, "belge": maddeler[k.madde_no].belge, "aciklama": maddeler[k.madde_no].aciklama,
