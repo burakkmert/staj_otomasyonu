@@ -23,10 +23,10 @@ from sqlalchemy import or_, select, update
 from sqlalchemy.orm import Session
 
 from app import ayarlar, saat, sifreleme
-from app.basvuru_islemleri import islem_yaz, yeniden_kontrol
+from app.basvuru_islemleri import belge_esigi, islem_yaz, yeniden_kontrol
 from app.belge_dosyasi import yol
 from app.modeller import Belge, Okuma, OkumaDurumu
-from app.okuma import okuyucu_olustur
+from app.okuma import ikinci_bakis, okuyucu_olustur
 from app.okuma.alanlar import BelgeTanimi, belge_tanimi
 from app.okuma.sema import TALIMAT, alan_listesi_metni, json_semasi
 from app.okuma.temel import Belge as OkunacakBelge
@@ -39,7 +39,7 @@ _kilit = threading.Lock()
 
 
 def onbellek_anahtari(ozet: str, tanim: BelgeTanimi, okuyucu: Okuyucu) -> str:
-    """Dosya içeriği + belge türü + sağlayıcı, model, çözünürlük, düşünme + talimat ve şema."""
+    """Dosya içeriği + belge türü + sağlayıcı, model, çözünürlük, düşünme + talimat, şema ve ikinci bakış."""
     parcalar = {
         "ozet": ozet,
         "belge": tanim.belge,
@@ -50,6 +50,7 @@ def onbellek_anahtari(ozet: str, tanim: BelgeTanimi, okuyucu: Okuyucu) -> str:
         "talimat": TALIMAT,
         "alanlar": alan_listesi_metni(tanim),
         "sema": json_semasi(tanim),
+        "ikinci_bakis": [ikinci_bakis.TALIMAT, repr(ikinci_bakis.kutular(tanim))],
     }
     return hashlib.sha256(json.dumps(parcalar, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
 
@@ -109,7 +110,8 @@ def bir_belge_oku(db: Session, belge: Belge, okuyucu: Okuyucu) -> None:
     yeniden_dk = yapilandirma().okuma_yeniden_deneme_dk
     try:
         icerik = yol(belge.dosya_adi).read_bytes()
-        sonuc = okuyucu.oku(OkunacakBelge(icerik, belge.mime_turu), tanim)
+        sonuc = ikinci_bakis.iki_bakisla_oku(
+            okuyucu, OkunacakBelge(icerik, belge.mime_turu), tanim, belge_esigi(db, belge.basvuru))
     except (ServisHatasi, GunlukSinirDoldu) as e:
         belge.okuma_durumu = OkumaDurumu.okuma_bekliyor.value
         belge.sonraki_deneme = saat.simdi() + timedelta(minutes=yeniden_dk)

@@ -11,6 +11,7 @@ from datetime import date
 from pathlib import Path
 
 from app.metin import tr_buyuk
+from app.okuma import ikinci_bakis
 from app.okuma.alanlar import BelgeTanimi, incelenen_isaretler, kaseler
 from app.okuma.sema import cevabi_dogrula
 from app.okuma.temel import Belge, OkumaHatasi, OkumaSonucu
@@ -156,15 +157,33 @@ def ornek_form_cevaplayici(klasor: str | Path) -> Cevaplayici:
 class SahteOkuyucu:
     saglayici = "sahte"
 
-    def __init__(self, cevaplayici: Cevaplayici = hepsi_bos, model: str = "sahte"):
+    def __init__(self, cevaplayici: Cevaplayici = hepsi_bos, model: str = "sahte",
+                 ikinci: Cevaplayici | None = None):
+        """ikinci: imza ve kaşeye ikinci bakışın cevabı; verilmezse ilk okumayla aynı cevap döner."""
         self.model = model
         self._cevaplayici = cevaplayici
+        self._ikinci = ikinci
+        self._son_isaretler: dict[str, str] = {}
         self.okunanlar: list[Belge] = []
+        self.ikinci_bakilanlar: list[Belge] = []
 
     def oku(self, belge: Belge, tanim: BelgeTanimi) -> OkumaSonucu:
         self.okunanlar.append(belge)
         veri = self._cevaplayici(belge, tanim)
         sorunlar = cevabi_dogrula(veri, tanim)
+        if sorunlar:
+            raise OkumaHatasi("Sahte cevap şemaya uymuyor: " + "; ".join(sorunlar[:5]))
+        self._son_isaretler = veri["isaretler"]
+        return OkumaSonucu(veri=veri, saglayici=self.saglayici, model=self.model)
+
+    def isaretlere_bak(self, belge: Belge, tanim: BelgeTanimi) -> OkumaSonucu:
+        self.ikinci_bakilanlar.append(belge)
+        veri = self._ikinci(belge, tanim) if self._ikinci else {
+            k.anahtar: {"gorulen": "", "yazi_gorunuyor": "evet",
+                        **{anahtar: self._son_isaretler[anahtar] for anahtar, _ in k.isaretler}}
+            for k in ikinci_bakis.kutular(tanim)
+        }
+        sorunlar = ikinci_bakis.cevabi_dogrula(veri, tanim)
         if sorunlar:
             raise OkumaHatasi("Sahte cevap şemaya uymuyor: " + "; ".join(sorunlar[:5]))
         return OkumaSonucu(veri=veri, saglayici=self.saglayici, model=self.model)

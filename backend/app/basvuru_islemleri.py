@@ -341,7 +341,7 @@ def duzelt(db: Session, basvuru: Basvuru, ogrenci: Kullanici, tur: str, alan: st
     belge = gecerli_belgeler(basvuru).get(tur)
     if belge is None:
         raise IsKuraliHatasi(404, f"{tur} yüklenmemiş.")
-    gb = gecerli_belge(belge, _esik(db, basvuru))
+    gb = gecerli_belge(belge, belge_esigi(db, basvuru))
     if gb.okunuyor is None:
         raise IsKuraliHatasi(409, f"{tur} henüz okunmadı.")
     if not gb.okunuyor:
@@ -386,7 +386,7 @@ def duzelt(db: Session, basvuru: Basvuru, ogrenci: Kullanici, tur: str, alan: st
 # --- bağlam, kontroller ve durum -----------------------------------------------------
 
 
-def _esik(db: Session, basvuru: Basvuru) -> float:
+def belge_esigi(db: Session, basvuru: Basvuru) -> float:
     return ayarlar.deger(db, basvuru.donem_id, "belge_okunamadi_esik_yuzde")
 
 
@@ -467,7 +467,7 @@ def _baglam(db: Session, basvuru: Basvuru, ek1, ek2, onay) -> Baglam:
 
 def durum_hesapla(db: Session, basvuru: Basvuru, gonderim: bool = False) -> Durum:
     belgeler = gecerli_belgeler(basvuru)
-    esik = _esik(db, basvuru)
+    esik = belge_esigi(db, basvuru)
     ek1 = gecerli_belge(belgeler["EK-1"], esik) if "EK-1" in belgeler else None
     ek2 = gecerli_belge(belgeler["EK-2"], esik) if "EK-2" in belgeler else None
     onay = gecerli_onay(db, basvuru)

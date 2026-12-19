@@ -72,3 +72,7 @@ class Okuyucu(Protocol):
     model: str
 
     def oku(self, belge: Belge, tanim: BelgeTanimi) -> OkumaSonucu: ...
+
+    def isaretlere_bak(self, belge: Belge, tanim: BelgeTanimi) -> OkumaSonucu:
+        """İmza ve kaşe kutularına ikinci bakış (app.okuma.ikinci_bakis). veri: kutu kutu cevap."""
+        ...

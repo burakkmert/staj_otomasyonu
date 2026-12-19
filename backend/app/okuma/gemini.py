@@ -14,6 +14,7 @@ from collections.abc import Callable
 
 import httpx
 
+from app.okuma import ikinci_bakis
 from app.okuma.alanlar import BelgeTanimi
 from app.okuma.sema import TALIMAT, alan_listesi_metni, cevabi_dogrula, json_semasi
 from app.okuma.temel import Belge, GunlukSinirDoldu, OkumaHatasi, OkumaSonucu, ServisHatasi
@@ -31,6 +32,8 @@ GUNLUK_KOTA_KODU = "quota_exceeded"
 # Görüntü: low 280, medium 560, high 1120, ultra_high 2240 token.
 # PDF sayfası: low 280, medium 560, high 1120 token; PDF'te ultra_high yok.
 COZUNURLUKLER = ("low", "medium", "high", "ultra_high")
+# Kırpılmış kutular hep yüksek çözünürlükle gider: bütün sayfaya düşen token tek kutuya düşer.
+IKINCI_BAKIS_COZUNURLUGU = "high"
 
 
 def belge_cozunurlugu(cozunurluk: str | None, tur: str) -> str | None:
@@ -72,6 +75,29 @@ def istek_govdesi(
             "mime_type": "application/json",
             "schema": json_semasi(tanim),
         },
+        "store": False,
+    }
+    if dusunme:
+        govde["generation_config"] = {"thinking_level": dusunme}
+    return govde
+
+
+def ikinci_istek_govdesi(
+    parcalar: list[tuple[ikinci_bakis.Kutu, bytes]], tanim: BelgeTanimi, model: str, dusunme: str | None,
+) -> dict:
+    """İmza ve kaşe kutularının parçaları tek istekte gider. İlk okumanın cevabı söylenmez."""
+    girdi = []
+    for sira, (kutu, jpeg) in enumerate(parcalar, start=1):
+        girdi += [
+            {"type": "text", "text": ikinci_bakis.kutu_metni(sira, kutu)},
+            {"type": "image", "data": base64.b64encode(jpeg).decode("ascii"), "mime_type": "image/jpeg",
+             "resolution": IKINCI_BAKIS_COZUNURLUGU},
+        ]
+    govde = {
+        "model": model,
+        "system_instruction": ikinci_bakis.TALIMAT,
+        "input": girdi,
+        "response_format": {"type": "text", "mime_type": "application/json", "schema": ikinci_bakis.semasi(tanim)},
         "store": False,
     }
     if dusunme:
@@ -141,6 +167,14 @@ class GeminiOkuyucu:
 
     def oku(self, belge: Belge, tanim: BelgeTanimi) -> OkumaSonucu:
         govde = istek_govdesi(belge, tanim, self.model, self.dusunme, self.cozunurluk)
+        return self._sor(govde, lambda veri: cevabi_dogrula(veri, tanim))
+
+    def isaretlere_bak(self, belge: Belge, tanim: BelgeTanimi) -> OkumaSonucu:
+        govde = ikinci_istek_govdesi(ikinci_bakis.parcalar(belge, tanim), tanim, self.model, self.dusunme)
+        return self._sor(govde, lambda veri: ikinci_bakis.cevabi_dogrula(veri, tanim))
+
+    def _sor(self, govde: dict, dogrula: Callable[[object], list[str]]) -> OkumaSonucu:
+        """İsteği gönderir (gerekirse bekleyip yeniden dener), cevabı doğrular."""
         basliklar = {"x-goog-api-key": self._anahtar, "Content-Type": "application/json"}
 
         deneme = 0
@@ -192,7 +226,7 @@ class GeminiOkuyucu:
             veri = json.loads(metin)
         except ValueError:
             raise OkumaHatasi(f"Cevap JSON değil: {metin[:200]}") from None
-        sorunlar = cevabi_dogrula(veri, tanim)
+        sorunlar = dogrula(veri)
         if sorunlar:
             raise OkumaHatasi("Cevap şemaya uymuyor: " + "; ".join(sorunlar[:5]))
 

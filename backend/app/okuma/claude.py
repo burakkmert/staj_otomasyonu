@@ -1,6 +1,6 @@
 """Claude okuyucusu: sonra eklenecek.
 
-Eklenirken GeminiOkuyucu ile aynı arayüze uyacak: oku(belge, tanim) -> OkumaSonucu.
+Eklenirken GeminiOkuyucu ile aynı arayüze uyacak: oku ve isaretlere_bak (belge, tanim) -> OkumaSonucu.
 Aynı TALIMAT ve json_semasi (app.okuma.sema) kullanılacak; anahtar STAJ_CLAUDE_KEY'den okunacak.
 """
 
@@ -20,4 +20,7 @@ class ClaudeOkuyucu:
         return f"ClaudeOkuyucu(model={self.model!r})"
 
     def oku(self, belge: Belge, tanim: BelgeTanimi) -> OkumaSonucu:
+        raise OkumaHatasi("Claude okuyucusu henüz eklenmedi; OKUMA_SAGLAYICI=gemini kullanın.")
+
+    def isaretlere_bak(self, belge: Belge, tanim: BelgeTanimi) -> OkumaSonucu:
         raise OkumaHatasi("Claude okuyucusu henüz eklenmedi; OKUMA_SAGLAYICI=gemini kullanın.")

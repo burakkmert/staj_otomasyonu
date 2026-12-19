@@ -158,6 +158,8 @@ Diğer bütün alanlar zorunludur. Tam liste tablonun "Form alanları" sayfasın
 | Servis | Hocanın kuralına göre yerel görsel dil modeli; belge kurum dışına çıkmaz. Geçişe kadar Gemini 3.5 Flash-Lite | Karar (18 Aralık 2026); hangi model olacağı açık |
 | Görevi | Belgeyi okur; alanlara, imzaya ve kaşeye bakar | Karar |
 | Onay ve ret | Yalnızca hoca verir | Karar |
+| İmza ve kaşe | Kutular kırpılıp ayrı bir istekle ikinci kez sorulur. İki okuma uyuşmazsa ya da kutu parçada görünmezse "emin değil" sayılır ve başvuru hocaya işaretli gider; ikisi de "yok" derse öğrenciye mesaj gider | Karar (19 Aralık 2026) |
+| E-posta | Alana fazladan yazı (ör. telefon) da okunduysa yalnızca adres alınır; ayıklanamazsa "emin değil" sayılır. Formda bozuk yazılmış tek adrese 8 ve 49 bakar | Karar (19 Aralık 2026) |
 | Test belgeleri | Uydurma formlar ve rıza verenlerin gerçek formları | Karar |
 
 Gerçek formla testte rıza yazılı alınmalı, işyeri yetkilisinin bilgileri ve IBAN kapatılmalı; öğrencinin rızası yalnızca kendi bilgilerini kapsar.
