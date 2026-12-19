@@ -45,7 +45,7 @@ from tests.test_basvuru import (  # noqa: F401  (_hazirlik: testin ortak hazırl
 
 pytestmark = pytest.mark.skipif(not (FORMLAR / "beklenen.json").exists(), reason="ornek_formlar bağlı değil")
 
-GECTI, OGRENCI, HOCA = "gecti", "ogrenci_duzeltmeli", "hocaya_duser"
+GECTI, OGRENCI, HOCA, DURUR = "gecti", "ogrenci_duzeltmeli", "hocaya_duser", "durur"
 
 
 # --- yardımcılar ----------------------------------------------------------------------
@@ -507,6 +507,65 @@ def test_51_muhendis_sayisi_ve_alani(deger, karar, beklenen):
     cevap = cevap_01(muhendis_sayisi_alani=deger)
     cevap["degerlendirmeler"]["muhendis_sayisi_ve_alani_gecerli"] = karar
     assert sonuc(denetle(cevap), 51) == beklenen
+
+
+@pytest.mark.parametrize("deger", ["0", "0 (Bilgisayar Müh.)", "yok", "Yok", "YOK"])
+def test_muhendis_yok_yazilmissa_yalnizca_11(deger):
+    cevap = cevap_01(muhendis_sayisi_alani=deger)
+    cevap["degerlendirmeler"]["muhendis_sayisi_ve_alani_gecerli"] = "hayir"
+    d = denetle(cevap)
+    assert sonuc(d, 11) == DURUR
+    assert sonuc(d, 51) is None and sonuc(d, 4) == GECTI
+
+
+def _net_degil(*anahtarlar, **degisiklik) -> dict:
+    cevap = cevap_01(**degisiklik)
+    for a in anahtarlar:
+        cevap["alanlar"][a]["emin"] = "hayir"
+    return cevap
+
+
+@pytest.mark.parametrize("alan, no", [
+    ("ucret_aliyor_mu", 26), ("muhendis_sayisi_alani", 51), ("ogrenci_onay_tarihi", 25),
+    ("yurt_disi", 4), ("faaliyet_alani", 4), ("isyeri_telefon", 4), ("yetkili_ad", 4),
+    ("isyeri_adi", 4), ("calisan_sayisi", 4),            # ücretsiz stajda EK-3'te işletme bölümü yok
+])
+def test_net_okunamayan_zorunlu_alan_hocaya(alan, no):
+    d = denetle(_net_degil(alan))
+    assert {k["no"] for k in d["kontroller"] if k["dikkat"]} == {no}
+    assert alanlari(d, no) == {alan} and "net okunamadı" in madde(d, no)["mesaj"]
+    assert d["durum"] == "onay_bekliyor"                 # öğrenciyi engellemez
+
+
+@pytest.mark.parametrize("alan", [
+    "faks", "onceki_stajlar", "uyruk",                   # boş kalabilir (ilk staj, TC 99 değil)
+    "dogum_tarihi", "cumartesi", "staj_turu_gun_sayisi",  # EK-3'te sarı görünür
+])
+def test_net_okunamayan_diger_alanlar_hocaya_dusmez(alan):
+    assert not any(k["dikkat"] for k in denetle(_net_degil(alan))["kontroller"])
+
+
+def test_net_okunamayan_uyruk_tc_99_ise_hocaya():
+    assert sonuc(denetle(_net_degil("uyruk", tc_kimlik_no=tc_uret("991234567"))), 46) == HOCA
+
+
+def test_net_okunamayan_muhendis_51_kapaliysa_11(db):
+    db.scalar(select(KontrolMaddesi).where(KontrolMaddesi.no == 51)).acik = False
+    db.commit()
+    d = denetle(_net_degil("muhendis_sayisi_alani"))
+    assert sonuc(d, 11) == HOCA and sonuc(d, 51) is None and sonuc(d, 4) == GECTI
+
+
+def test_net_okunamayan_alani_ogrenci_bosla_birlikte_engellenir():
+    """Aynı maddede boş alan da varsa öğrenci düzeltir; yalnızca net okunamayan kalınca hocaya gider."""
+    d = denetle(_net_degil("yurt_disi", faaliyet_alani=None))
+    assert sonuc(d, 4) == OGRENCI
+
+
+def test_muhendis_alani_bossa_yalnizca_51():
+    d = denetle(cevap_01(muhendis_sayisi_alani=None))
+    assert sonuc(d, 51) == OGRENCI
+    assert sonuc(d, 4) == GECTI and sonuc(d, 11) is None
 
 
 # --- 52, 53 ------------------------------------------------------------------------------------

@@ -96,6 +96,7 @@ Eski form kontrolü, formun sağ üstündeki doküman no ve revizyon bilgisinden
 - EK-3'ü sistem, EK-1 ve EK-2'den okuduğu bilgilerle doldurur. **Karar**
 - Öğrenci "Okudum, onayladım" kutusunu işaretlemeden başvuru tamamlanmaz. Kutu baştan işaretli gelmez. **Karar**
 - Yapay zekanın emin olmadığı bilgi bu ekranda işaretli görünür. **Karar**
+- EK-3'te yer almayan zorunlu bir alan (ücret sorusu, mühendis sayısı vb.) net okunamazsa öğrenciye mesaj gitmez, başvuru hocaya işaretli gider; "Dikkat" alanında hangi alanın net okunamadığı yazar. **Karar** (19 Aralık 2026)
 - Öğrenci yanlış okunan bilgiyi düzeltirse hoca iki değeri de görür. Formun kendisi yanlışsa öğrenci yeni belge yükler. **Karar**
 - Tarihler ve gün sayısı dahil bütün okunan bilgiler düzeltilebilir. Düzeltilen bilgi aynı kontrollerden yeniden geçer; son kontrol ve onay hocadadır. **Karar** (16 Aralık 2026)
 - Ekranlarda EK-1, EK-2 ve EK-3 adları açıkça yazar. **Karar** (16 Aralık 2026)
@@ -282,6 +283,8 @@ Hocanın EK-1 kuralları 18 Aralık'ta geldi; değişenler aşağıda işlendi, 
 | 53 | EK-1 | Yetkili adı harflerden oluşuyor (unvan ve noktalı baş harf kabul), görev unvanı dolu | Kod | Mesaj | Açık |
 | 54 | EK-1 | Onay tarihi yazılmış, yükleme tarihinden sonra değil; yükleme staj başlangıcından en az 20 gün önce | Kod | Mesaj | Açık |
 | 55 | EK-1 | "Yapacağı Staj Türü ve Gün Sayısı" alanında 20 gün yazıyor | Kod | Mesaj | Açık |
+
+**Net okunamayan zorunlu alan:** EK-3'te yer almıyorsa hocaya düşer (24 ve 25'teki gibi). Ücret sorusuna 26, mühendis sayısına 51, onay tarihine 25, ikinci stajda önceki staj bilgisine 9, TC 99 ile başlıyorsa uyruğa 46, diğer alanlara EK-1'de 4, EK-2'de 28 bakar. Madde kapalıysa çalışmaz. **Karar** (19 Aralık 2026)
 
 **Islak ve yapıştırılmamış kaşe ve imza (hocanın 19, 20, 22. kuralları):** Islak: mürekkep koyuluğu ve çizgi kalınlığı yer yer değişir, kenarlar hafif dağınıktır, altındaki yazı ve çizgilerle üst üste biner. Yapıştırılmamış: çevresinde düz renkli dikdörtgen zemin yok, kenarları keskin değil, çözünürlüğü belgenin geri kalanıyla aynı (yapay zeka); PDF içinde ayrı resim olarak eklenmemiş ve aynı görüntü başka belgelerde birebir tekrar etmiyor (kod). Firma kaşesi de isim kaşesi de geçerli. **Karar** (18 Aralık 2026)
 

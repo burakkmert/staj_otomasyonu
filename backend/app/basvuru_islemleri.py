@@ -460,6 +460,8 @@ def _baglam(db: Session, basvuru: Basvuru, ek1, ek2, onay) -> Baglam:
         pdf_resimleri=resimler,
         tekrar_eden_resimler=tekrarlar,
         sartla_duran=frozenset(sart_ile_duranlar(db, donem.id)),
+        ek3_alanlari=frozenset((belge, alan) for _, _, belge, alan in
+                               EK3_OGRENCI + (EK3_ISLETME if ucretli_mi(ek1) else [])),
     )
 
 

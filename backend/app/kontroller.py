@@ -15,7 +15,9 @@ yoksa okunan değer. Her madde dört sonuçtan birini verir:
 
 Sorun çıkınca sonucun ne olacağını maddenin "sorun olursa" ayarı belirler (panelden değişir).
 Kapalı madde çalışmaz. Değeri belirsiz (sarı) olan alana bağlı madde, öğrenci alanı EK-3'te
-yazana kadar çalışmaz. Bu modül veritabanına yazmaz; yalnızca sonuçları hesaplar.
+yazana kadar çalışmaz. Net okunamayan zorunlu alan EK-3'te yoksa öğrenci onu sarı görmez; o zaman
+başvuru hocaya dikkat işaretiyle gider (_net_okunamayan). Bu modül veritabanına yazmaz; yalnızca
+sonuçları hesaplar.
 """
 
 import re
@@ -88,9 +90,17 @@ EK2_BOS_KALABILIR = {"firma_faks"}
 EK2_KATKI_YOKSA_BOS_KALABILIR = {"banka_sube", "iban"}
 UST_BILGI = {"dokuman_no", "ilk_yayin_tarihi", "revizyon_no", "revizyon_tarihi", "sayfa_no"}
 # Kaşe istisnası: bu alanların boşluğuna 4 değil, 48 ve 49 numaralı maddeler bakar.
+# (Mühendis sayısı ve alanının boşluğuna da 4 değil, 51 bakar.)
 KASE_ISTISNASI = {
     48: {"isyeri_telefon": "firma_bolumu", "yetkili_telefon": "yetkili_bolumu"},
     49: {"isyeri_eposta": "firma_bolumu", "yetkili_eposta": "yetkili_bolumu"},
+}
+# Net okunamayan zorunlu alanı hocaya düşüren madde. Burada olmayan alanlara EK-1'de 4, EK-2'de 28
+# bakar. Sıradaki ilk açık madde geçerlidir; hepsi kapalıysa yine 4.
+NET_OKUNAMAYAN_MADDESI = {
+    "ucret_aliyor_mu": (26,),
+    "muhendis_sayisi_alani": (51, 11),
+    "ogrenci_onay_tarihi": (25,),
 }
 # İmza ve kaşe incelemesinde "yapıştırılmış" sayılan model cevapları
 YAPISTIRILMIS_ISARETLERI = {
@@ -162,6 +172,8 @@ class Baglam:
     # PDF incelemesi, belge türüne göre: ayrı eklenmiş resim sayısı ve başka öğrencide de bulunanlar
     pdf_resimleri: dict[str, int] = field(default_factory=dict)
     tekrar_eden_resimler: dict[str, int] = field(default_factory=dict)
+    # Bu başvurunun EK-3'ünde görünen alanlar: (belge, alan). Net okunamazlarsa orada sarı gelirler.
+    ek3_alanlari: frozenset[tuple[str, str]] = frozenset()
 
 
 class Kontrolcu:
@@ -353,12 +365,35 @@ class Kontrolcu:
             and a.anahtar not in ("staj_adi", "gun_sayisi")
         ]
 
+    def _net_okunamayan(self, no: int, gb: GecerliBelge, haric: set[str]) -> None:
+        """EK-3'te olmayan zorunlu alan net okunamadıysa öğrenci onu sarı görmez; hoca bakar.
+
+        "no" maddesine düşen alanlar tek mesajda, adlarıyla yazılır."""
+        alanlar = []
+        for a in gb.alanlar.values():
+            if a.durum != BELIRSIZ or a.anahtar in haric or a.anahtar in UST_BILGI:
+                continue
+            if (gb.tur, a.anahtar) in self.b.ek3_alanlari:
+                continue
+            if gb.tur == "EK-1" and a.anahtar == "staj_turu_gun_sayisi":
+                continue            # EK-3'te iki parçası var: stajın adı ve gün sayısı
+            genel = 28 if gb.tur == "EK-2" else 4
+            ozel = NET_OKUNAMAYAN_MADDESI.get(a.anahtar, ()) if genel == 4 else ()
+            if no == next((m for m in ozel if self._acik(m)), genel):
+                alanlar.append(a.anahtar)
+        if alanlar:
+            self._hocaya(no, f"{gb.tur}'de net okunamadı: " + ", ".join(etiket(a) for a in alanlar) + "; hoca bakar.",
+                         self._ref(gb.tur, *alanlar))
+
     def k4_ek1_bos(self) -> None:
         self._calisti(4)
+        self._net_okunamayan(4, self.b.ek1, EK1_BOS_KALABILIR)
         haric = set(EK1_BOS_KALABILIR)
         for no, alanlar in KASE_ISTISNASI.items():
             if self._acik(no):
                 haric |= set(alanlar)
+        if self._acik(51) or (self._acik(11) and self._muhendis_yok()):
+            haric.add("muhendis_sayisi_alani")      # boşluğa 51, "yok" yazılmasına 11 bakar
         boslar = self._bos_alanlar(self.b.ek1, haric)
         if boslar:
             self._sorun(4, (
@@ -427,6 +462,9 @@ class Kontrolcu:
     def k9_onceki(self) -> None:
         ek1 = self.b.ek1
         if ek1.durum("onceki_stajlar") == BELIRSIZ:
+            if self.b.kacinci_staj >= 2:            # ikinci stajda zorunlu
+                self._hocaya(9, f"EK-1'de net okunamadı: {etiket('onceki_stajlar')}; hoca bakar.",
+                             self._ref("EK-1", "onceki_stajlar"))
             return
         self._calisti(9)
         if self.b.kacinci_staj >= 2 and not ek1.deger("onceki_stajlar"):
@@ -441,21 +479,34 @@ class Kontrolcu:
             self._hocaya(10, f"İşyerinin faaliyet alanına ({alan}) hoca bakar.", self._ref("EK-1", "faaliyet_alani"),
                          rutin=True)
 
-    def k11_muhendis(self) -> None:
+    def _muhendis_yazisi(self) -> str | None:
         alan = self.b.ek1.alanlar.get("muhendis_sayisi_alani")
-        deger = alan.deger if alan else None
-        if not deger and alan and alan.durum == BOS and not alan.duzeltildi and alan.okunan:
-            deger = alan.okunan          # "yok" boş sayılır, ama mühendis olmadığını da söyler
+        if alan is None:
+            return None
+        if not alan.deger and alan.durum == BOS and not alan.duzeltildi and sade(alan.okunan or "") == "yok":
+            return alan.okunan           # "yok" boş sayılır, ama mühendis olmadığını da söyler
+        return alan.deger
+
+    def _muhendis_yok(self) -> bool:
+        """Alanda mühendis olmadığı yazıyor mu: "0", "yok", "hayır"."""
+        deger = self._muhendis_yazisi()
+        if not deger:
+            return False
+        sayi = re.search(r"\d+", deger)
+        return int(sayi.group()) == 0 if sayi else sade(deger) in ("yok", "hayır", "hayir")
+
+    def k11_muhendis(self) -> None:
+        self._net_okunamayan(11, self.b.ek1, EK1_BOS_KALABILIR)
+        deger = self._muhendis_yazisi()
         if not deger:
             return
         self._calisti(11)
-        sayi = re.search(r"\d+", deger)
-        if sayi is None and sade(deger) not in ("yok", "hayır", "hayir"):
-            self._hocaya(11, f"Mühendis sayısı anlaşılamadı ({deger}); hoca bakar.",
-                         self._ref("EK-1", "muhendis_sayisi_alani"))
-        elif sayi is None or int(sayi.group()) == 0:
+        if self._muhendis_yok():
             self._sorun(11, "İşyerinde mühendis yok. Staj yapılacak yerde en az bir bilgisayar ya da "
                             "yazılım mühendisi bulunmalı.", self._ref("EK-1", "muhendis_sayisi_alani"))
+        elif not re.search(r"\d", deger):
+            self._hocaya(11, f"Mühendis sayısı anlaşılamadı ({deger}); hoca bakar.",
+                         self._ref("EK-1", "muhendis_sayisi_alani"))
 
     def k12_muhendis_alani(self) -> None:
         deger = self.b.ek1.deger("muhendis_sayisi_alani")
@@ -681,12 +732,14 @@ class Kontrolcu:
     def k25_ogrenci_imza(self) -> None:
         self._imza(25, self.b.ek1, ["ogrenci_imzasi"], emin_degilse_hocaya=True)
         self._islak_mi(25, self.b.ek1, ["ogrenci_imzasi"])
+        self._net_okunamayan(25, self.b.ek1, EK1_BOS_KALABILIR)
         if self.b.ek1.durum("ogrenci_onay_tarihi") == BOS:
             self._sorun(25, "EK-1'de öğrencinin onay tarihi boş." + YENI_BELGE_YA_DA_DUZELT,
                         self._ref("EK-1", "ogrenci_onay_tarihi"))
 
     def k26_ucret(self) -> None:
         if self.b.ek1.durum("ucret_aliyor_mu") == BELIRSIZ:
+            self._net_okunamayan(26, self.b.ek1, EK1_BOS_KALABILIR)
             return
         self._calisti(26)
         if self._ucretli() is None and not (self.b.ek1.deger("ucret_aliyor_mu") and self._acik(52)):
@@ -731,7 +784,11 @@ class Kontrolcu:
     def k46_uyruk(self) -> None:
         ek1 = self.b.ek1
         tc = re.sub(r"\D", "", ek1.deger("tc_kimlik_no") or "")
-        if not tc or ek1.durum("uyruk") == BELIRSIZ:
+        if not tc:
+            return
+        if ek1.durum("uyruk") == BELIRSIZ:
+            if tc.startswith("99"):                 # yabancı kimlik numarasında zorunlu
+                self._hocaya(46, f"EK-1'de net okunamadı: {etiket('uyruk')}; hoca bakar.", self._ref("EK-1", "uyruk"))
             return
         self._calisti(46)
         if tc.startswith("99") and not ek1.deger("uyruk"):
@@ -839,6 +896,15 @@ class Kontrolcu:
                            "EK-1'deki çalışan sayısı ({deger}) sıfırdan büyük bir sayı olmalı.")
 
     def k51_muhendis(self) -> None:
+        """Alan boşsa da bu madde söyler (4 değil). "0" ya da "yok" yazılmışsa yalnızca 11 çalışır."""
+        if self._acik(11) and self._muhendis_yok():
+            return
+        self._net_okunamayan(51, self.b.ek1, EK1_BOS_KALABILIR)
+        if self.b.ek1.durum("muhendis_sayisi_alani") == BOS:
+            self._sorun(51, "EK-1'de mühendis sayısı ve alanı boş. İşyerindeki mühendis sayısı ve mühendislerin "
+                            "alanı (bilgisayar, elektrik, makine...) yazılmalı." + YENI_BELGE_YA_DA_DUZELT,
+                        self._ref("EK-1", "muhendis_sayisi_alani"))
+            return
         self._model_karari(51, "muhendis_sayisi_alani", "muhendis_sayisi_ve_alani_gecerli",
                            "EK-1'de mühendis sayısı ({deger}) sıfırdan büyük olmalı ve mühendislerin alanı "
                            "(bilgisayar, elektrik, makine...) yazılmalı.")
@@ -918,6 +984,7 @@ class Kontrolcu:
     def k28_ek2_bos(self) -> None:
         self._calisti(28)
         haric = EK2_BOS_KALABILIR | (EK2_KATKI_YOKSA_BOS_KALABILIR if self._katki_yok() else set())
+        self._net_okunamayan(28, self.b.ek2, haric)
         boslar = self._bos_alanlar(self.b.ek2, haric)
         if boslar:
             self._sorun(28, (

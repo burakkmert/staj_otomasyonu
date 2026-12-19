@@ -4,15 +4,18 @@ Kararlar (18 Aralık 2026): danışman ve staj bürosu salt okunur görür, belg
 izin yalnızca komisyon başkanında. Öğrenci hoca uçlarına giremez.
 """
 
+import json
 from datetime import date
 
 import pytest
 from sqlalchemy import select
 
-from app import saat
+from app import okuma_isi, saat
 from app.modeller import IslemKaydi
+from app.okuma.alanlar import EK1
+from app.okuma.sahte import SahteOkuyucu, beklenenden_cevap
 from tests.test_basvuru import (  # noqa: F401
-    _hazirlik, basvur, detay, istemci_ac, okuyucu, onayla_gonder, ornek_basvuru,
+    FORMLAR, _hazirlik, basvur, detay, istemci_ac, okuyucu, onayla_gonder, ornek_basvuru, yukle_dosya,
 )
 
 TC_01 = "10000071368"
@@ -120,6 +123,30 @@ def test_isaretli_basvuru_ustte_dikkat_ve_rutin_ayri(okuyucu):
     # 10. madde (işyerinin alanı) her başvuruda rutin bakılır, dikkat sayılmaz
     assert any("alan" in r.lower() for r in satirlar[1]["rutin"])
     assert {s["ad"]: s["sayi"] for s in liste["sekmeler"]}["bekleyen"] == 2
+
+
+@pytest.mark.parametrize("vaka, alan, etiket", [
+    ("07", "ucret_aliyor_mu", "Ücret alıyor mu"),
+    ("14", "ucret_aliyor_mu", "Ücret alıyor mu"),
+    ("15", "muhendis_sayisi_alani", "Mühendis sayısı ve alanı"),
+])
+def test_net_okunamayan_zorunlu_alan_dikkatte_adiyla_yazar(vaka, alan, etiket):
+    """EK-3'te olmayan zorunlu alan net okunamazsa başvuru gönderilebilir ve hocaya işaretli gider."""
+    form = next(f for f in json.loads((FORMLAR / "beklenen.json").read_text(encoding="utf-8"))["formlar"]
+                if f["vaka"] == vaka and f["belge"] == "EK-1")
+    cevap = beklenenden_cevap(form, EK1)
+    cevap["alanlar"][alan]["emin"] = "hayir"
+    b = form["basvuru"]
+    c = istemci_ac(eposta=b["ogrenci"])
+    bid = basvur(c, date.fromisoformat(b["baslangic"]), b["cumartesi"]).json()["id"]
+    assert yukle_dosya(c, bid, "EK-1", (FORMLAR / form["dosya"]).read_bytes()).status_code == 202
+    okuma_isi.bekleyenleri_isle(okuyucu=SahteOkuyucu(lambda belge, tanim: cevap))
+    gonder = onayla_gonder(c, bid)
+    assert gonder.status_code == 200, gonder.text
+
+    satir = baskan().get("/api/hoca/basvurular").json()["basvurular"][0]
+    assert satir["id"] == bid and satir["isaretli"]
+    assert satir["dikkat"] == [f"EK-1'de net okunamadı: {etiket}; hoca bakar."]
 
 
 def test_liste_ogrenci_ve_sekme_suzme(okuyucu):
