@@ -1,4 +1,4 @@
-// Öğrencinin baştan sona başvurusu, üç örnek formla (ornek_formlar/beklenen.json).
+// Öğrencinin baştan sona başvurusu, örnek formlarla (ornek_formlar/beklenen.json).
 import { expect, test, type Page } from "@playwright/test";
 import {
   bildirimTuru, bugunuAyarla, gunleriSec, girisYap, hocaGirisi, kart, onaylaVeGonder, postaBekle, postalar,
@@ -88,6 +88,18 @@ test("05: bitiş tarihi yanlış okunmuş, öğrenci doğrusunu yazıp gönderiy
   await onaylaVeGonder(page);
   await expect(page.getByText("Başvurun hocana işaretli gitti")).toBeVisible();
   await expect(page.getByText(/Staj bitiş tarihi: okunan "30 Temmuz 2027", senin yazdığın "2 Ağustos 2027"/)).toBeVisible();
+});
+
+test("15: mühendis sayısı 0, yalnızca mühendis yok uyarısı çıkıyor ve başvuru duruyor", async ({ page }) => {
+  await girisYap(page, "ogrenci14@ornek.test");
+  await gunleriSec(page, "2 Ağustos", false);
+
+  await yukle(page, "EK-1 kabul formu", "EK-1 dosyası seç", "EK-1_15_muhendis_sayisi_sifir.pdf");
+  // Belgeyle düzeltilemeyen engel sayfanın üstünde yazar.
+  const durum = page.getByRole("status").filter({ hasText: "Başvurun şu an gönderilemez" });
+  await expect(durum.getByText(/^İşyerinde mühendis yok\./)).toBeVisible();
+  // Aynı alan için kartta ikinci bir uyarı (mühendis sayısı boş ya da geçersiz) çıkmaz.
+  await expect(kart(page, "EK-1 kabul formu").getByRole("alert")).toHaveCount(0);
 });
 
 test("09: doğum tarihi net okunamamış, EK-3'te sarı ve doldurulmadan onaylanamıyor", async ({ page }) => {
