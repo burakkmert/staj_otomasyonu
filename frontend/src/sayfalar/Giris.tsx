@@ -118,7 +118,6 @@ export function IlkGiris({ kaydedildi }: { kaydedildi: (k: Kullanici) => void })
   const [adSoyad, setAdSoyad] = useState("");
   const [ogrenciNo, setOgrenciNo] = useState("");
   const [telefon, setTelefon] = useState("");
-  const [whatsapp, setWhatsapp] = useState(false);
   const [hata, setHata] = useState("");
   const [bekle, setBekle] = useState(false);
 
@@ -127,7 +126,7 @@ export function IlkGiris({ kaydedildi }: { kaydedildi: (k: Kullanici) => void })
     setHata("");
     setBekle(true);
     try {
-      kaydedildi(await profilDoldur({ ad_soyad: adSoyad, ogrenci_no: ogrenciNo, telefon, whatsapp_izni: whatsapp }));
+      kaydedildi(await profilDoldur({ ad_soyad: adSoyad, ogrenci_no: ogrenciNo, telefon }));
     } catch (err) {
       setHata(mesajOf(err));
     } finally {
@@ -157,13 +156,9 @@ export function IlkGiris({ kaydedildi }: { kaydedildi: (k: Kullanici) => void })
           <input type="tel" value={telefon} onChange={(e) => setTelefon(e.target.value)} autoComplete="tel" required />
           <span className="ipucu">Örnek: 0555 000 00 00</span>
         </label>
-        <label className="onay-kutusu">
-          <input type="checkbox" checked={whatsapp} onChange={(e) => setWhatsapp(e.target.checked)} />
-          <span>
-            Bildirimler WhatsApp'tan gelsin
-            <small>Eksik ve hatırlatma mesajları bu numaraya gider. İşaretlemezsen e-postana gider.</small>
-          </span>
-        </label>
+        <p className="ipucu">
+          Eksik ve hatırlatma mesajları e-postana gelir. Telegram'dan almak istersen girişten sonra ana sayfandan bağlayabilirsin.
+        </p>
         {hata && <Kutu renk="hata">{hata}</Kutu>}
         <button type="submit" className="dugme" disabled={bekle}>Kaydet ve devam et</button>
       </form>

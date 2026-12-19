@@ -170,8 +170,12 @@ Proje gerçek öğrencilere açılmayacağı için KVKK onayı şu an gerekmiyor
 
 | Ayar | Değer | Durum |
 |---|---|---|
-| Kanal | WhatsApp | Karar |
-| Yedek kanal | E-posta | Karar |
+| Kanal | Telegram (öğrenci hesabını bağladıysa) | Karar (19 Aralık 2026) |
+| Yedek kanal | E-posta: Telegram bağlı değilse, panelde kapalıysa ya da hata verirse | Karar |
+| Telegram bağlama | Siteden alınan tek kullanımlık bağlantıyla, bir kez; kod 10 dakika geçerli, yeni kod eskisini geçersiz kılar. Öğrenci istediğinde kaldırır | Karar (19 Aralık 2026) |
+| Bir Telegram hesabı | Tek öğrenciye bağlanır | Karar (19 Aralık 2026) |
+| Bot engellenirse | Bağlantı kalkar, mesajlar e-postayla gider | Karar (19 Aralık 2026) |
+| Giriş kodu | Her zaman e-postayla gider | Karar |
 | Mesaj düzeni | Bütün eksikler tek mesajda; TC kimlik no ve belge içeriği yazılmaz | Karar |
 | Ne zaman gider | Öğrenci eksikle çıkarsa; ekrandayken eksik ekranda gösterilir | Karar |
 | Hatırlatma aralığı | 2 gün | Karar |
@@ -208,7 +212,7 @@ Komisyon başkanı, 1. bölümdeki sabit kurallar dışında her şeyi uygulaman
 | EK-2 | Açık |
 | Banka dekontu | Açık |
 | EK-3 onay kutusu | Açık |
-| WhatsApp bildirimi | Açık; kapanırsa e-posta kullanılır |
+| Telegram bildirimi | Açık; kapanırsa e-posta kullanılır |
 
 13. bölümdeki kontroller de, sabit ikisi dışında, tek tek açılıp kapatılabilir.
 

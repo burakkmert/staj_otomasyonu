@@ -1,6 +1,6 @@
 // Öğrencinin ana sayfası: sıradaki iş, başvurunun beş adımı, staj özeti, telefon.
-import { useState, type FormEvent, type ReactNode } from "react";
-import { gecBasvuruIzniIste, telefonDegistir, whatsappIzni, type Basvuru, type Donem, type Kullanici } from "../api";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { ben, gecBasvuruIzniIste, telefonDegistir, telegramKaldir, telegramKodu, type Basvuru, type Donem, type Kullanici } from "../api";
 import { gunAyHafta, gunSaat, tamTarih, tamTarihGun } from "../bicim";
 import {
   BELGE_ADI, bekleyenGecIzin, bekleyenIzin, belgeHali, belgeSorunlari, genelSorunlar, OGRENCIDE, reddedilenGecIzin,
@@ -200,6 +200,99 @@ function GecIzin({ basvuru, degisti }: { basvuru: Basvuru; degisti: (b: Basvuru)
   );
 }
 
+/** Telegram bağlama: tek kullanımlık bağlantı açılır, öğrenci Telegram'da Başlat deyince kart kendiliğinden yenilenir. */
+function Telegram({ kullanici, degisti }: { kullanici: Kullanici; degisti: (k: Kullanici) => void }) {
+  const { bagli, koptu, kullanilabilir } = kullanici.telegram;
+  const [bekleyen, setBekleyen] = useState<{ adres: string; bitis: number; dakika: number } | null>(null);
+  const [mesaj, setMesaj] = useState("");
+  const [hata, setHata] = useState("");
+  const [bekle, setBekle] = useState(false);
+
+  useEffect(() => {
+    if (!bekleyen) return;
+    const sayac = window.setInterval(async () => {
+      if (Date.now() > bekleyen.bitis) {
+        setBekleyen(null);
+        setHata("Bağlantının süresi doldu. Yeniden dene.");
+        return;
+      }
+      try {
+        const k = await ben();
+        if (!k.telegram.bagli) return;
+        setBekleyen(null);
+        setMesaj("Telegram bağlandı. Bildirimler Telegram'dan gelecek.");
+        degisti(k);
+      } catch {
+        // geçici bağlantı sorunu: sonraki denemede yeniden bakılır
+      }
+    }, 3000);
+    return () => window.clearInterval(sayac);
+  }, [bekleyen, degisti]);
+
+  async function bagla() {
+    setHata("");
+    setMesaj("");
+    setBekle(true);
+    // Sekme tıklama anında açılır; cevap beklendikten sonra açılırsa tarayıcı engelleyebilir
+    const sekme = window.open("", "_blank");
+    try {
+      const { baglanti, gecerlilik_dk } = await telegramKodu();
+      setBekleyen({ adres: baglanti, bitis: Date.now() + gecerlilik_dk * 60_000, dakika: gecerlilik_dk });
+      if (sekme) {
+        sekme.opener = null;
+        sekme.location.href = baglanti;
+      }
+    } catch (err) {
+      sekme?.close();
+      setHata((err as Error).message);
+    } finally {
+      setBekle(false);
+    }
+  }
+
+  async function kaldir() {
+    setHata("");
+    setBekle(true);
+    try {
+      degisti(await telegramKaldir());
+      setMesaj("Telegram bağlantısı kaldırıldı. Bildirimler e-postana gelecek.");
+    } catch (err) {
+      setHata((err as Error).message);
+    } finally {
+      setBekle(false);
+    }
+  }
+
+  return (
+    <>
+      <div aria-live="polite">
+        {mesaj && <Kutu renk="tamam">{mesaj}</Kutu>}
+        {hata && <Kutu renk="hata">{hata}</Kutu>}
+        {koptu && !bagli && !bekleyen && (
+          <Kutu renk="uyari" baslik="Telegram bağlantın kalktı">
+            <p>Bota ulaşamıyoruz, bot engellenmiş olabilir. Mesajların e-postana geliyor. Telegram'da botun engelini kaldırıp yeniden bağlayabilirsin.</p>
+          </Kutu>
+        )}
+        {bekleyen && (
+          <Kutu renk="bilgi" baslik="Telegram'da Başlat'a bas">
+            <p>Bağlantı {bekleyen.dakika} dakika geçerli. Telegram açılmadıysa <a href={bekleyen.adres} target="_blank" rel="noreferrer">buradan aç</a>.</p>
+          </Kutu>
+        )}
+      </div>
+      {bagli ? (
+        <button type="button" className="baglanti" disabled={bekle} onClick={() => void kaldir()}>Telegram bağlantısını kaldır</button>
+      ) : kullanilabilir && (
+        <button type="button" className="ikincil kucuk" disabled={bekle} onClick={() => void bagla()}>Telegram'dan bildirim al</button>
+      )}
+      <p className="ipucu">
+        {bagli
+          ? "Telegram'a ulaşılamazsa ya da komisyon Telegram'ı kapatırsa mesajlar e-postana gider."
+          : "Telegram bağlı değilken mesajlar e-postana gider."}
+      </p>
+    </>
+  );
+}
+
 function Telefon({ kullanici, degisti }: { kullanici: Kullanici; degisti: (k: Kullanici) => void }) {
   const [acik, setAcik] = useState(false);
   const [telefon, setTelefon] = useState(kullanici.telefon ?? "");
@@ -218,16 +311,6 @@ function Telefon({ kullanici, degisti }: { kullanici: Kullanici; degisti: (k: Ku
     }
   }
 
-  async function whatsappDegistir(izin: boolean) {
-    setHata("");
-    try {
-      degisti(await whatsappIzni(izin));
-      setMesaj(izin ? "Bildirimler WhatsApp'tan gelecek." : "Bildirimler e-postana gelecek.");
-    } catch (err) {
-      setHata((err as Error).message);
-    }
-  }
-
   return (
     <section className="kart" aria-labelledby="telefon-baslik">
       <h2 id="telefon-baslik">İletişim</h2>
@@ -235,15 +318,9 @@ function Telefon({ kullanici, degisti }: { kullanici: Kullanici; degisti: (k: Ku
         <div><dt>Cep telefonu</dt><dd className="bolunmez">{kullanici.telefon}</dd></div>
         <div><dt>E-posta</dt><dd className="bolunmez">{kullanici.eposta}</dd></div>
         <div><dt>Öğrenci numarası</dt><dd>{kullanici.ogrenci_no}</dd></div>
-        <div><dt>Bildirimler</dt><dd>{kullanici.whatsapp_izni ? "WhatsApp" : "E-posta"}</dd></div>
+        <div><dt>Bildirimler</dt><dd>{kullanici.telegram.bagli ? "Telegram" : "E-posta"}</dd></div>
       </dl>
-      <label className="onay-kutusu">
-        <input type="checkbox" checked={kullanici.whatsapp_izni} onChange={(e) => void whatsappDegistir(e.target.checked)} />
-        <span>
-          Bildirimler WhatsApp'tan gelsin
-          <small>İşaretli değilse ya da komisyon WhatsApp'ı kapattıysa mesajlar e-postana gider.</small>
-        </span>
-      </label>
+      <Telegram kullanici={kullanici} degisti={degisti} />
       <div aria-live="polite">{mesaj && <Kutu renk="tamam">{mesaj}</Kutu>}</div>
       {acik ? (
         <form onSubmit={gonder} className="dikey">

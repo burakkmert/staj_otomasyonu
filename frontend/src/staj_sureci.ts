@@ -22,7 +22,7 @@ export const STAJ_SURECI: Adim[] = [
   },
   {
     baslik: "Okul e-postanla giriş yap",
-    cumleler: [{ metin: "E-postana gelen kodla girersin. Telefon numaranı yazar, WhatsApp iznini verirsin." }],
+    cumleler: [{ metin: "E-postana gelen kodla girersin. Telefon numaranı yazarsın. İstersen ana sayfandan Telegram'ını bağlar, bildirimleri oradan alırsın." }],
   },
   {
     baslik: "Staj türünü seç",

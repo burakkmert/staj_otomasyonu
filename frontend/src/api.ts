@@ -6,8 +6,8 @@ export type Kullanici = {
   ad_soyad: string | null;
   ogrenci_no: string | null;
   telefon: string | null;
-  /** Öğrenci WhatsApp'tan bildirim almayı kabul etti mi (yoksa e-posta gider) */
-  whatsapp_izni: boolean;
+  /** Telegram bağlı mı (değilse e-posta gider); koptu: bot engellendiği için bağlantı kalktı */
+  telegram: { bagli: boolean; koptu: boolean; kullanilabilir: boolean };
   rol: string;
   /** Menüde görünen rol: Öğrenci, Komisyon başkanı, Danışman, Staj bürosu */
   rol_metni: string;
@@ -16,7 +16,7 @@ export type Kullanici = {
 
 export const HOCA_ROLLERI = ["baskan", "danisman", "buro"];
 
-export type Profil = { ad_soyad: string; ogrenci_no: string; telefon: string; whatsapp_izni: boolean };
+export type Profil = { ad_soyad: string; ogrenci_no: string; telefon: string };
 
 export type OkumaDurumu = "sirada" | "okunuyor" | "okundu" | "okuma_bekliyor" | "hata";
 
@@ -180,7 +180,11 @@ export const profilDoldur = (profil: Profil) => istek<Kullanici>("/api/ben/profi
 
 export const telefonDegistir = (telefon: string) => istek<Kullanici>("/api/ben/telefon", { telefon }, "PUT");
 
-export const whatsappIzni = (izin: boolean) => istek<Kullanici>("/api/ben/whatsapp", { izin }, "PUT");
+/** Telegram'ı bağlamak için tek kullanımlık, süreli bağlantı */
+export const telegramKodu = () =>
+  istek<{ baglanti: string; son_gecerlilik: string; gecerlilik_dk: number }>("/api/ben/telegram/kod");
+
+export const telegramKaldir = () => istek<Kullanici>("/api/ben/telegram", undefined, "DELETE");
 
 // --- başvuru ---
 
@@ -317,7 +321,7 @@ export type GidenBildirim = {
   id: number;
   tur: string;
   tur_metni: string;
-  kanal: "eposta" | "whatsapp";
+  kanal: "eposta" | "telegram" | "whatsapp";
   kanal_metni: string;
   durum: "bekliyor" | "gonderildi" | "hata";
   durum_metni: string;
