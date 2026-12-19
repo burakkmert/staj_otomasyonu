@@ -72,6 +72,27 @@ def eposta_gecerli(deger: str | None) -> bool:
     return re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", (deger or "").strip()) is not None
 
 
+# Bir yazının içindeki e-posta adresi; sonuna rakam yapışmışsa ("ornek.test0555") adres sayılmaz.
+_ADRES = re.compile(r"[\w.+%'\-]+@(?:[\w\-]+\.)+[^\W\d_]{2,}(?![\w\-])")
+# Adresin yanında durabilecek, adresle karışmayan yazı: telefon numarası, ayraç ve alan adı
+_ADRES_DISI = re.compile(r"(?:[\d\s/|,;:.()+\-]|e-?posta|e-?mail|adresi|telefon|tel|gsm|cep|no)*", re.IGNORECASE)
+
+
+def eposta_ayikla(deger: str | None) -> str | None:
+    """Okunan e-posta alanından yalnızca adresi alır ("a@b.test / 0555 000 00 00" -> "a@b.test").
+
+    Yazı tek parçaysa olduğu gibi döner: bozuk bir adres formun kendi hatasıdır, ona kontroller
+    (8, 49) bakar. Fazladan yazı var ama hangi adres olduğu kesin değilse None."""
+    metin = (deger or "").strip()
+    if not re.search(r"[\s/|,;]", metin):
+        return metin
+    adresler = set(_ADRES.findall(metin))
+    if len(adresler) != 1:
+        return None
+    adres = adresler.pop()
+    return adres if _ADRES_DISI.fullmatch(metin.replace(adres, " ")) else None
+
+
 # --- telefon biçimi -------------------------------------------------------------------
 
 

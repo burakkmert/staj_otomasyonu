@@ -120,7 +120,7 @@ def gecerli_belge(belge: Belge, esik_yuzde: float) -> GecerliBelge:
     duzeltmeler = okuma.duzeltmeler or {}
     for a in tanim.alanlar:
         degerlendirme = alani_degerlendir(a.anahtar, alan_cevabi(veri, a.anahtar))
-        okunan = degerlendirme.model_degeri
+        okunan, kullanilan = degerlendirme.model_degeri, degerlendirme.deger
         if a.anahtar in duzeltmeler:
             yeni = duzeltmeler[a.anahtar]["deger"]
             dolu = not bos_sayilir(yeni)
@@ -128,7 +128,7 @@ def gecerli_belge(belge: Belge, esik_yuzde: float) -> GecerliBelge:
                                                    True)
         elif degerlendirme.emin:
             dolu = degerlendirme.model_durumu == "dolu" and not bos_sayilir(okunan)
-            sonuc.alanlar[a.anahtar] = GecerliAlan(a.anahtar, okunan if dolu else None, okunan, DOLU if dolu else BOS)
+            sonuc.alanlar[a.anahtar] = GecerliAlan(a.anahtar, kullanilan if dolu else None, okunan, DOLU if dolu else BOS)
         else:
             sonuc.alanlar[a.anahtar] = GecerliAlan(
                 a.anahtar, None, okunan, BELIRSIZ, neden=degerlendirme.neden

@@ -15,15 +15,20 @@ Kaşe kontrolü: model kaşe "var" dediği halde kaşede okunan metin boşsa ya 
 Alan kontrolü: emin değil ya da okunamadı denen alan EK-3'te boş ve sarı gelir, öğrenci yazar.
   Modelin okuduğu değer ayrıca saklanır, hoca görür. Biçimi tutmayan değer (SGK no 26 hane
   değil; TC, IBAN ya da vergi no kontrolü geçmiyor) model "evet" dese bile emin değil sayılır.
+  E-posta alanına yanındaki telefon da yazıldıysa yalnızca adres alınır; ayıklanamazsa emin değil.
+
+İmza ve kaşe: ilk okuma ile ikinci bakış (app.okuma.ikinci_bakis) uyuşmazsa "emin değil".
 """
 
 from dataclasses import dataclass, field
 
 from app.dogrulama import BICIM_KONTROLLERI
+from app.ek1_bicim import eposta_ayikla
 from app.metin import kase_firmayla_uyusuyor
 from app.okuma.alanlar import BelgeTanimi, kaseler
 
 VARSAYILAN_ESIK_YUZDE = 20
+EPOSTA_ALANLARI = {"eposta", "isyeri_eposta", "yetkili_eposta"}
 
 # Alanın neden emin değil sayıldığı
 OKUNAMADI = "okunamadi"
@@ -43,10 +48,16 @@ class AlanSonucu:
     model_degeri: str | None    # her zaman saklanır, hoca görür
     model_emin: bool
     neden: str | None = None    # emin değilse neden: okunamadi / model_emin_degil / bicim_tutmuyor
+    ayiklanan: str | None = None    # e-posta alanında fazladan yazı varsa yalnızca adres
 
     @property
     def emin(self) -> bool:
         return self.neden is None
+
+    @property
+    def deger(self) -> str | None:
+        """Kontrollerde kullanılacak değer."""
+        return self.ayiklanan or self.model_degeri
 
     @property
     def sari(self) -> bool:
@@ -56,7 +67,7 @@ class AlanSonucu:
     @property
     def ek3_degeri(self) -> str | None:
         """EK-3'e geçecek değer: yalnızca emin olunan dolu alanlar."""
-        return self.model_degeri if self.emin and self.model_durumu == "dolu" else None
+        return self.deger if self.emin and self.model_durumu == "dolu" else None
 
 
 @dataclass
@@ -99,6 +110,12 @@ def alani_degerlendir(anahtar: str, okunan: dict) -> AlanSonucu:
         sonuc.neden = MODEL_EMIN_DEGIL
     elif durum == "dolu" and anahtar in BICIM_KONTROLLERI and not BICIM_KONTROLLERI[anahtar](deger or ""):
         sonuc.neden = BICIM_TUTMUYOR
+    elif durum == "dolu" and anahtar in EPOSTA_ALANLARI:
+        adres = eposta_ayikla(deger)
+        if adres is None:
+            sonuc.neden = BICIM_TUTMUYOR
+        elif adres != deger:
+            sonuc.ayiklanan = adres
     return sonuc
 
 
@@ -137,9 +154,14 @@ FIRMA_ADI_ALANI = {"EK-1": "isyeri_adi", "EK-1A": "isyeri_adi", "EK-2": "firma_a
 def isaret_degerlendir(anahtar: str, veri: dict, tanim: BelgeTanimi, firma_adi: str | None = None) -> str:
     """İşaretin kod kontrolünden sonraki değeri: var / yok / emin_degil.
 
+    İkinci bakış yapıldıysa iki cevap aynı olmalı; değilse "emin_degil".
+
     firma_adi verilmezse belgede okunan firma adı kullanılır.
     """
     deger = (veri.get("isaretler") or {}).get(anahtar, "emin_degil")
+    ikinci = ((veri.get("ikinci_bakis") or {}).get("isaretler") or {}).get(anahtar)
+    if ikinci is not None and ikinci != deger:
+        return "emin_degil"
     if deger != "var" or anahtar not in kaseler(tanim):
         return deger
     if firma_adi is None:
