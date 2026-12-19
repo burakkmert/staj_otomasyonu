@@ -42,11 +42,16 @@ class Yapilandirma(BaseSettings):
     sohbet_parca_sayisi: int = 4
     sohbet_dakikada_soru: int = 5
     sohbet_arama_esigi: float = 0.5
-    # Bildirim (app/bildirim). E-posta: smtp ya da sahte. WhatsApp: şimdilik yalnızca sahte
-    # (Meta hesabı hazır değil, 19 Aralık 2026). Geliştirmede SMTP, Mailpit kapsayıcısıdır;
+    # Bildirim (app/bildirim). E-posta: smtp ya da sahte. Telegram: telegram ya da sahte.
+    # WhatsApp: yalnızca sahte, yeni mesajlarda kullanılmaz (19 Aralık 2026 kararı). Geliştirmede SMTP, Mailpit kapsayıcısıdır;
     # e-postalar dışarı çıkmaz, http://localhost:8025 adresinde görünür.
     bildirim_eposta: str = "smtp"
     bildirim_whatsapp: str = "sahte"
+    bildirim_telegram: str = "sahte"
+    telegram_bot_token: SecretStr = SecretStr("")
+    telegram_bot_adi: str = ""
+    # Telegram bağlama kodu kaç dakika geçerli (19 Aralık 2026, kullanıcı)
+    telegram_kod_dk: int = 10
     smtp_sunucu: str = "localhost"
     smtp_port: int = 1025
     smtp_kullanici: str = ""
