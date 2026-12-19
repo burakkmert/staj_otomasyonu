@@ -99,6 +99,20 @@ export async function postaBekle(request: APIRequestContext, alici: string, konu
   return bulunan!;
 }
 
+/** Geliştirme ucu: sahte Telegram'da öğrenci bota yazar ya da botu engeller. Bu sohbete giden mesajları verir. */
+export async function telegramaYaz(
+  request: APIRequestContext, chat_id: number, istek: { metin?: string; engelle?: boolean },
+): Promise<string[]> {
+  const cevap = await request.post(`${API}/api/gelistirme/telegram`, { data: { chat_id, ...istek } });
+  expect(cevap.ok()).toBe(true);
+  return (await cevap.json()).mesajlar;
+}
+
+/** Sahte Telegram'da bu sohbete giden mesajlar. */
+export async function telegramMesajlari(request: APIRequestContext, chat_id: number): Promise<string[]> {
+  return (await (await request.get(`${API}/api/gelistirme/telegram/${chat_id}`)).json()).mesajlar;
+}
+
 /** Geliştirme ucu: sistemin "bugün"ünü değiştirir. */
 export async function bugunuAyarla(request: APIRequestContext, bugun: string) {
   expect((await request.put(`${API}/api/gelistirme/bugun`, { data: { bugun } })).ok()).toBe(true);

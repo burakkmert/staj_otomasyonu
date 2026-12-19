@@ -1,7 +1,7 @@
 // Öğrencinin baştan sona başvurusu, örnek formlarla (ornek_formlar/beklenen.json).
 import { expect, test, type Page } from "@playwright/test";
 import {
-  bildirimTuru, bugunuAyarla, gunleriSec, girisYap, hocaGirisi, kart, onaylaVeGonder, postaBekle, postalar,
+  bildirimTuru, bugunuAyarla, gunleriSec, girisYap, hocaGirisi, kart, onaylaVeGonder, postaBekle, postalar, telegramaYaz, telegramMesajlari,
   yatayKaydirmaYok, yukle,
 } from "./yardimci";
 
@@ -409,4 +409,39 @@ test.describe("bildirim: e-postalar posta kutusuna düşüyor, dışarı çıkm�
     expect(hatirlatma.metin).toContain("Doğum tarihi");
     expect(hatirlatma.metin).not.toContain(TC_04);
   });
+});
+
+test("Telegram: bağlanınca mesaj Telegram'dan gider, bot engellenince bağlantı kalkar", async ({ page, request }) => {
+  const OGRENCI = "ogrenci8@ornek.test";
+  const SOHBET = 7000000008;
+  await girisYap(page, OGRENCI);
+  const iletisim = page.getByRole("region", { name: "İletişim" });
+  await iletisim.getByRole("button", { name: "Telegram'dan bildirim al" }).click();
+  const adres = await iletisim.getByRole("link", { name: "buradan aç" }).getAttribute("href");
+  await yatayKaydirmaYok(page);
+  const kod = new URL(adres!).searchParams.get("start");
+  expect((await telegramaYaz(request, SOHBET, { metin: `/start ${kod}` })).at(-1)).toContain("Bağlandı.");
+  await expect(iletisim.getByText("Telegram bağlandı.")).toBeVisible();
+  await expect(iletisim.getByRole("button", { name: "Telegram bağlantısını kaldır" })).toBeVisible();
+
+  // Yeni giriş kodu 60 saniyede bir verilir; çıkıştan sonra ekrana dönmek için oturum saklanır
+  const oturum = await page.context().cookies();
+
+  // Eksikle çıkınca mesaj Telegram'dan gider, e-posta gitmez
+  await gunleriSec(page, "26 Temmuz", false);
+  await yukle(page, "EK-1 kabul formu", "EK-1 dosyası seç", "EK-1_04_dogum_tarihi_bos.pdf");
+  await expect(kart(page, "EK-1 kabul formu").getByText("Düzeltme gerekiyor", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Çıkış yap" }).click();
+  await expect(page).toHaveURL(/\/giris/);
+  await expect.poll(async () => (await telegramMesajlari(request, SOHBET)).at(-1))
+    .toContain("Başvurunda şunlar henüz tamam değil:");
+  expect(await postalar(request, OGRENCI)).toHaveLength(0);
+
+  // Öğrenci botu engeller: bağlantı kalkar, ekran yeniden bağlamayı önerir
+  await telegramaYaz(request, SOHBET, { engelle: true });
+  await page.context().addCookies(oturum);
+  await page.goto("/basvurum");
+  await expect(iletisim.getByText("Telegram bağlantın kalktı")).toBeVisible();
+  await expect(iletisim.getByRole("button", { name: "Telegram'dan bildirim al" })).toBeVisible();
+  await yatayKaydirmaYok(page);
 });

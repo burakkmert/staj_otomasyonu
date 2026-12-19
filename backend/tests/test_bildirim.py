@@ -1,6 +1,6 @@
 """Bildirim (app.bildirim): güncel_ayarlar 10. ve 12. bölüm, 19 Aralık 2026 kararları.
 
-Sahte göndericiyle çalışır: e-posta ve WhatsApp hiçbir yere gitmez, bellekte tutulur.
+Sahte göndericiyle çalışır: e-posta ve Telegram hiçbir yere gitmez, bellekte tutulur.
 "Bugün" saat.bugunu_ayarla ile ilerletilir; zamanlayıcının turu elle çalıştırılır.
 """
 
@@ -15,7 +15,7 @@ from app.baslangic_verisi import UYDURMA_OGRENCILER
 from app.bildirim import gonderim, kurallar, metinler
 from app.bildirim.eksikler import IZIN_SATIRI, deger_iceriyor, eksik_listesi
 from app.bildirim.saglayici import GonderimHatasi, Mesaj
-from app.bildirim.saglayici.sahte import GIDENLER, HATALI_KANALLAR
+from app.bildirim.saglayici.sahte import ENGELLEYENLER, GIDENLER, HATALI_KANALLAR
 from app.bildirim.saglayici.smtp import SmtpGonderici
 from app.modeller import Basvuru, Bildirim
 from tests.test_basvuru import (  # noqa: F401
@@ -23,8 +23,10 @@ from tests.test_basvuru import (  # noqa: F401
 )
 from tests.test_hoca import baskan, danisman, gonderilmis
 from tests.test_panel import kaydet, onizle
+from tests.test_telegram import telegram_bagla
 
 GIRIS_KONUSU = "Staj Portalı giriş kodun"
+SOHBET = 7000000004        # uydurma Telegram sohbet numarası (32 bite sığmaz)
 
 
 @pytest.fixture(autouse=True)
@@ -53,7 +55,8 @@ def mesajlar(db, bid: int) -> list[Bildirim]:
 
 
 def giden(kanal: str = "eposta") -> list[Mesaj]:
-    return [m for m in GIDENLER[kanal] if m.konu != GIRIS_KONUSU]
+    # Konusuz mesajlar botun bağlama cevaplarıdır, bildirim değildir
+    return [m for m in GIDENLER[kanal] if m.konu and m.konu != GIRIS_KONUSU]
 
 
 def cikis(c, db) -> None:
@@ -142,13 +145,13 @@ def test_cikis_yapinca_butun_eksikler_tek_mesajda_gider(okuyucu, db):
     assert len(giden()) == 1
 
 
-def test_okunan_degeri_iceren_yazi_yerine_madde_adi(okuyucu, db):
+def test_okunan_degeri_iceren_yazi_yerine_degersiz_sorun(okuyucu, db):
     c, bid = ornek_basvuru("05", okuyucu)            # bitiş 30 Temmuz yazılmış
     ekran = {k["no"]: k["mesaj"] for k in detay(c, bid)["kontroller"]}
     cikis(c, db)
     metin = giden()[0].metin
     assert ekran[17] not in metin
-    assert "• EK-1, Staj bitiş tarihi: Bitiş tarihi; gün sayısı, cumartesi ve resmi tatillerle tutuyor" in metin
+    assert "• EK-1'deki bitiş tarihi, başlama tarihi ve gün sayısıyla uyuşmuyor." in metin
     assert "30" not in metin.split("tamam değil:")[1].split("Eksikleri")[0]
 
 
@@ -383,42 +386,70 @@ def test_takvim_gunleri_panelden(okuyucu, db):
 # --- kanal ---------------------------------------------------------------------------------
 
 
-def _whatsappli(c) -> None:
-    cevap = c.put("/api/ben/whatsapp", json={"izin": True})
-    assert cevap.status_code == 200 and cevap.json()["whatsapp_izni"] is True
-
-
-def test_whatsapp_izni_varsa_whatsapp(okuyucu, db):
+def test_telegram_bagliysa_telegram(okuyucu, db):
     c, bid = ornek_basvuru("04", okuyucu)
-    _whatsappli(c)
+    telegram_bagla(c, SOHBET)
     cikis(c, db)
-    assert giden("eposta") == [] and len(giden("whatsapp")) == 1
-    assert giden("whatsapp")[0].alici == "0555 000 00 04"
-    assert mesajlar(db, bid)[0].kanal == "whatsapp"
+    assert giden("eposta") == [] and giden("whatsapp") == [] and len(giden("telegram")) == 1
+    assert giden("telegram")[0].alici == str(SOHBET)
+    assert mesajlar(db, bid)[0].kanal == "telegram"
 
 
-def test_izin_yoksa_eposta(okuyucu, db):
+def test_telegram_bagli_degilse_eposta(okuyucu, db):
     c, _ = ornek_basvuru("04", okuyucu)
     cikis(c, db)
-    assert giden("whatsapp") == [] and len(giden("eposta")) == 1
+    assert giden("telegram") == [] and len(giden("eposta")) == 1
 
 
-def test_panelde_whatsapp_kapaliysa_eposta(okuyucu, db):
-    assert kaydet(baskan(), donem_id(), "ayar", "whatsapp_bildirimi", {"acik": False}).status_code == 200
+def test_panelde_telegram_kapaliysa_eposta(okuyucu, db):
+    assert kaydet(baskan(), donem_id(), "ayar", "telegram_bildirimi", {"acik": False}).status_code == 200
     c, _ = ornek_basvuru("04", okuyucu)
-    _whatsappli(c)
+    telegram_bagla(c, SOHBET)
     cikis(c, db)
-    assert giden("whatsapp") == [] and len(giden("eposta")) == 1
+    assert giden("telegram") == [] and len(giden("eposta")) == 1
 
 
-def test_whatsapp_hata_verirse_eposta_yedek(okuyucu, db):
+def test_telegram_gecici_hata_verirse_eposta_baglanti_kalir(okuyucu, db):
     c, bid = ornek_basvuru("04", okuyucu)
-    _whatsappli(c)
-    HATALI_KANALLAR.add("whatsapp")
-    cikis(c, db)
+    telegram_bagla(c, SOHBET)
+    HATALI_KANALLAR.add("telegram")
+    c.post("/api/giris/cikis")
+    gonderim.bekleyenleri_gonder(db)
     assert len(giden("eposta")) == 1
     kayit = mesajlar(db, bid)[0]
-    assert kayit.kanal == "eposta" and kayit.durum == "gonderildi" and "yedek_kanal" in kayit.ayrinti
+    assert kayit.kanal == "eposta" and kayit.durum == "gonderildi"
+    assert kayit.ayrinti["yedek_kanal"] == "Telegram gönderilemedi, e-posta gitti"
+    ogrenci = db.get(Basvuru, bid).ogrenci
+    assert ogrenci.telegram_chat_id == SOHBET and ogrenci.telegram_koptu is False
+
+
+def test_bot_engellenmisse_eposta_gider_baglanti_kalkar(okuyucu, db):
+    c, bid = ornek_basvuru("04", okuyucu)
+    telegram_bagla(c, SOHBET)
+    ENGELLEYENLER.add(str(SOHBET))
+    cikis(c, db)
+    assert len(giden("eposta")) == 1 and mesajlar(db, bid)[0].kanal == "eposta"
+    ogrenci = db.get(Basvuru, bid).ogrenci
+    assert ogrenci.telegram_chat_id is None and ogrenci.telegram_koptu is True
+
+
+@pytest.mark.parametrize("sebep", ["kaldirildi", "panelde_kapandi"])
+def test_kuyruktaki_telegram_mesaji_son_duruma_gore_gider(okuyucu, db, sebep):
+    c, bid = ornek_basvuru("04", okuyucu)
+    telegram_bagla(c, SOHBET)
+    HATALI_KANALLAR.update({"telegram", "eposta"})
+    cikis(c, db)
+    assert mesajlar(db, bid)[0].durum == "hata"
+    HATALI_KANALLAR.clear()
+    if sebep == "kaldirildi":
+        assert istemci_ac(4).delete("/api/ben/telegram").status_code == 200
+    else:
+        assert kaydet(baskan(), donem_id(), "ayar", "telegram_bildirimi", {"acik": False}).status_code == 200
+    db.expire_all()
+    gonderim.bekleyenleri_gonder(db)
+    assert giden("telegram") == [] and len(giden("eposta")) == 1
+    kayit = mesajlar(db, bid)[0]
+    assert kayit.kanal == "eposta" and "yedek_kanal" not in (kayit.ayrinti or {})
 
 
 def test_gonderilemeyen_mesaj_kaybolmaz_yeniden_denenir(okuyucu, db):
@@ -470,7 +501,7 @@ def _beklenen_degerler(alan: str) -> set[str]:
 
 def test_hicbir_mesajda_tc_iban_telefon_yok(okuyucu, db):
     c2, b2 = ornek_basvuru("02", okuyucu, ek2=True)   # IBAN'lı EK-2
-    _whatsappli(c2)
+    telegram_bagla(c2, SOHBET)
     cikis(c2, db)
     for no in ("04", "05", "06", "07"):
         c, _ = ornek_basvuru(no, okuyucu)
@@ -483,8 +514,8 @@ def test_hicbir_mesajda_tc_iban_telefon_yok(okuyucu, db):
         tur(db, g)
     db.expire_all()
     metinler_ = [b.konu + "\n" + b.metin for b in db.scalars(select(Bildirim))]
-    metinler_ += [m.konu + "\n" + m.metin for m in GIDENLER["eposta"] + GIDENLER["whatsapp"]]
-    assert len(metinler_) > 10
+    metinler_ += [m.konu + "\n" + m.metin for m in GIDENLER["eposta"] + GIDENLER["telegram"]]
+    assert giden("telegram") and len(metinler_) > 10
     tc_ler, ibanlar = _beklenen_degerler("tc_kimlik_no"), _beklenen_degerler("iban")
     assert tc_ler and ibanlar
     telefonlar = {t for _, _, _, t in UYDURMA_OGRENCILER} | {t.replace(" ", "") for _, _, _, t in UYDURMA_OGRENCILER}
@@ -505,16 +536,6 @@ def test_incelemede_giden_bildirimler(okuyucu, db):
         assert len(liste) == 1
         assert liste[0]["tur_metni"] == "Eksik mesajı" and liste[0]["kanal_metni"] == "E-posta"
         assert liste[0]["durum_metni"] == "Gönderildi" and "Doğum tarihi" in liste[0]["metin"]
-
-
-def test_ilk_giriste_whatsapp_izni(db):
-    from app.modeller import Kullanici
-    c = istemci_ac(eposta="yeni.ogrenci@ornek.test")
-    cevap = c.put("/api/ben/profil", json={"ad_soyad": "Yeni Uydurma", "ogrenci_no": "202313709099",
-                                          "telefon": "0555 000 00 99", "whatsapp_izni": True})
-    assert cevap.status_code == 200 and cevap.json()["whatsapp_izni"] is True
-    assert c.put("/api/ben/whatsapp", json={"izin": False}).json()["whatsapp_izni"] is False
-    assert db.scalar(select(Kullanici).where(Kullanici.eposta == "yeni.ogrenci@ornek.test")).whatsapp_izni is False
 
 
 def test_gelistirme_ucu_bir_tur_calistirir(okuyucu, db):

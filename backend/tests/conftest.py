@@ -20,6 +20,9 @@ os.environ["OKUMA_SAGLAYICI"] = "sahte"         # testler internete çıkmaz
 os.environ["SOHBET_SAGLAYICI"] = "sahte"
 os.environ["BILDIRIM_EPOSTA"] = "sahte"            # e-posta gönderilmez, bellekte tutulur
 os.environ["BILDIRIM_WHATSAPP"] = "sahte"
+os.environ["BILDIRIM_TELEGRAM"] = "sahte"
+os.environ["TELEGRAM_BOT_TOKEN"] = ""
+os.environ["TELEGRAM_BOT_ADI"] = ""
 os.environ["BILDIRIM_ZAMANLAYICI"] = "0"         # testlerde bildirim işleri elle çalıştırılır
 # TC/IBAN şifreleme anahtarı her test çalıştırmasında yeniden üretilir.
 from cryptography.fernet import Fernet  # noqa: E402
