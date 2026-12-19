@@ -1,0 +1,16 @@
+# Geliştirme araçları. Uygulama bu dosya olmadan çalışır; uygulama kapsayıcılarına bir şey eklemez.
+#
+# Uydurma test formlarını yeniden üretmek (ornek_formlar/beklenen.json'dan, internete çıkmadan):
+#   docker compose -f docker-compose.araclar.yml run --rm --build form-uretici
+# Yalnızca bir vaka:
+#   docker compose -f docker-compose.araclar.yml run --rm form-uretici --vaka 21
+name: staj_araclar
+
+services:
+  form-uretici:
+    profiles: ["araclar"]
+    build: ./araclar/form_uretici
+    network_mode: none
+    volumes:
+      - ./bos_formlar:/bos_formlar:ro
+      - ./ornek_formlar:/ornek_formlar
