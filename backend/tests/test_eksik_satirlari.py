@@ -14,6 +14,7 @@ from sqlalchemy import select
 
 from app import okuma_isi, saat
 from app.bildirim.eksikler import eksik_listesi
+from app.bildirim.metinler import SORUN_YAZILARI, degersiz_sorun
 from app.kontrol_listesi import DURUR, KONTROL_LISTESI, MESAJ, SORU
 from app.kontroller import DUR, OGRENCI
 from app.modeller import AkademikTakvim, Basvuru
@@ -257,6 +258,40 @@ KAPSAM_DISI = {
 }
 
 
+MADDE_ACIKLAMALARI = {no: aciklama for no, _, aciklama, *_ in KONTROL_LISTESI}
+
+
+def _kural_degil(satir: str):
+    """Satır sorunu söyler; kontrol listesindeki kural cümlesi satırda geçmez."""
+    gecen = [no for no, aciklama in MADDE_ACIKLAMALARI.items() if aciklama in satir]
+    assert not gecen, (satir, gecen)
+
+
+def test_her_maddenin_degersiz_sorun_yazisi_var():
+    assert SORUN_YAZILARI.keys() == MADDE_ACIKLAMALARI.keys()
+    for no in SORUN_YAZILARI:
+        for alanlar in ([], ["Doğum tarihi", "Telefon"]):
+            yazi = degersiz_sorun(no, alanlar)
+            assert yazi.endswith(".") and "{" not in yazi
+            _kural_degil(yazi)
+    assert degersiz_sorun(4, ["Doğum tarihi", "Telefon"]) == "EK-1'de boş alanlar var: Doğum tarihi, Telefon."
+    assert degersiz_sorun(4, []) == "EK-1'de boş alanlar var."
+
+
+# Ekrandaki yazısı okunan değer içeren maddelerin mesajdaki karşılığı
+@pytest.mark.parametrize("no, beklenen", [
+    (6, "EK-1'deki ad soyad ya da öğrenci numarası hesabındakiyle uyuşmuyor."),
+    (14, "EK-1'deki staj tarihleri ya da cumartesi cevabı, seçtiğin staj günleriyle uyuşmuyor."),
+    (17, "EK-1'deki bitiş tarihi, başlama tarihi ve gün sayısıyla uyuşmuyor."),
+    (47, "EK-1'deki telefonun geçerli bir cep telefonu numarası değil."),
+    (53, "EK-1'deki yetkili adı hatalı yazılmış."),
+    (54, "EK-1'deki onay tarihi geçerli değil ya da form staj başlangıcından yeterince önce yüklenmemiş."),
+])
+def test_deger_iceren_yazi_yerine_sorun_yazisi(db, no, beklenen):
+    satirlar, _, _ = kur(db, **SENARYOLAR[no])
+    assert beklenen in satirlar
+
+
 def test_butun_maddeler_kapsaniyor():
     """Başvuru belgelerine (EK-1, EK-2, EK-3) bakan ve öğrenciye dönebilen her madde bir senaryoda denenir."""
     ogrenciye_donen = {no for no, belge, _, _, sonuc, _ in KONTROL_LISTESI
@@ -271,6 +306,7 @@ def test_madde_satiri_okunan_deger_icermez(db, no):
     assert satirlar
     for satir in satirlar:
         assert not sizanlar(satir, degerler), (satir, sizanlar(satir, degerler))
+        _kural_degil(satir)
         assert not re.search(r"\(\d+\)|\d+\. madde", satir)           # kontrol numarası görünmez
 
 
@@ -289,6 +325,7 @@ def test_alan_bozulunca_satirlar_okunan_deger_icermez(db, belge, alan, deger):
     else:
         satirlar, _, degerler = kur(db, ucretli=True, ek2={alan: deger})
     for satir in satirlar:
+        _kural_degil(satir)
         assert not sizanlar(satir, degerler), (satir, sizanlar(satir, degerler))
 
 

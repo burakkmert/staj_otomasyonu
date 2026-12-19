@@ -1,9 +1,9 @@
 """Bütün mesaj metinleri (19 Aralık 2026'da kullanıcı onayladı).
 
-Kural: mesajda öğrencinin adı, eksik maddenin adı ya da öğrencinin ekranda gördüğü sorun yazısı
-olur. TC kimlik no, IBAN, telefon ve belgeden okunan değerler hiçbir mesajda olmaz. Hocanın
+Kural: mesajda öğrencinin adı ve öğrencinin ekranda gördüğü sorun yazısı olur; o yazı okunan değer
+içeriyorsa yerine aşağıdaki değersiz sorun yazısı (SORUN_YAZILARI) gelir. TC kimlik no, IBAN, telefon ve belgeden okunan değerler hiçbir mesajda olmaz. Hocanın
 düzeltme ve ret gerekçesi, hocanın kendi yazdığı metin olduğu için mesaja girer.
-Metin WhatsApp'ta ve e-postada aynıdır; e-postada ayrıca konu var.
+Metin Telegram'da ve e-postada aynıdır; e-postada ayrıca konu var.
 """
 
 from datetime import date, timedelta
@@ -78,6 +78,77 @@ def giris_kodu(kod: str, gecerlilik: timedelta) -> tuple[str, str]:
     return ("Staj Portalı giriş kodun",
             f"Giriş kodun: {kod}\n\n"
             f"Kod {_sure_metni(gecerlilik)} geçerli. Bu kodu sen istemediysen bu e-postayı yok sayabilirsin.")
+
+
+# --- değersiz sorun yazıları ---------------------------------------------------------
+# Ekrandaki yazı belgeden okunan bir değer içeriyorsa mesajda bunlar kullanılır: kuralı değil, sorunu
+# söyler. Anahtar kontrol numarasıdır; {alanlar} yerine sorunlu alanların adları (değerleri değil) gelir.
+# Kontrol listesindeki her maddenin burada bir yazısı olmalı (test_eksik_satirlari denetler).
+SORUN_YAZILARI: dict[int, str] = {
+    1: "Formun sürümü geçerli değil ya da başlık kutusu değiştirilmiş.",
+    2: "Yüklediğin form staj türüne uygun değil.",
+    3: "Yüklediğin belge okunamadı.",
+    4: "EK-1'de boş alanlar var: {alanlar}.",
+    5: "EK-1'deki T.C. kimlik numarası geçerli değil.",
+    6: "EK-1'deki ad soyad ya da öğrenci numarası hesabındakiyle uyuşmuyor.",
+    7: "EK-1'deki doğum tarihi geçerli değil.",
+    8: "EK-1'de telefon ya da e-posta biçimi yanlış: {alanlar}.",
+    9: "EK-1'de önceki staj bilgin yazılmamış.",
+    10: "EK-1'deki işyerinin faaliyet alanı uygun görünmüyor.",
+    11: "EK-1'e göre işyerinde mühendis yok.",
+    12: "EK-1'deki mühendisin alanı uygun görünmüyor.",
+    13: "EK-1'deki yurt dışı sorusunun cevabı anlaşılmıyor.",
+    14: "EK-1'deki staj tarihleri ya da cumartesi cevabı, seçtiğin staj günleriyle uyuşmuyor.",
+    15: "Stajın başlangıç günü uygun değil.",
+    16: "EK-1'deki gün sayısı yanlış ya da yazılmamış.",
+    17: "EK-1'deki bitiş tarihi, başlama tarihi ve gün sayısıyla uyuşmuyor.",
+    18: "Başvuru dönemi şu anda açık değil.",
+    19: "Stajın, bahar bütünlemesi bitmeden başlıyor.",
+    20: "Stajın, güz dersleri başladıktan sonra bitiyor.",
+    21: "EK-1A'da haftalık staj günleri yetersiz.",
+    22: "EK-1A'da işaretli günler, tarihler ve cumartesi cevabı birbiriyle uyuşmuyor.",
+    23: "Bu staj, diğer stajınla aynı tarihlere denk geliyor.",
+    24: "EK-1'de işyeri imzası ya da kaşesi eksik ya da ıslak değil.",
+    25: "EK-1'de senin imzan ya da onay tarihin eksik ya da imzan ıslak değil.",
+    26: "EK-1'de ücret sorusu cevaplanmamış.",
+    27: "EK-2 ücret formu yüklenmedi.",
+    28: "EK-2'de boş alanlar var: {alanlar}.",
+    29: "EK-2'de imza ya da kaşe eksik.",
+    30: "EK-2'deki bazı bilgiler EK-1 ile uyuşmuyor: {alanlar}.",
+    31: "EK-2'deki ücret alt sınırın altında ya da anlaşılamadı.",
+    32: "EK-2'de geçerli olmayan bilgi var: {alanlar}.",
+    33: "EK-3'teki onay kutusu işaretlenmedi.",
+    34: "Sicil fişindeki bilgiler EK-1 ile uyuşmuyor.",
+    35: "Sicil fişinde değerlendirme notları eksik.",
+    36: "Sicil fişinde amirin adı, unvanı, kaşesi ya da imzası eksik.",
+    37: "Sicil fişinde fotoğraf ya da öğrenci işleri mührü eksik.",
+    38: "Staj defterinde bazı staj günlerinin sayfası eksik.",
+    39: "Staj defterinin bazı sayfalarında işyeri imzası ya da kaşesi eksik.",
+    40: "Defterin son sayfasında vlog bağlantısı ya da karekod eksik.",
+    41: "Vlog çok kısa ya da bazı staj günlerinden bölüm içermiyor.",
+    42: "Banka dekontu yüklenmedi.",
+    43: "Staj defteri ya da sicil fişi süresinde teslim edilmedi.",
+    44: "EK-1'deki öğrenci numarası geçerli değil.",
+    45: "EK-1'deki ad soyad eksik ya da hatalı yazılmış.",
+    46: "EK-1'de uyruğun yazılmamış.",
+    47: "EK-1'deki telefonun geçerli bir cep telefonu numarası değil.",
+    48: "EK-1'de firma ya da yetkili telefonu eksik ya da yanlış yazılmış: {alanlar}.",
+    49: "EK-1'de firma ya da yetkili e-postası eksik ya da yanlış yazılmış: {alanlar}.",
+    50: "EK-1'deki çalışan sayısı geçerli değil.",
+    51: "EK-1'de mühendis sayısı ya da mühendislerin alanı eksik ya da geçerli değil.",
+    52: "EK-1'de bazı evet-hayır sorularının cevabı anlaşılmıyor: {alanlar}.",
+    53: "EK-1'deki yetkili adı hatalı yazılmış.",
+    54: "EK-1'deki onay tarihi geçerli değil ya da form staj başlangıcından yeterince önce yüklenmemiş.",
+    55: "EK-1'deki \"Yapacağı Staj Türü ve Gün Sayısı\" alanında gün sayısı yanlış ya da yazılmamış.",
+}
+
+
+def degersiz_sorun(no: int, alanlar: list[str]) -> str:
+    """alanlar: sorunlu alanların ekrandaki adları."""
+    yazi = SORUN_YAZILARI[no]
+    if not alanlar:
+        return yazi.replace(": {alanlar}", "")
+    return yazi.format(alanlar=", ".join(alanlar))
 
 
 # --- eksikler ---------------------------------------------------------------------

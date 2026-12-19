@@ -2,7 +2,7 @@
 
 19 Aralık 2026 kararı: öğrenci ekranda ne görüyorsa mesajda da onu görür. Bir maddenin ekrandaki
 sorun yazısı belgeden okunan bir değeri içermiyorsa o yazı kullanılır; içeriyorsa yerine maddenin
-adı (kontrol listesindeki adı) yazılır. Kontrol numarası öğrenciye görünmez, yalnızca kayıtta durur.
+değer içermeyen sorun yazısı (metinler.SORUN_YAZILARI) gelir. Kontrol numarası öğrenciye görünmez, yalnızca kayıtta durur.
 """
 
 import re
@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from app import ayarlar
 from app import basvuru_islemleri as bi
+from app.bildirim.metinler import degersiz_sorun
 from app.gecerli import GecerliBelge
 from app.kontrol_listesi import SORU, donem_maddeleri   # SORU: öğrenciye ekranda sorulan soru
 from app.ek1_bicim import tarih_bicimi_coz
@@ -112,18 +113,15 @@ def deger_iceriyor(metin: str, degerler: set[str]) -> bool:
 # --- liste ------------------------------------------------------------------------
 
 
-def _madde_adi(madde, sonuc) -> str:
+def _sorun_yazisi(sonuc, degerler: set[str]) -> str:
+    """Ekrandaki yazı; okunan değer içeriyorsa maddenin değersiz sorun yazısı. Belge adı geçmiyorsa başa eklenir."""
     belgeler = list(dict.fromkeys(a["belge"] for a in sonuc.alanlar or []))
-    etiketler = list(dict.fromkeys(etiket(a["alan"]) for a in sonuc.alanlar or []))
-    on = ", ".join(belgeler + etiketler)
-    return f"{on}: {madde.aciklama}" if on else madde.aciklama
-
-
-def _sorun_yazisi(sonuc) -> str:
-    belgeler = list(dict.fromkeys(a["belge"] for a in sonuc.alanlar or []))
-    yazi = sonuc.mesaj.strip()
+    if sonuc.mesaj and not deger_iceriyor(sonuc.mesaj, degerler):
+        yazi = sonuc.mesaj.strip()
+    else:
+        yazi = degersiz_sorun(sonuc.no, list(dict.fromkeys(etiket(a["alan"]) for a in sonuc.alanlar or [])))
     if belgeler and not any(b in yazi for b in belgeler):
-        yazi = f"{belgeler[0]}: {yazi}"
+        yazi = f"{', '.join(belgeler)}: {yazi}"
     return yazi
 
 
@@ -161,10 +159,7 @@ def eksik_listesi(db: Session, basvuru: Basvuru) -> EksikListesi:
                 soru_eklendi = True
             liste.maddeler.append(s.no)
             continue
-        if s.mesaj and not deger_iceriyor(s.mesaj, degerler):
-            satir = _sorun_yazisi(s)
-        else:
-            satir = _madde_adi(madde, s)
+        satir = _sorun_yazisi(s, degerler)
         if satir not in liste.satirlar:
             liste.satirlar.append(satir)
         liste.maddeler.append(s.no)
