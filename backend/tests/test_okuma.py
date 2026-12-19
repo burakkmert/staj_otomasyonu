@@ -336,7 +336,7 @@ def test_deneme_sahte_okuyucuyla_hepsi_dogru(deneme_klasoru, tmp_path):
     sonuclar, rapor_yolu = denemeyi_calistir(
         okuyucu, klasor, tmp_path / "cikti", bekleme_sn=15, uyu=uykular.append, yaz=lambda _: None
     )
-    assert len(sonuclar) == 10
+    assert len(sonuclar) == 24
     # Bulanık formda doğru davranan model hiçbir alanı okumaz; diğerlerinde her şey doğru.
     assert all(s.say(YANLIS) == 0 for s in sonuclar)
     assert all(s.say(OKUNAMADI) == 0 for s in sonuclar if not s.bulanik)
@@ -344,9 +344,9 @@ def test_deneme_sahte_okuyucuyla_hepsi_dogru(deneme_klasoru, tmp_path):
     bulanik = next(s for s in sonuclar if s.bulanik)
     assert bulanik.belge_okunuyor is False
     assert "okunamadı** (doğru)" in rapor_yolu.read_text(encoding="utf-8")
-    assert uykular == [15] * 9                       # istekler arasında bekler
+    assert uykular == [15] * 23                      # istekler arasında bekler
     assert rapor_yolu.exists()
-    assert len(list((tmp_path / "cikti" / "ham").glob("*.json"))) == 10
+    assert len(list((tmp_path / "cikti" / "ham").glob("*.json"))) == 24
     # Okuyucuya giden nesnede dosya adı yok
     assert all(not hasattr(b, "ad") and not hasattr(b, "yol") for b in okuyucu.okunanlar)
 

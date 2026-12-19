@@ -64,13 +64,15 @@ def _degerlendirmeler(alanlar: dict, tanim: BelgeTanimi) -> dict:
     """Doğru okuyan bir modelin değerlendirme cevapları."""
     calisan = (alanlar.get("calisan_sayisi") or {}).get("deger") or ""
     muhendis = (alanlar.get("muhendis_sayisi_alani") or {}).get("deger") or ""
-    return {
-        "baslik_kutusu_gecerli": _baslik_kutusu_gecerli(alanlar, tanim),
+    cevaplar = {
         "calisan_sayisi_gecerli": "evet" if re.search(r"[1-9]", calisan) else "hayir",
         "muhendis_sayisi_ve_alani_gecerli": (
             "evet" if re.search(r"[1-9]", muhendis) and re.search(r"[^\W\d_]{3}", muhendis) else "hayir"
         ),
     }
+    if tanim.gecerli_surumler:
+        cevaplar["baslik_kutusu_gecerli"] = _baslik_kutusu_gecerli(alanlar, tanim)
+    return cevaplar
 
 
 def beklenenden_cevap(form: dict, tanim: BelgeTanimi) -> dict:

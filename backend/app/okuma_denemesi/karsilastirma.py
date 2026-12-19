@@ -53,6 +53,14 @@ def telefon_coz(metin: str) -> str:
     return rakamlar
 
 
+GUNLER = ("pazartesi", "salı", "çarşamba", "perşembe", "cuma", "cumartesi")
+
+
+def gunleri_coz(metin: str | None) -> frozenset[str]:
+    """'Pazartesi, Salı' -> {'pazartesi', 'salı'}"""
+    return frozenset(s for s in re.findall(r"\w+", tr_kucuk(metin or "")) if s in GUNLER)
+
+
 def iban_coz(metin: str) -> str:
     return _bosluksuz(metin).upper()
 
@@ -93,6 +101,9 @@ def degerler_ayni(beklenen: str, okunan: str, tur: str) -> tuple[bool, bool]:
         return (b is not None and b == o), True
     if tur == "telefon":
         b, o = telefon_coz(beklenen), telefon_coz(okunan)
+        return (bool(b) and b == o), True
+    if tur == "gunler":
+        b, o = gunleri_coz(beklenen), gunleri_coz(okunan)
         return (bool(b) and b == o), True
     if tur == "iban":
         return iban_coz(beklenen) == iban_coz(okunan), True
@@ -205,8 +216,8 @@ def karsilastir(
     beklenenler = _beklenen_alanlar(form, tanim)
 
     for alan in tanim.alanlar:
-        if alan.anahtar not in beklenenler:
-            continue
+        if alan.anahtar not in beklenenler or alan.anahtar not in okunan["alanlar"]:
+            continue              # formda bilinmeyen ya da (eski bir okumada) sorulmamış alan
         b = beklenenler[alan.anahtar]
         o = okunan["alanlar"][alan.anahtar]
         emin = o["emin"] == "evet"

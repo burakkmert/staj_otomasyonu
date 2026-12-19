@@ -14,7 +14,7 @@ from functools import lru_cache
 class Alan:
     anahtar: str
     aciklama: str
-    # Karşılaştırmada biçim farkını tanımak için: metin, tarih, telefon, iban, tutar, bolum.
+    # Karşılaştırmada biçim farkını tanımak için: metin, tarih, telefon, iban, tutar, bolum, gunler.
     # İşaretlerde "kase": kaşe de aranır, kaşede okunan metin ayrıca istenir.
     tur: str = "metin"
     # İşaretlerde: ıslak mı, resim olarak yapıştırılmış mı diye ayrıca incelenir (EK-1 madde 19, 20, 22).
@@ -127,7 +127,7 @@ EK2 = BelgeTanimi(
         Alan("firma_faks", "'Firma Telefon / Fax' satırındaki faks", "telefon"),
         Alan("firma_adresi", "'Firma Adres'"),
         Alan("banka_sube", "'Firma Banka/Şubesi Adı'"),
-        Alan("iban", "'Firma Banka İban No'", "iban"),
+        Alan("iban", "'Firma Banka İban No'; hücrede yalnızca baskılı 'TR' duruyorsa boş", "iban"),
         Alan("ucret", "'Stajyere Ödenecek Ücret'", "tutar"),
         Alan("staj_baslama", "'Staj Başlama Bitiş Tarihi' satırındaki başlangıç tarihi", "tarih"),
         Alan("staj_bitis", "'Staj Başlama Bitiş Tarihi' satırındaki bitiş tarihi", "tarih"),
@@ -195,7 +195,19 @@ def belge_tanimi(tur: str, form_surumleri: dict | None = None) -> BelgeTanimi:
 _EK1_TABAN = EK1
 EK1 = belge_tanimi("EK-1")
 
-BELGELER: dict[str, BelgeTanimi] = {b.belge: b for b in (EK1, EK2)}
+# Dönem içi formu: EK-1'in alanları ve haftanın staj günleri. Dönem içi başvuru henüz açık değil;
+# bu tanımı şimdilik yalnızca okuma denemesi kullanır. Başlık kutusu sorusu EK-1'e özeldir.
+EK1A = replace(
+    _EK1_TABAN,
+    belge="EK-1A",
+    baslik="Zorunlu Staj Kabul Formu (Dönem İçi)",
+    alanlar=_EK1_TABAN.alanlar + (
+        Alan("staj_gunleri", "'Dönem içinde yapılacak staj günlerini işaretleyiniz' tablosunda altı işaretlenmiş "
+             "günlerin adları, soldan sağa, virgülle ayrılmış; hiçbiri işaretli değilse boş", "gunler"),
+    ),
+)
+
+BELGELER: dict[str, BelgeTanimi] = {b.belge: b for b in (EK1, EK1A, EK2)}
 
 
 def incelenen_isaretler(tanim: BelgeTanimi) -> list[str]:

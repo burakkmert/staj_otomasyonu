@@ -25,6 +25,7 @@ def rapor_yaz(
     durma_nedeni: str | None = None,
     cozunurluk: str | None = None,
     tekrar_komutu: str | None = None,
+    olcutler: list[str] | None = None,
 ) -> str:
     okunanlar = [f for f in sonuclar if not f.hata]
     servis = [f for f in sonuclar if f.servis_hatasi]
@@ -45,6 +46,9 @@ def rapor_yaz(
     ]
     if durma_nedeni:
         s += [f"**Deneme yarıda kaldı:** {durma_nedeni}", ""]
+        if tekrar_komutu:
+            s += ["Kalan formları sonra okumak için (okunanlar yeniden okunmaz):", "", f"    {tekrar_komutu}", ""]
+    s += olcutler or []
 
     s += [
         "## Özet",

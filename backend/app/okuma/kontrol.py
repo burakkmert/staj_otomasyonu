@@ -131,7 +131,7 @@ def belge_kontrolu(veri: dict, tanim: BelgeTanimi, esik_yuzde: float = VARSAYILA
 
 
 # Firma adının okunduğu alan, belge türüne göre
-FIRMA_ADI_ALANI = {"EK-1": "isyeri_adi", "EK-2": "firma_adi"}
+FIRMA_ADI_ALANI = {"EK-1": "isyeri_adi", "EK-1A": "isyeri_adi", "EK-2": "firma_adi"}
 
 
 def isaret_degerlendir(anahtar: str, veri: dict, tanim: BelgeTanimi, firma_adi: str | None = None) -> str:
