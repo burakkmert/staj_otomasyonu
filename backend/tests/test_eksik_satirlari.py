@@ -69,7 +69,7 @@ def _degerler(*cevaplar: dict) -> set[str]:
         if not c:
             continue
         for a in c.get("alanlar", {}).values():
-            if a.get("deger"):
+            if a.get("deger") and a["deger"] != "T.C.":      # "T.C. kimlik no" formun kendi yazısı
                 degerler.add(str(a["deger"]))
         degerler |= {str(v) for v in c.get("kase_metinleri", {}).values() if v}
         for b in c.get("kase_bolumleri", {}).values():
@@ -290,3 +290,9 @@ def test_alan_bozulunca_satirlar_okunan_deger_icermez(db, belge, alan, deger):
         satirlar, _, degerler = kur(db, ucretli=True, ek2={alan: deger})
     for satir in satirlar:
         assert not sizanlar(satir, degerler), (satir, sizanlar(satir, degerler))
+
+
+def test_uyruktaki_tc_ekran_yazisini_degistirmez(db):
+    """Uyruk "T.C." okununca "T.C. kimlik numarası geçerli değil" yazısı okunan değer içeriyor sayılmaz."""
+    satirlar, _, _ = kur(db, duzelt=[("EK-1", "tc_kimlik_no", "12345678901")], ek1={"uyruk": "T.C."})
+    assert any(s.startswith("EK-1'deki T.C. kimlik numarası geçerli değil.") for s in satirlar), satirlar

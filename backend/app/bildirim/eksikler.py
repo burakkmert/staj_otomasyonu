@@ -74,6 +74,8 @@ def okunan_degerler(belgeler: list[GecerliBelge | None]) -> set[str]:
             continue
         for a in gb.alanlar.values():
             for d in (a.deger, a.okunan):
+                if a.anahtar == "uyruk" and tr_kucuk(str(d or "")).strip() in ("t.c.", "tc", "t.c"):
+                    continue        # "T.C. kimlik no" yazısında da geçer; okunan değer sayılmaz
                 if d and str(d).strip():
                     d = str(d).strip()
                     degerler.add(d)
