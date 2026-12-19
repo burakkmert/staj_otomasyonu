@@ -344,7 +344,8 @@ def test_deneme_sahte_okuyucuyla_hepsi_dogru(deneme_klasoru, tmp_path):
     bulanik = next(s for s in sonuclar if s.bulanik)
     assert bulanik.belge_okunuyor is False
     assert "okunamadı** (doğru)" in rapor_yolu.read_text(encoding="utf-8")
-    assert uykular == [15] * 23                      # istekler arasında bekler
+    # 24 okuma ve 23 ikinci bakış (bulanık formda yok): 47 istek, aralarında bekler
+    assert uykular == [15] * 46
     assert rapor_yolu.exists()
     assert len(list((tmp_path / "cikti" / "ham").glob("*.json"))) == 24
     # Okuyucuya giden nesnede dosya adı yok

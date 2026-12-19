@@ -17,6 +17,28 @@ def _belge_kontrolu_metni(f: FormSonucu) -> str:
     return f"{durum} (**beklenmeyen**)"
 
 
+def _ikinci_bakis_bolumu(okunanlar: list[FormSonucu]) -> list[str]:
+    """Kaç kutuda iki okuma uyuştu, uyuşmayanlar hangileri, kaçı boşuna hocaya düşüyor."""
+    bakilan = [f for f in okunanlar if f.ikinci_bakis is not None]
+    bakilmayan = [f for f in okunanlar if f.ikinci_bakis is None and f.belge_okunuyor]
+    satirlar = [(f.dosya, k, *d) for f in bakilan for k, d in f.ikinci_bakis.items()]
+    farkli = [s for s in satirlar if s[3] != s[4]]
+    s = [
+        "## İmza ve kaşeye ikinci bakış",
+        "",
+        f"- İkinci kez bakılan form: {len(bakilan)}, işaret: {len(satirlar)}",
+        f"- İki okuma uyuşmadı (hocaya düşer): {len(farkli)}",
+        f"- Bunlardan ilk okuma doğruydu (boşuna hocaya düşen): {sum(b == ilk for _, _, b, ilk, _ in farkli)}",
+        f"- İki okuma da aynı yanlışı yaptı (kaçan): {sum(ilk == iki != b for _, _, b, ilk, iki in satirlar)}",
+    ]
+    if bakilmayan:
+        s.append(f"- İkinci bakış yapılmamış form (önceki denemeden alınan): {len(bakilmayan)}")
+    if any(ilk != b or iki != b for _, _, b, ilk, iki in satirlar):
+        s += ["", "| Form | İşaret | Beklenen | İlk okuma | İkinci bakış |", "|---|---|---|---|---|"]
+        s += [f"| {d} | {k} | {b} | {ilk} | {iki} |" for d, k, b, ilk, iki in satirlar if ilk != b or iki != b]
+    return s + [""]
+
+
 def rapor_yaz(
     sonuclar: list[FormSonucu],
     saglayici: str,
@@ -49,6 +71,7 @@ def rapor_yaz(
         if tekrar_komutu:
             s += ["Kalan formları sonra okumak için (okunanlar yeniden okunmaz):", "", f"    {tekrar_komutu}", ""]
     s += olcutler or []
+    s += _ikinci_bakis_bolumu(okunanlar)
 
     s += [
         "## Özet",

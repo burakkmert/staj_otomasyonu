@@ -151,6 +151,8 @@ class FormSonucu:
     servis_hatasi: bool = False
     belge_okunuyor: bool | None = None       # kod belge kontrolünün sonucu
     belge_nedenleri: list[str] = field(default_factory=list)
+    # İmza ve kaşeye ikinci bakış: {işaret: (beklenen, ilk okuma, ikinci bakış)}; None: yapılmadı
+    ikinci_bakis: dict[str, tuple[str, str, str]] | None = None
     sure_sn: float = 0.0
     giris_token: int = 0
     cikis_token: int = 0
@@ -223,7 +225,8 @@ def karsilastir(
         emin = o["emin"] == "evet"
         b_deger = None if b.get("deger") is None else str(b["deger"])
         kalem = Kalem(alan.anahtar, "alan", b_deger, o["deger"], b["durum"], o["durum"], emin, YANLIS)
-        kalem.kod_emin = alani_degerlendir(alan.anahtar, o).emin
+        degerlendirme = alani_degerlendir(alan.anahtar, o)
+        kalem.kod_emin = degerlendirme.emin
 
         if o["durum"] == "okunamadi":
             kalem.sonuc = OKUNAMADI
@@ -232,11 +235,16 @@ def karsilastir(
         elif o["durum"] == "bos" or o["deger"] is None:
             kalem.sonuc = YANLIS
         else:
-            ayni, bicim = degerler_ayni(b_deger or "", o["deger"], alan.tur)
+            ayni, bicim = degerler_ayni(b_deger or "", degerlendirme.deger, alan.tur)
             kalem.sonuc = DOGRU if ayni else YANLIS
-            kalem.bicim_farki = ayni and bicim
+            kalem.bicim_farki = ayni and (bicim or degerlendirme.ayiklanan is not None)
         sonuc.kalemler.append(kalem)
 
+    if okunan.get("ikinci_bakis"):
+        sonuc.ikinci_bakis = {
+            k: (_beklenen_isaret(form.get(k, "?")), okunan["isaretler"][k], ikinci)
+            for k, ikinci in okunan["ikinci_bakis"]["isaretler"].items()
+        }
     for isaret in tanim.isaretler:
         b_ham = form.get(isaret.anahtar)
         if b_ham is None:

@@ -8,6 +8,9 @@
 
 --tekrar yalnızca önceki denemede okunamayan (servis hatası ya da günlük sınır) formları okur;
 okunmuş olanların cevapları önceki klasörden alınır, rapor hepsini birlikte gösterir.
+--tekrar <klasör> --yeniden 16,20 bu numaralı formları okunmuş olsalar da yeniden okur.
+
+Okunabilen her belgede imza ve kaşe kutularına ikinci bir istekle yeniden bakılır.
 
 Formlar okununca cevaplardan başvuru açılır ve uygulamanın kontrolleri çalıştırılır (olcutler.py).
 Bunun için ayrı staj_deneme veritabanı kullanılır; gerçek başvurulara dokunulmaz.
@@ -29,6 +32,7 @@ from sqlalchemy.orm import Session
 
 from app.okuma import okuyucu_olustur
 from app.okuma.alanlar import BELGELER
+from app.okuma.ikinci_bakis import iki_bakisla_oku
 from app.okuma.kontrol import VARSAYILAN_ESIK_YUZDE
 from app.okuma.temel import Belge, GunlukSinirDoldu, OkumaHatasi, OkumaSonucu, Okuyucu, ServisHatasi
 from app.okuma_denemesi.karsilastirma import FormSonucu, bulanik_mi, karsilastir
@@ -66,6 +70,16 @@ def onceki_okumalar(onceki_klasor: Path, model: str) -> dict[str, dict]:
         if f["durum"] == OKUNDU and ham.exists():
             kayitlar[f["dosya"]] = json.loads(ham.read_text(encoding="utf-8"))
     return kayitlar
+
+
+def yeniden_okunacaklari_cikar(onceki: dict[str, dict], formlar: list[dict], numaralar: str) -> dict[str, dict]:
+    """Verilen numaralı formların (ör. "16,20") önceki okumaları çıkarılır; böylece yeniden okunurlar."""
+    istenen = {n.strip().zfill(2) for n in numaralar.split(",") if n.strip()}
+    bilinmeyen = istenen - {f["vaka"] for f in formlar}
+    if bilinmeyen or not istenen:
+        raise SystemExit(f"beklenen.json'da olmayan form numarası: {', '.join(sorted(bilinmeyen)) or '(boş)'}")
+    dosyalar = {f["dosya"] for f in formlar if f["vaka"] in istenen}
+    return {dosya: kayit for dosya, kayit in onceki.items() if dosya not in dosyalar}
 
 
 def denemeyi_calistir(
@@ -119,7 +133,8 @@ def denemeyi_calistir(
                     uyu(bekleme_sn)          # bedava katmanın dakikalık sınırı için
                 istek += 1
                 yaz(f"[{sira + 1}/{len(formlar)}] {form['dosya']} okunuyor...")
-                okuma = okuyucu.oku(belge, tanim)
+                okuma = iki_bakisla_oku(okuyucu, belge, tanim, esik_yuzde,
+                                        arada=(lambda: uyu(bekleme_sn)) if bekleme_sn > 0 else None)
         except GunlukSinirDoldu as e:
             durma_nedeni = str(e)
             durumlar.append({"dosya": form["dosya"], "durum": OKUNMADI})
@@ -181,9 +196,13 @@ def main(argv: list[str] | None = None) -> int:
                     help="İki okuma arasında beklenecek saniye")
     ap.add_argument("--tekrar", metavar="KLASOR",
                     help="Önceki denemenin klasörü; yalnızca orada okunamayan formlar okunur")
+    ap.add_argument("--yeniden", metavar="NUMARALAR",
+                    help="--tekrar ile: bu formlar okunmuş olsa da yeniden okunur (ör. 16,20)")
     ap.add_argument("--esik", type=float, default=VARSAYILAN_ESIK_YUZDE,
                     help="Belge okunamadı eşiği (yüzde)")
     args = ap.parse_args(argv)
+    if args.yeniden and not args.tekrar:
+        ap.error("--yeniden yalnızca --tekrar ile kullanılır.")
 
     if args.model:
         ayar = ayar.model_copy(update={"okuma_modeli": args.model})
@@ -200,6 +219,9 @@ def main(argv: list[str] | None = None) -> int:
         if not onceki_klasor.is_absolute() and not onceki_klasor.exists():
             onceki_klasor = kok / Path(args.tekrar).name
         onceki = onceki_okumalar(onceki_klasor, okuyucu.model)
+        if args.yeniden:
+            beklenen = json.loads((Path(ayar.ornek_formlar_klasoru) / "beklenen.json").read_text(encoding="utf-8"))
+            onceki = yeniden_okunacaklari_cikar(onceki, beklenen["formlar"], args.yeniden)
 
     zaman = datetime.now().strftime("%Y%m%d_%H%M%S")
     cikti = kok / f"{zaman}_{okuyucu.saglayici}_{okuyucu.model}"
