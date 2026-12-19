@@ -2,8 +2,8 @@
 
 1. kuyruga_ekle: mesaj bildirimler tablosuna "bekliyor" diye yazılır. Anahtar tekildir; aynı anahtarla
    ikinci mesaj yazılamaz. Böylece bir hatırlatma iş kaç kez çalışırsa çalışsın bir kez gider.
-2. bekleyenleri_gonder: bekleyen mesajlar gönderilir. Kanal WhatsApp ise ve gönderilemezse e-postayla
-   (yedek kanal) denenir. İkisi de olmazsa mesaj "hata" olur, sonraki turda yeniden denenir.
+2. bekleyenleri_gonder: bekleyen mesajlar gönderilir. Kanal Telegram ise ve gönderilemezse e-postayla
+   (yedek kanal) denenir; bot engellenmişse Telegram bağlantısı da kalkar. İkisi de olmazsa mesaj "hata" olur, sonraki turda yeniden denenir.
 
 Giriş kodu ayrıdır: kodun kendisi veritabanına yazılmaz, mesaj hemen gönderilir, kayda yalnızca
 "giriş kodu gönderildi" yazılır.
@@ -17,15 +17,19 @@ from sqlalchemy.orm import Session
 
 from app import ayarlar, saat
 from app.bildirim import metinler
-from app.bildirim.saglayici import GonderimHatasi, Mesaj, eposta_gondericisi, whatsapp_gondericisi
+from app.bildirim.saglayici import (
+    AliciUlasilamaz, GonderimHatasi, Mesaj, eposta_gondericisi, telegram_gondericisi, whatsapp_gondericisi,
+)
+from app.bildirim.telegram_bagla import baglantiyi_kopar
 from app.modeller import Basvuru, Bildirim, Kullanici
 from app.yapilandirma import yapilandirma
 
 log = logging.getLogger("uvicorn.error")
 
-EPOSTA, WHATSAPP = "eposta", "whatsapp"
+# WhatsApp yeni mesajlarda seçilmez; eski kayıtların adı ve sahte sağlayıcısı için durur.
+EPOSTA, TELEGRAM, WHATSAPP = "eposta", "telegram", "whatsapp"
 BEKLIYOR, GONDERILDI, HATA = "bekliyor", "gonderildi", "hata"
-KANAL_ADLARI = {EPOSTA: "E-posta", WHATSAPP: "WhatsApp"}
+KANAL_ADLARI = {EPOSTA: "E-posta", TELEGRAM: "Telegram", WHATSAPP: "WhatsApp"}
 
 
 def ayar(db: Session, donem_id: int, ad: str, varsayilan):
@@ -44,10 +48,10 @@ def acik_mi(db: Session, donem_id: int, ad: str, varsayilan: bool = True) -> boo
 
 
 def kanal_sec(db: Session, kullanici: Kullanici, basvuru: Basvuru | None) -> str:
-    """WhatsApp yalnızca panelde açıksa, öğrenci izin verdiyse ve telefonu varsa; yoksa e-posta."""
-    if basvuru is None or not kullanici.whatsapp_izni or not kullanici.telefon:
+    """Telegram yalnızca öğrenci hesabını bağladıysa ve panelde açıksa; yoksa e-posta."""
+    if basvuru is None or kullanici.telegram_chat_id is None:
         return EPOSTA
-    return WHATSAPP if acik_mi(db, basvuru.donem_id, "whatsapp_bildirimi") else EPOSTA
+    return TELEGRAM if acik_mi(db, basvuru.donem_id, "telegram_bildirimi") else EPOSTA
 
 
 def kuyruga_ekle(db: Session, *, kullanici: Kullanici, tur: str, anahtar: str, konu: str, metin: str,
@@ -69,12 +73,14 @@ def kuyruga_ekle(db: Session, *, kullanici: Kullanici, tur: str, anahtar: str, k
     return bildirim
 
 
-def _alici(kanal: str, kullanici: Kullanici) -> str:
+def _alici(kanal: str, kullanici: Kullanici) -> str | None:
+    if kanal == TELEGRAM:
+        return str(kullanici.telegram_chat_id) if kullanici.telegram_chat_id is not None else None
     return kullanici.telefon if kanal == WHATSAPP else kullanici.eposta
 
 
 def _gondericiler() -> dict:
-    return {EPOSTA: eposta_gondericisi(), WHATSAPP: whatsapp_gondericisi()}
+    return {EPOSTA: eposta_gondericisi(), TELEGRAM: telegram_gondericisi(), WHATSAPP: whatsapp_gondericisi()}
 
 
 def gonder(db: Session, bildirim: Bildirim, gondericiler: dict | None = None) -> bool:
@@ -82,7 +88,10 @@ def gonder(db: Session, bildirim: Bildirim, gondericiler: dict | None = None) ->
     gondericiler = gondericiler or _gondericiler()
     kullanici = db.get(Kullanici, bildirim.kullanici_id)
     bildirim.deneme += 1
-    kanallar = [bildirim.kanal] + ([EPOSTA] if bildirim.kanal == WHATSAPP else [])
+    if bildirim.kanal == TELEGRAM:       # mesaj yazıldıktan sonra bağlantı kalkmış ya da panelde kapanmış olabilir
+        basvuru = db.get(Basvuru, bildirim.basvuru_id) if bildirim.basvuru_id else None
+        bildirim.kanal = kanal_sec(db, kullanici, basvuru)
+    kanallar = [bildirim.kanal] + ([EPOSTA] if bildirim.kanal != EPOSTA else [])
     hatalar = []
     for kanal in kanallar:
         alici = _alici(kanal, kullanici)
@@ -93,9 +102,14 @@ def gonder(db: Session, bildirim: Bildirim, gondericiler: dict | None = None) ->
             gondericiler[kanal].gonder(Mesaj(alici, bildirim.konu, bildirim.metin))
         except GonderimHatasi as e:
             hatalar.append(f"{KANAL_ADLARI[kanal]}: {e}")
+            if kanal == TELEGRAM and isinstance(e, AliciUlasilamaz):
+                baglantiyi_kopar(db, int(alici))
             continue
         if kanal != bildirim.kanal:
-            bildirim.ayrinti = {**(bildirim.ayrinti or {}), "yedek_kanal": "WhatsApp gönderilemedi, e-posta gitti"}
+            bildirim.ayrinti = {
+                **(bildirim.ayrinti or {}),
+                "yedek_kanal": f"{KANAL_ADLARI[bildirim.kanal]} gönderilemedi, e-posta gitti",
+            }
             bildirim.kanal = kanal
         bildirim.durum, bildirim.gonderim, bildirim.hata = GONDERILDI, saat.simdi(), None
         return True

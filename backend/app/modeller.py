@@ -29,6 +29,7 @@ Portal ve chatbot (5. aşama):
 Bildirim (6. aşama):
 - bildirimler: öğrenciye giden her mesaj (kanal, metin, durum, ne zaman). Tekil anahtar aynı
   mesajın iki kez gitmesini engeller. kullanicilar.son_islem ve basvurular.eksik_turu da bu aşamada.
+- telegram_kodlari: Telegram hesabını bağlamak için üretilen tek kullanımlık kodların özeti.
 """
 
 from __future__ import annotations
@@ -87,7 +88,11 @@ class Kullanici(Taban):
     rol: Mapped[Rol] = mapped_column(Enum(Rol, name="rol"))
     ogrenci_no: Mapped[str | None] = mapped_column(String(20))
     telefon: Mapped[str | None] = mapped_column(String(20))
+    # Eski WhatsApp izni; kanal Telegram olunca kullanılmaz oldu (19 Aralık 2026)
     whatsapp_izni: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Bağlı Telegram sohbeti (bir sohbet tek öğrenciye). Bot engellenince boşalır ve koptu işaretlenir.
+    telegram_chat_id: Mapped[int | None] = mapped_column(BigInteger, unique=True)
+    telegram_koptu: Mapped[bool] = mapped_column(Boolean, default=False)
     olusturma: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     # Son istek zamanı: öğrenci eksikle çıktı mı (30 dakika işlem yok) buna bakılır (app.bildirim)
     son_islem: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -453,6 +458,20 @@ class KaynakParcasi(Taban):
 # --- Bildirim (6. aşama) ------------------------------------------------------------
 
 
+class TelegramKodu(Taban):
+    """Telegram bağlama kodu. Kodun kendisi değil özeti saklanır; süresi dolar, bir kez kullanılır."""
+
+    __tablename__ = "telegram_kodlari"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    kullanici_id: Mapped[int] = mapped_column(ForeignKey("kullanicilar.id", ondelete="CASCADE"), index=True)
+    kod_ozeti: Mapped[str] = mapped_column(String(64), unique=True)
+    olusturma: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    son_gecerlilik: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    kullanildi: Mapped[bool] = mapped_column(Boolean, default=False)
+    iptal: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
 class Bildirim(Taban):
     """Öğrenciye giden her mesaj. Önce "bekliyor" olarak yazılır, sonra gönderilir (app.bildirim).
 
@@ -466,7 +485,7 @@ class Bildirim(Taban):
     basvuru_id: Mapped[int | None] = mapped_column(ForeignKey("basvurular.id", ondelete="CASCADE"), index=True)
     tur: Mapped[str] = mapped_column(String(40))
     anahtar: Mapped[str] = mapped_column(String(150), unique=True)
-    kanal: Mapped[str] = mapped_column(String(20))            # whatsapp ya da eposta
+    kanal: Mapped[str] = mapped_column(String(20))            # telegram ya da eposta (eskilerde whatsapp)
     konu: Mapped[str] = mapped_column(String(200))
     metin: Mapped[str] = mapped_column(Text)
     durum: Mapped[str] = mapped_column(String(20), default="bekliyor")   # bekliyor, gonderildi, hata

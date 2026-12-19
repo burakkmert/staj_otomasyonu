@@ -64,7 +64,7 @@ VARSAYILAN_AYARLAR: list[tuple[str, Any, bool]] = [
     ("ek2", None, True),
     ("banka_dekontu", None, True),
     ("ek3_onay_kutusu", None, True),
-    ("whatsapp_bildirimi", None, True),
+    ("telegram_bildirimi", None, True),
 ]
 
 

@@ -49,7 +49,7 @@ SARTLAR = [
     ("ek2", "EK-2", "Ücret alan öğrenciden"),
     ("banka_dekontu", "Banka dekontu", "Staj bitince"),
     ("ek3_onay_kutusu", "EK-3 onay kutusu", "Gönderimden önce"),
-    ("whatsapp_bildirimi", "WhatsApp bildirimi", "Kapanırsa e-posta gider"),
+    ("telegram_bildirimi", "Telegram bildirimi", "Kapanırsa e-posta gider"),
 ]
 
 # (ad, etiket, birim, en küçük) — taslak 8 "Sayılar"; ilk beşi taslaktakiler

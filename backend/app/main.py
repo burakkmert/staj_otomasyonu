@@ -9,7 +9,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import okuma_isi, saat
-from app.bildirim import zamanlayici as bildirim_zamanlayici
+from app.bildirim import telegram_bagla, telegram_yoklama, zamanlayici as bildirim_zamanlayici
+from app.bildirim.saglayici import sahte, telegram_gercek_mi, telegram_gondericisi, telegram_hazir, telegram_sahte
 from app.basvuru_api import router as basvuru_router
 from app.giris import gecerli_kullanici, rol_gerekli, router as giris_router
 from app.hoca_api import ROL_METINLERI, router as hoca_router
@@ -29,7 +30,10 @@ async def omur(_: FastAPI):
     okuma_isi.zamanlayiciyi_baslat()
     # Bildirimler: eksik mesajları, hatırlatmalar, gönderim (testlerde kapalı)
     bildirim_zamanlayici.baslat()
+    # Telegram bağlama mesajları (yalnızca BILDIRIM_TELEGRAM=telegram iken)
+    telegram_yoklama.baslat()
     yield
+    telegram_yoklama.durdur()
     bildirim_zamanlayici.durdur()
     okuma_isi.zamanlayiciyi_durdur()
 
@@ -55,7 +59,8 @@ def _kullanici_bilgisi(k: Kullanici) -> dict:
         "ad_soyad": k.ad_soyad,
         "ogrenci_no": k.ogrenci_no,
         "telefon": k.telefon,
-        "whatsapp_izni": k.whatsapp_izni,
+        "telegram": {"bagli": k.telegram_chat_id is not None, "koptu": k.telegram_koptu,
+                     "kullanilabilir": telegram_hazir()},
         "rol": k.rol.value,
         "rol_metni": ROL_METINLERI[k.rol],
         "profil_eksik": k.profil_eksik,
@@ -71,7 +76,6 @@ class ProfilIstegi(BaseModel):
     ad_soyad: str = Field(min_length=1, max_length=200)
     ogrenci_no: str = Field(min_length=1, max_length=20)
     telefon: str = Field(min_length=1, max_length=20)
-    whatsapp_izni: bool = False
 
 
 @app.put("/api/ben/profil")
@@ -91,30 +95,40 @@ def profil_doldur(
             "Ad soyad ve öğrenci numarası kilitli; düzeltme için komisyon başkanına başvurun. "
             "Telefonunuzu değiştirebilirsiniz.",
         )
-    degerler = {k: v.strip() for k, v in istek.model_dump(exclude={"whatsapp_izni"}).items()}
+    degerler = {k: v.strip() for k, v in istek.model_dump().items()}
     if not all(degerler.values()):
         raise HTTPException(422, "Bütün alanları doldurun.")
     kullanici = db.merge(kullanici)
     kullanici.ad_soyad = degerler["ad_soyad"]
     kullanici.ogrenci_no = degerler["ogrenci_no"]
     kullanici.telefon = degerler["telefon"]
-    kullanici.whatsapp_izni = istek.whatsapp_izni
     db.commit()
     return _kullanici_bilgisi(kullanici)
 
 
-class WhatsappIstegi(BaseModel):
-    izin: bool
-
-
-@app.put("/api/ben/whatsapp")
-def whatsapp_izni(
-    istek: WhatsappIstegi,
+@app.post("/api/ben/telegram/kod")
+def telegram_kodu(
     kullanici: Kullanici = Depends(rol_gerekli(Rol.ogrenci)),
     db: Session = Depends(db_oturumu),
 ) -> dict:
-    """Öğrenci WhatsApp iznini verir ya da geri alır. İzin yoksa bildirimler e-postayla gider."""
-    kullanici.whatsapp_izni = istek.izin
+    """Telegram'ı bağlamak için tek kullanımlık, süreli bağlantı üretir. Yeni bağlantı eskisini geçersiz kılar."""
+    if not telegram_hazir():
+        raise HTTPException(409, "Telegram şu an kullanılamıyor. Bildirimlerin e-postana gelir.")
+    try:
+        baglanti, son = telegram_bagla.kod_uret(db, kullanici)
+    except telegram_bagla.ZatenBagli:
+        raise HTTPException(409, "Telegram hesabın zaten bağlı.") from None
+    db.commit()
+    return {"baglanti": baglanti, "son_gecerlilik": son, "gecerlilik_dk": yapilandirma().telegram_kod_dk}
+
+
+@app.delete("/api/ben/telegram")
+def telegram_kaldir(
+    kullanici: Kullanici = Depends(rol_gerekli(Rol.ogrenci)),
+    db: Session = Depends(db_oturumu),
+) -> dict:
+    """Öğrenci Telegram bağlantısını kaldırır; bildirimler e-postayla gider."""
+    telegram_bagla.kaldir(db, kullanici)
     db.commit()
     return _kullanici_bilgisi(kullanici)
 
@@ -171,3 +185,31 @@ def bildirim_turu() -> dict:
     if not yapilandirma().gelistirme:
         raise HTTPException(404)
     return bildirim_zamanlayici.bir_tur()
+
+
+class SahteTelegramIstegi(BaseModel):
+    chat_id: int
+    metin: str = ""
+    engelle: bool = False
+
+
+def _sahte_telegram_gerekli() -> None:
+    if not yapilandirma().gelistirme or telegram_gercek_mi():
+        raise HTTPException(404)
+
+
+@app.post("/api/gelistirme/telegram")
+def sahte_telegram(istek: SahteTelegramIstegi) -> dict:
+    """Sahte Telegram'da öğrencinin bota yazmasını ya da botu engellemesini taklit eder (uçtan uca testler için)."""
+    _sahte_telegram_gerekli()
+    olay = (telegram_sahte.engel_guncellemesi(istek.chat_id) if istek.engelle
+            else telegram_sahte.mesaj_guncellemesi(istek.chat_id, istek.metin))
+    telegram_yoklama.isle(telegram_gondericisi(), olay)
+    return sahte_telegram_mesajlari(istek.chat_id)
+
+
+@app.get("/api/gelistirme/telegram/{chat_id}")
+def sahte_telegram_mesajlari(chat_id: int) -> dict:
+    """Sahte Telegram'da bu sohbete giden mesajlar."""
+    _sahte_telegram_gerekli()
+    return {"mesajlar": [m.metin for m in sahte.GIDENLER["telegram"] if m.alici == str(chat_id)]}
