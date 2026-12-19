@@ -31,7 +31,7 @@ from app.tarih import basvuru_donemi_oner, en_erken_baslangic
 from app.veritabani import OturumYap
 from app.yapilandirma import yapilandirma
 
-# ornek_formlar/beklenen.json'daki 01-08 formlarının kişileri. Ad ve numara formdakiyle aynı
+# ornek_formlar/beklenen.json'daki formların kişileri (ogrenci9-20: 10-21 numaralı vakalar). Ad ve numara formdakiyle aynı
 # olmalı; yoksa 6 numaralı kontrol (hesapla aynı mı) hep hata verir.
 UYDURMA_OGRENCILER = [
     ("ogrenci1@ornek.test", "Deniz Uydurma", "202313709001", "0555 000 00 01"),
@@ -42,6 +42,18 @@ UYDURMA_OGRENCILER = [
     ("ogrenci6@ornek.test", "Kaan Sahteoğlu", "202313709006", "0555 000 00 06"),
     ("ogrenci7@ornek.test", "Melis Kurgu", "202313709007", "0555 000 00 07"),
     ("ogrenci8@ornek.test", "Onur Yapmacık", "202313709008", "0555 000 00 08"),
+    ("ogrenci9@ornek.test", "Tuna Kurmaca", "202313709009", "0555 000 00 09"),
+    ("ogrenci10@ornek.test", "Ada Sözdeoğlu", "202313709010", "0555 000 00 10"),
+    ("ogrenci11@ornek.test", "Mert Örneklem", "202313709011", "0555 000 00 11"),
+    ("ogrenci12@ornek.test", "Defne Numune", "202313709012", "0555 000 00 12"),
+    ("ogrenci13@ornek.test", "Arda Denektaş", "202313709013", "0555 000 00 13"),
+    ("ogrenci14@ornek.test", "Elvan Modeloğlu", "202313709014", "0555 000 00 14"),
+    ("ogrenci15@ornek.test", "Cem Provacı", "202313709015", "0555 000 00 15"),
+    ("ogrenci16@ornek.test", "Nil Taslakçı", "202313709016", "0555 000 00 16"),
+    ("ogrenci17@ornek.test", "Emir Varsayım", "202313709017", "0555 000 00 17"),
+    ("ogrenci18@ornek.test", "Derya Simgesel", "202313709018", "0555 000 00 18"),
+    ("ogrenci19@ornek.test", "Poyraz Yapayer", "202313709019", "0555 000 00 19"),
+    ("ogrenci20@ornek.test", "Lale Şablonoğlu", "202313709020", "0555 000 00 20"),
 ]
 
 
