@@ -5,6 +5,7 @@ import { hocaOgesiAcik, MENU } from "./menu";
 import { Cerceve, Kutu, SayfaBasi } from "./ortak";
 import { AnaSayfa } from "./sayfalar/AnaSayfa";
 import { Belgeler } from "./sayfalar/Belgeler";
+import { Formlar } from "./sayfalar/Formlar";
 import { BizeUlasin } from "./sayfalar/BizeUlasin";
 import { Ek3Onayi } from "./sayfalar/Ek3";
 import { Giris, IlkGiris } from "./sayfalar/Giris";
@@ -23,7 +24,7 @@ import { ADRESLER, git, HERKESE_ACIK, incelemeNo, useAdres } from "./yonlendirme
 import "./tema.css";
 import "./stil.css";
 
-const OGRENCI_SAYFALARI: string[] = [ADRESLER.anaSayfa, ADRESLER.gunler, ADRESLER.belgeler, ADRESLER.ek3, ADRESLER.sonuc];
+const OGRENCI_SAYFALARI: string[] = [ADRESLER.anaSayfa, ADRESLER.gunler, ADRESLER.formlar, ADRESLER.belgeler, ADRESLER.ek3, ADRESLER.sonuc];
 
 const hocaSayfasi = (adres: string) =>
   adres === ADRESLER.hocaBasvurular || incelemeNo(adres) !== null || adres === ADRESLER.topluIslem || adres === ADRESLER.yonetim
@@ -163,6 +164,7 @@ function Uygulama() {
 
   let sayfa;
   if (adres === ADRESLER.gunler) sayfa = <StajGunleri />;
+  else if (adres === ADRESLER.formlar) sayfa = <Formlar />;
   else if (adres === ADRESLER.belgeler) sayfa = <Belgeler />;
   else if (adres === ADRESLER.ek3) sayfa = <Ek3Onayi />;
   else if (adres === ADRESLER.sonuc) sayfa = <Sonuc />;

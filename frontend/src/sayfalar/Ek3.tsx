@@ -1,7 +1,9 @@
-// EK-3 onayı: EK-1 ve EK-2'den doldurulan bilgiler. Sarı satırlar net okunamadı, öğrenci formdan bakıp yazar.
-// Yanlış okunan satır yerinde düzeltilir (hocaya işaretli gider). Onay kutusu ve gönderme sunucuya sorulur.
+// EK-3 onayı. Formlar sistemde doldurulduysa bilgiler girilenden gelir; sarı satır yüklenen belgede o bilginin
+// girilenle tutmadığını (ya da net okunamadığını) gösterir: öğrenci yeni belge yükler ya da "yanlış okunmuş" der
+// (komisyona işaretli gider). Eski belgelerde (form sistemde doldurulmadıysa) bilgiler belgeden okunur, sarı
+// satırı öğrenci formuna bakıp yazar. Onay kutusu ve gönderme sunucuya sorulur.
 import { useEffect, useId, useState, type FormEvent } from "react";
-import { ApiHatasi, duzeltmeYap, ek3Getir, gonder, onayVer, type Basvuru, type Ek3, type Ek3Hucresi } from "../api";
+import { ApiHatasi, duzeltmeYap, ek3Getir, gonder, onayVer, yanlisOkunmus, type Basvuru, type Ek3, type Ek3Hucresi } from "../api";
 import { gunSaat, okunur } from "../bicim";
 import { OGRENCIDE } from "../durum";
 import { useBasvuru } from "../kancalar";
@@ -17,8 +19,8 @@ function deger(h: Ek3Hucresi, d: string | null): string {
   return okunur(h.alan, d);
 }
 
-function Satir({ hucre, basvuruId, koy, kilitli }: {
-  hucre: Ek3Hucresi; basvuruId: number; koy: (b: Basvuru) => void; kilitli: boolean;
+function Satir({ hucre, basvuruId, koy, kilitli, girilenden }: {
+  hucre: Ek3Hucresi; basvuruId: number; koy: (b: Basvuru) => void; kilitli: boolean; girilenden: boolean;
 }) {
   const [acik, setAcik] = useState(false);
   const [yeni, setYeni] = useState("");
@@ -40,6 +42,60 @@ function Satir({ hucre, basvuruId, koy, kilitli }: {
     }
   }
   const gonderForm = (e: FormEvent) => { e.preventDefault(); void kaydet(yeni.trim()); };
+
+  async function itiraz(acik: boolean) {
+    setHata("");
+    setBekle(true);
+    try {
+      koy(await yanlisOkunmus(basvuruId, hucre.belge, hucre.alan, acik));
+    } catch (e) {
+      setHata((e as Error).message);
+    } finally {
+      setBekle(false);
+    }
+  }
+
+  if (girilenden) {
+    const belgede = hucre.okunan ? deger(hucre, hucre.okunan) : "net okunamadı";
+    const goster = (
+      <span className={BOLUNMEZ.has(hucre.alan) ? "bolunmez" : undefined}>
+        {deger(hucre, hucre.deger) || <span className="soluk">Boş</span>}
+      </span>
+    );
+    let not = null;
+    let islem = null;
+    if (!hucre.belge_hazir) {
+      not = <span className="soluk"> · {hucre.belge} yüklenip okununca karşılaştırılır</span>;
+    } else if (hucre.sari) {
+      not = <span className="sari-not">Yüklediğin {hucre.belge}'de: {belgede}. Yeni belge yükle ya da formunda doğru yazıyorsa "yanlış okunmuş" de.</span>;
+      islem = !kilitli && (
+        <button type="button" className="ikincil kucuk" disabled={bekle} onClick={() => itiraz(true)}
+          aria-label={`${hucre.baslik}: formumda doğru yazıyor, yanlış okunmuş`}>
+          Yanlış okunmuş
+        </button>
+      );
+    } else if (hucre.duzeltildi) {
+      not = <span className="duzeltildi-not">Belgede okunan: {belgede}. "Yanlış okunmuş" dedin; komisyona işaretli gider.</span>;
+      islem = !kilitli && (
+        <button type="button" className="baglanti" disabled={bekle} onClick={() => itiraz(false)}
+          aria-label={`${hucre.baslik} itirazını geri al`}>
+          Geri al
+        </button>
+      );
+    }
+    return (
+      <tr className={hucre.sari && !kilitli ? "sari" : undefined}>
+        <th scope="row">{hucre.baslik}</th>
+        <td className="deger">
+          {hucre.sari && <span className="sari-not">Sistemde girdiğin:</span>}
+          {goster}
+          {not}
+          {hata && <span className="hata-yazi" role="alert">{hata}</span>}
+        </td>
+        <td className="islem">{islem}</td>
+      </tr>
+    );
+  }
 
   const form = (
     <form className="satir-form" onSubmit={gonderForm}>
@@ -111,7 +167,9 @@ function Satir({ hucre, basvuruId, koy, kilitli }: {
   );
 }
 
-function Tablo({ baslik, hucreler, ...kalan }: { baslik: string; hucreler: Ek3Hucresi[]; basvuruId: number; koy: (b: Basvuru) => void; kilitli: boolean }) {
+function Tablo({ baslik, hucreler, ...kalan }: {
+  baslik: string; hucreler: Ek3Hucresi[]; basvuruId: number; koy: (b: Basvuru) => void; kilitli: boolean; girilenden: boolean;
+}) {
   const id = useId();
   return (
     <section className="kart tablo" aria-labelledby={id}>
@@ -193,9 +251,13 @@ export function Ek3Onayi() {
   return (
     <>
       <SayfaBasi baslik="EK-3 formunu kontrol et ve onayla">
-        EK-3'ü EK-1 ve EK-2'den okuduğumuz bilgilerle doldurduk, SGK girişin bunlarla yapılacak. Sarı satırları net
-        okuyamadık, formuna bakıp sen yaz. Yanlış okunan varsa düzelt, hocan iki halini de görür. EK-1 ya da EK-2'nin
-        kendisi yanlışsa yenisini yükle.
+        {ek3?.girilenden
+          ? "EK-3'ü Formlar ekranında girdiğin bilgilerle doldurduk, SGK girişin bunlarla yapılacak. Sarı satırlarda "
+            + "yüklediğin belgede başka bir şey yazıyor ya da net okunamadı. Bilgi yanlışsa Formlar ekranında düzeltip "
+            + "formu yeniden indir."
+          : "EK-3'ü EK-1 ve EK-2'den okuduğumuz bilgilerle doldurduk, SGK girişin bunlarla yapılacak. Sarı satırları "
+            + "net okuyamadık, formuna bakıp sen yaz. Yanlış okunan varsa düzelt, hocan iki halini de görür. EK-1 ya da "
+            + "EK-2'nin kendisi yanlışsa yenisini yükle."}
       </SayfaBasi>
 
       {kilitli && (
@@ -213,18 +275,24 @@ export function Ek3Onayi() {
       {!ek3 && !ek3Hatasi ? <Yukleniyor /> : ek3 && (
         <div className="iki-sutun">
           <div className="esit">
-            <Tablo baslik="EK-3 öğrenci bilgileri" hucreler={ek3.ogrenci_bilgileri} basvuruId={b.id} koy={koy} kilitli={kilitli} />
+            <Tablo baslik="EK-3 öğrenci bilgileri" hucreler={ek3.ogrenci_bilgileri} basvuruId={b.id} koy={koy} kilitli={kilitli}
+              girilenden={!!ek3.girilenden} />
           </div>
           <div className="esit">
             {ek3.isletme_bilgileri.length > 0 && (
-              <Tablo baslik="EK-3 işletme bilgileri" hucreler={ek3.isletme_bilgileri} basvuruId={b.id} koy={koy} kilitli={kilitli} />
+              <Tablo baslik="EK-3 işletme bilgileri" hucreler={ek3.isletme_bilgileri} basvuruId={b.id} koy={koy} kilitli={kilitli}
+                girilenden={!!ek3.girilenden} />
             )}
             {!kilitli && (
               <section className="kart" aria-labelledby="onay-baslik">
                 <h2 id="onay-baslik">Onay ve gönderme</h2>
                 {sariSayisi > 0 && (
-                  <Kutu renk="uyari" baslik={`${sariSayisi} sarı alan doldurulmadı`}>
-                    <p>Sarı satırları formuna bakıp doldurmadan onaylayamazsın.</p>
+                  <Kutu renk="uyari" baslik={ek3.girilenden ? `${sariSayisi} sarı alan belgeyle tutmuyor` : `${sariSayisi} sarı alan doldurulmadı`}>
+                    <p>
+                      {ek3.girilenden
+                        ? "Yeni belge yükle ya da formunda doğru yazıyorsa sarı satırda \"Yanlış okunmuş\" de; sonra onaylayabilirsin."
+                        : "Sarı satırları formuna bakıp doldurmadan onaylayamazsın."}
+                    </p>
                   </Kutu>
                 )}
                 {b.onay_gerekli && (
@@ -265,7 +333,10 @@ export function Ek3Onayi() {
         </div>
       )}
       <div className="alt-cubuk">
-        <Bag href={ADRESLER.belgeler}>EK-1 ve EK-2'ye dön</Bag>
+        <div className="dugmeler">
+          <Bag href={ADRESLER.belgeler}>EK-1 ve EK-2'ye dön</Bag>
+          {ek3?.girilenden && !kilitli && <Bag href={ADRESLER.formlar}>Formlardaki bilgileri değiştir</Bag>}
+        </div>
       </div>
     </>
   );

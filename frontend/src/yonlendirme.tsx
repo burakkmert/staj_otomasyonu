@@ -9,6 +9,7 @@ export const ADRESLER = {
   ilkGiris: "/ilk-giris",
   anaSayfa: "/basvurum",
   gunler: "/basvurum/staj-gunleri",
+  formlar: "/basvurum/formlar",
   belgeler: "/basvurum/belgeler",
   ek3: "/basvurum/ek3",
   sonuc: "/basvurum/sonuc",

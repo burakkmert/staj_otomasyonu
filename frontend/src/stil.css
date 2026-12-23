@@ -602,3 +602,29 @@ main { padding-bottom: 88px; }
 @media (max-width: 480px) {
   .kod-dugmeleri { flex-direction: column; align-items: stretch; }
 }
+
+/* --- Formlar (sistemde doldurulan EK-1, EK-1A, EK-2) ------------------------------------- */
+
+.form-govde { display: flex; flex-direction: column; gap: 28px; }
+.form-bolumu > legend { font-size: 17px; font-weight: 700; margin-bottom: 14px; }
+.form-alanlari { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 18px 24px; }
+.form-alani { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.form-alani.genis { grid-column: 1 / -1; }
+fieldset.form-alani > legend { font-weight: 600; margin-bottom: 4px; }
+.form-alani .hata-yazi, .form-alani .ipucu { font-size: 15px; }
+.secenekler { display: flex; flex-wrap: wrap; gap: 4px 20px; }
+.secenek { flex-direction: row; align-items: center; gap: 8px; font-weight: 400; min-height: 44px; cursor: pointer; }
+.secenek input { width: 22px; height: 22px; margin: 0; flex: none; accent-color: var(--ana); }
+input.kilitli-girdi, input.kilitli-girdi[readonly] { background: var(--zemin); color: var(--soluk); border-color: var(--cizgi); }
+input[aria-invalid="true"], fieldset[aria-invalid="true"] .secenek input { border-color: var(--hata); outline-color: var(--hata); }
+input[aria-invalid="true"] { border-width: 2px; }
+.indirme { display: flex; flex-direction: column; gap: 12px; border-top: 1px solid var(--cizgi); padding-top: 20px; }
+.karsilastirma { display: flex; flex-direction: column; gap: 10px; }
+.karsilastirma-satiri {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px;
+  background: var(--yuzey); border-radius: var(--kose-dugme); padding: 12px 14px;
+}
+.karsilastirma-satiri dl { display: flex; flex-wrap: wrap; gap: 4px 20px; min-width: 0; }
+.karsilastirma-satiri dl > div { display: flex; gap: 6px; min-width: 0; overflow-wrap: anywhere; }
+.karsilastirma-satiri dt { color: var(--soluk); }
+.karsilastirma-satiri dd { font-weight: 600; }

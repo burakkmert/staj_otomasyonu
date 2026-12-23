@@ -1,4 +1,4 @@
-// Öğrencinin ana sayfası: sıradaki iş, başvurunun beş adımı, staj özeti, telefon.
+// Öğrencinin ana sayfası: sıradaki iş, başvurunun altı adımı, staj özeti, telefon.
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { ben, telefonDegistir, telegramKaldir, telegramKodu, type Basvuru, type Donem, type Kullanici } from "../api";
 import { gunAyHafta, gunSaat, tamTarih, tamTarihGun } from "../bicim";
@@ -46,14 +46,31 @@ function siradakiIs(b: Basvuru | null, donem: Donem | null): Is {
       dugme: belgelere,
     };
   }
+  const formlara = { yazi: "Formlara git", adres: ADRESLER.formlar };
+  for (const f of b.formlar) {
+    if (f.yeniden_indirilmeli) {
+      return {
+        baslik: `${f.tur} bilgilerin değişti`,
+        metin: `Formu yeniden indirip imzalatman ve yüklemen gerekiyor; önceki belge geçersiz sayılır.${kapanis}`,
+        dugme: { ...formlara, yazi: "Formu yeniden indir" },
+      };
+    }
+    if (!f.indirildi) {
+      return {
+        baslik: `${f.tur} formunu doldur`,
+        metin: f.kaydedildi
+          ? `Formun yarım kaldı. Tamamlayıp indir, işyerine imzalatıp kaşelet.${kapanis}`
+          : `Bilgilerini sistemde yaz, sistem resmi formu doldursun. İndirip işyerine imzalatıp kaşelet, sonra yükle.${kapanis}`,
+        dugme: { ...formlara, yazi: f.kaydedildi ? "Forma devam et" : "Formu doldur" },
+      };
+    }
+  }
   for (const tur of ["EK-1", "EK-2"] as BelgeTuru[]) {
     const hal = belgeHali(b, tur);
     if (hal.tur === "yok") {
       return {
-        baslik: `${tur} formunu yükle`,
-        metin: tur === "EK-1"
-          ? `Boş formu indir, staj günlerini yaz, işyerine imzalatıp yükle.${kapanis}`
-          : `EK-1'de ücret aldığın yazıyor; EK-2 ücret formunu da yüklemen gerekiyor.${kapanis}`,
+        baslik: `İmzalı ${tur} formunu yükle`,
+        metin: `İndirdiğin formu yazdır, işyerine imzalatıp kaşelet, kendin de imzalayıp tarihini yaz ve yükle.${kapanis}`,
         dugme: { ...belgelere, yazi: `${tur} yükle` },
       };
     }
@@ -100,6 +117,14 @@ function adimlar(b: Basvuru): Adim[] {
     aciklama: `${gunAyHafta(b.baslangic)} – ${gunAyHafta(b.bitis)}`,
     ...(b.baslangic_sebebi ? { rozet: "Pazartesi dışı", renk: "uyari" as Renk } : { rozet: "Tamam", renk: "tamam" as Renk }),
   };
+  const formlar: Adim = {
+    ad: "Formlar",
+    aciklama: b.formlar.map((f) => f.tur).join(" ve ") + " sistemde doldurulur, indirilip imzalatılır.",
+    ...(b.formlar.some((f) => f.yeniden_indirilmeli) ? { rozet: "Yeniden indir", renk: "uyari" as Renk }
+      : b.formlar.every((f) => f.indirildi) ? { rozet: "İndirildi", renk: "tamam" as Renk }
+        : b.formlar.some((f) => f.kaydedildi) ? { rozet: "Devam ediyor", renk: "bilgi" as Renk }
+          : { rozet: "Sırada", renk: "sade" as Renk }),
+  };
   const belge = (tur: BelgeTuru): Adim => {
     const h = belgeHali(b, tur);
     return { ad: BELGE_ADI[tur], aciklama: h.aciklama, rozet: h.rozet, renk: h.renk };
@@ -118,7 +143,7 @@ function adimlar(b: Basvuru): Adim[] {
     reddedildi: ["Reddedildi", "hata"],
   };
   const [rozet, renk] = hocaRozet[b.durum] ?? (gitti ? [b.durum_metni, "tamam"] : ["Sırada", "sade"]);
-  return [gunler, belge("EK-1"), belge("EK-2"), ek3,
+  return [gunler, formlar, belge("EK-1"), belge("EK-2"), ek3,
     { ad: "Hoca onayı", aciklama: "Gönderdikten sonra hocan inceler.", rozet, renk: renk as Renk }];
 }
 

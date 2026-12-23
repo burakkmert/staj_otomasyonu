@@ -22,7 +22,17 @@ export type Profil = { ad_soyad: string; ogrenci_no: string; telefon: string };
 
 export type OkumaDurumu = "sirada" | "okunuyor" | "okundu" | "okuma_bekliyor" | "hata";
 
-export type Alan = { etiket: string; deger: string | null; okunan: string | null; durum: string; duzeltildi: boolean; gizli?: boolean };
+export type Alan = {
+  etiket: string; deger: string | null; okunan: string | null; durum: string; duzeltildi: boolean; gizli?: boolean;
+  /** Sistemde doldurulan formda: belgede yazan girilenle aynı mı ("ayni", "farkli", "belirsiz"); null: belgeden okunur */
+  uyum?: "ayni" | "farkli" | "belirsiz" | null;
+  /** Belgede yazan (uyum farklıysa) */
+  belgede?: string | null;
+  /** Elle değiştirilmiş ya da üstü çizilmiş ("evet") ya da model emin değil ("emin_degil") */
+  elle?: "evet" | "emin_degil" | null;
+  /** Öğrenci "Formumda doğru yazıyor, yanlış okunmuş" dedi */
+  itiraz?: boolean;
+};
 export type Isaret = { etiket: string; deger: string | null; okunan: string | null; duzeltildi: boolean };
 
 export type BelgeBilgisi = {
@@ -37,6 +47,23 @@ export type BelgeBilgisi = {
   okunamama_nedenleri?: string[];
   alanlar?: Record<string, Alan>;
   isaretler?: Record<string, Isaret>;
+  /** Belge sistemde doldurulup indirilen formun taramasıdır; bilgiler girilenle karşılaştırılır */
+  dogrulama?: boolean;
+  form_surumu?: number | null;
+  /** Bilgiler belge yüklendikten sonra değişti: belge geçersiz, form yeniden indirilmeli */
+  eski_surum?: boolean;
+};
+
+/** Sistemde doldurulan bir formun kısa durumu */
+export type FormOzeti = {
+  tur: "EK-1" | "EK-1A" | "EK-2";
+  /** Yükleme yerindeki adı (EK-1A da EK-1 olarak yüklenir) */
+  belge: "EK-1" | "EK-2";
+  kaydedildi: boolean;
+  hatali: boolean;
+  indirildi: boolean;
+  guncel_surum: number | null;
+  yeniden_indirilmeli: boolean;
 };
 
 export type Kontrol = {
@@ -73,6 +100,8 @@ export type BasvuruOzeti = {
   /** Komisyon "İncelemeye aldım" diyene kadar öğrenci geri çekebilir */
   geri_cekilebilir: boolean;
   incelemede: boolean;
+  /** Doldurulacak formlar: EK-1 (dönem içinde EK-1A), ücret "Evet" ise EK-2 */
+  formlar: FormOzeti[];
 };
 
 /** Onaylanmış başvuruda iptal ya da tarih değişikliği talebi; kararı komisyon verir */
@@ -245,6 +274,74 @@ export function belgeYukle(id: number, tur: string, dosya: File) {
 export const duzeltmeYap = (id: number, belge: string, alan: string, deger: string | null) =>
   istek<Basvuru>(`/api/basvurular/${id}/duzeltme`, { belge, alan, deger }, "PUT");
 
+/** "Formumda doğru yazıyor, yanlış okunmuş": alan komisyona işaretli düşer. itiraz false geri alır. */
+export const yanlisOkunmus = (id: number, belge: string, alan: string, itiraz = true) =>
+  istek<Basvuru>(`/api/basvurular/${id}/yanlis-okunmus`, { belge, alan, itiraz }, "PUT");
+
+// --- formlar (sistemde doldurulur) ---
+
+export type FormAlani = {
+  anahtar: string;
+  etiket: string;
+  /** Resmi formdaki bölüm: Öğrencinin / Staj yapılan yerin / İşveren veya yetkilinin */
+  bolum: string;
+  tur: string;
+  kilitli: boolean;
+  /** Kilitli alanın nereden geldiği */
+  kaynak: string | null;
+  zorunlu: boolean;
+  not: string | null;
+  kase_istisnasi: boolean;
+  deger: string;
+};
+
+export type FormEkrani = {
+  tur: "EK-1" | "EK-1A" | "EK-2";
+  ad: string;
+  kaydedildi: boolean;
+  alanlar: FormAlani[];
+  /** alan -> sorun; doluysa indirme kapalı */
+  hatalar: Record<string, string>;
+  indirilebilir: boolean;
+  son_surum: number | null;
+  guncel_surum: number | null;
+  /** Daha önce indirildi ama bilgiler sonradan değişti */
+  yeniden_indirilmeli: boolean;
+  dosya_adi: string;
+  degistirilebilir: boolean;
+  yeniden_indirilmesi_gereken?: string[];
+};
+
+export const formGetir = (id: number, tur: string) => al<FormEkrani>(`/api/basvurular/${id}/formlar/${tur}`);
+
+export const formKaydet = (id: number, tur: string, degerler: Record<string, string>) =>
+  istek<FormEkrani>(`/api/basvurular/${id}/formlar/${tur}`, { degerler }, "PUT");
+
+/** Doldurulmuş formun PDF'ini indirir (tarayıcıya dosya olarak verir). Hatalı alan varsa ApiHatasi. */
+export async function formIndir(id: number, tur: string, dosyaAdi: string): Promise<void> {
+  let cevap: Response;
+  try {
+    cevap = await fetch(`/api/basvurular/${id}/formlar/${tur}/pdf`, { credentials: "same-origin" });
+  } catch {
+    throw new ApiHatasi(0, "Sunucuya ulaşılamadı. İnternet bağlantını kontrol edip yeniden dene.");
+  }
+  if (!cevap.ok) {
+    const veri = await cevap.json().catch(() => ({}));
+    const detay = veri?.detail;
+    const mesaj = typeof detay?.mesaj === "string" ? detay.mesaj
+      : cevap.status >= 500 ? "Form şu an hazırlanamadı. Biraz sonra yeniden dene." : "Form indirilemedi.";
+    throw new ApiHatasi(cevap.status, mesaj, typeof detay === "object" && detay ? detay : {});
+  }
+  const adres = URL.createObjectURL(await cevap.blob());
+  const bag = document.createElement("a");
+  bag.href = adres;
+  bag.download = dosyaAdi;
+  document.body.appendChild(bag);
+  bag.click();
+  bag.remove();
+  window.setTimeout(() => URL.revokeObjectURL(adres), 10000);
+}
+
 export type Ek3Hucresi = {
   sutun: string;
   baslik: string;
@@ -261,6 +358,8 @@ export type Ek3Hucresi = {
 
 export type Ek3 = {
   ucretli: boolean;
+  /** Bilgiler sistemde girilenden gelir; sarı: belgede tutmuyor ya da net okunamadı */
+  girilenden?: boolean;
   ogrenci_bilgileri: Ek3Hucresi[];
   isletme_bilgileri: Ek3Hucresi[];
   sari_alanlar: string[];

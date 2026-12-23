@@ -47,20 +47,22 @@ export function belgeHali(b: Basvuru, tur: BelgeTuru): BelgeHali {
   const belge = b.belgeler[tur];
   if (tur === "EK-2" && !belge && !b.ek2_gerekli) {
     const ek1 = b.belgeler["EK-1"];
-    const ek1Okundu = ek1?.okuma_durumu === "okundu" && ek1.okunabildi;
+    // Ücret sorusunun cevabı sistemde doldurulan EK-1'den (eski belgelerde okunan EK-1'den) gelir
+    const biliniyor = b.formlar.some((f) => f.belge === "EK-1" && f.kaydedildi)
+      || (ek1?.okuma_durumu === "okundu" && ek1.okunabildi);
     return {
       tur: "gerekmiyor",
-      rozet: ek1Okundu ? "Gerekmiyor" : "EK-1 bekleniyor",
+      rozet: biliniyor ? "Gerekmiyor" : "EK-1 bekleniyor",
       renk: "sade",
-      aciklama: ek1Okundu
-        ? "EK-1'de ücret almadığın yazıyor, bu form gerekmiyor."
-        : "EK-1 okununca gerekip gerekmediği belli olur. Ücret alıyorsan gerekir.",
+      aciklama: biliniyor
+        ? "EK-1'de ücret almadığını yazdın, bu form gerekmiyor."
+        : "EK-1'deki \"Ücret alıyor mu?\" sorusuna göre belli olur. Ücret alıyorsan gerekir.",
     };
   }
   if (!belge) {
     return {
       tur: "yok", rozet: "Yüklenmedi", renk: "uyari",
-      aciklama: tur === "EK-2" ? "EK-1'de ücret aldığın yazdığı için gerekiyor." : "İşyerine imzalatıp yükle.",
+      aciklama: tur === "EK-2" ? "EK-1'de ücret aldığını yazdığın için gerekiyor." : "Formu doldurup indir, işyerine imzalatıp yükle.",
     };
   }
   switch (belge.okuma_durumu) {

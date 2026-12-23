@@ -21,6 +21,7 @@ export const MENU: MenuOgesi[] = [
 
   { ad: "Başvurum", adres: ADRESLER.anaSayfa, kimin: "ogrenci", hazir: true },
   { ad: "Staj günleri", adres: ADRESLER.gunler, kimin: "ogrenci", hazir: true },
+  { ad: "Formlar", adres: ADRESLER.formlar, kimin: "ogrenci", hazir: true },
   { ad: "Belgeler", adres: ADRESLER.belgeler, kimin: "ogrenci", hazir: true },
   { ad: "EK-3", adres: ADRESLER.ek3, kimin: "ogrenci", hazir: true },
 

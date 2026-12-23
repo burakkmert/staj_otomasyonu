@@ -1,7 +1,9 @@
-// EK-1 ve EK-2 yükleme. Belge yüklenince sunucu okur; ekran okuma bitene kadar kendini yeniler.
-// Her alan hatasında iki yol vardır: yeni belge yüklemek ya da "yanlış okunmuş" deyip doğrusunu yazmak.
+// EK-1 ve EK-2 yükleme. Öğrenci formu Formlar ekranında doldurup indirir, imzalatıp kaşeletip burada yükler.
+// Belge yüklenince sunucu belgede yazanları girilen bilgilerle karşılaştırır; ekran okuma bitene kadar kendini
+// yeniler. Tutmayan alanda iki yol vardır: yeni belge yüklemek ya da "Formumda doğru yazıyor, yanlış okunmuş"
+// demek (komisyona işaretli gider). Sistemden indirilmemiş eski belgelerde (form sürümü yok) eski düzeltme yolu kalır.
 import { useId, useState, type ChangeEvent, type DragEvent, type FormEvent } from "react";
-import { belgeAdresi, belgeYukle, bosFormAdresi, duzeltmeYap, type Basvuru, type BelgeBilgisi, type Kontrol } from "../api";
+import { belgeAdresi, belgeYukle, duzeltmeYap, yanlisOkunmus, type Basvuru, type BelgeBilgisi, type Kontrol } from "../api";
 import { gunSaat, okunur } from "../bicim";
 import { BELGE_ADI, belgeHali, belgeSorunlari, genelSorunlar, OGRENCIDE, type BelgeTuru } from "../durum";
 import { useBasvuru } from "../kancalar";
@@ -52,9 +54,8 @@ function Birakma({ tur, yukle, devre }: { tur: BelgeTuru; yukle: Yukleyici; devr
       onDragLeave={() => setUzerinde(false)}
       onDrop={birak}
     >
-      <span className="soluk">Dosyayı buraya sürükle ya da</span>
+      <span className="soluk">İmzalı ve kaşeli formu buraya sürükle ya da</span>
       <DosyaSec yazi={`${tur} dosyası seç`} yukle={yukle} ana devre={devre} />
-      <a className="ikincil" href={bosFormAdresi(tur)} download>Boş formu indir</a>
     </div>
   );
 }
@@ -133,13 +134,73 @@ function YanlisOkunmus({ basvuru, tur, kontrol, koy, kapat }: {
   );
 }
 
+/** Sistemde doldurulan formda belgede tutmayan alanlar: "Sistemde: X / Belgede: Y" ve "yanlış okunmuş". */
+function Karsilastirma({ basvuru, tur, kontrol, koy, devre }: {
+  basvuru: Basvuru; tur: BelgeTuru; kontrol: Kontrol; koy: (b: Basvuru) => void; devre: boolean;
+}) {
+  const [hata, setHata] = useState("");
+  const [bekle, setBekle] = useState(false);
+  const belge = basvuru.belgeler[tur]!;
+  const alanlar = kontrol.alanlar.filter((a) => a.belge === tur && belge.alanlar?.[a.alan]?.uyum);
+  async function itiraz(alan: string) {
+    setHata("");
+    setBekle(true);
+    try {
+      koy(await yanlisOkunmus(basvuru.id, tur, alan));
+    } catch (e) {
+      setHata((e as Error).message);
+    } finally {
+      setBekle(false);
+    }
+  }
+  return (
+    <div className="karsilastirma">
+      {alanlar.map((a) => {
+        const d = belge.alanlar![a.alan];
+        return (
+          <div key={a.alan} className="karsilastirma-satiri">
+            <div>
+              <b>{a.etiket}</b>
+              <dl>
+                <div><dt>Sistemde:</dt><dd>{d.deger ? okunur(a.alan, d.deger) : "boş"}</dd></div>
+                <div>
+                  <dt>Belgede:</dt>
+                  <dd>{d.uyum === "belirsiz" ? "net okunamadı" : d.belgede ? okunur(a.alan, d.belgede) : "boş"}</dd>
+                </div>
+              </dl>
+            </div>
+            {!devre && (
+              <button type="button" className="ikincil kucuk" disabled={bekle} onClick={() => itiraz(a.alan)}
+                aria-label={`${a.etiket}: formumda doğru yazıyor, yanlış okunmuş`}>
+                Formumda doğru yazıyor, yanlış okunmuş
+              </button>
+            )}
+          </div>
+        );
+      })}
+      <p className="ipucu">
+        "Yanlış okunmuş" dersen bilgi komisyona işaretli gider; komisyon belgene bakarak karar verir. Sistemdeki bilgi
+        yanlışsa <Bag href={ADRESLER.formlar}>Formlar</Bag> ekranında düzeltip formu yeniden indir.
+      </p>
+      {hata && <p className="hata-yazi" role="alert">{hata}</p>}
+    </div>
+  );
+}
+
 function Sorun({ basvuru, tur, kontrol, yukle, koy, devre }: {
   basvuru: Basvuru; tur: BelgeTuru; kontrol: Kontrol; yukle: Yukleyici; koy: (b: Basvuru) => void; devre: boolean;
 }) {
   const [acik, setAcik] = useState(false);
   const alanlar = kontrol.alanlar.filter((a) => a.belge === tur);
-  const baslik = alanlar.length ? alanlar.map((a) => a.etiket).join(", ") : kontrol.aciklama;
-  const duzeltilebilir = kontrol.duzeltilebilir && alanlar.length > 0 && kontrol.sonuc === "ogrenci_duzeltmeli";
+  const belge = basvuru.belgeler[tur];
+  const dogrulama = !!belge?.dogrulama;
+  const baslik = kontrol.no === 58 ? "Yüklediğin belge güncel form değil"
+    : alanlar.length ? alanlar.map((a) => a.etiket).join(", ") : kontrol.aciklama;
+  // Sistemde doldurulan formda bilgiler belgeden düzeltilmez; yalnızca imza ve kaşe için "formumda var" denir
+  const yalnizIsaret = alanlar.length > 0 && alanlar.every((a) => belge?.isaretler?.[a.alan]);
+  const duzeltilebilir = kontrol.duzeltilebilir && alanlar.length > 0 && kontrol.sonuc === "ogrenci_duzeltmeli"
+    && (!dogrulama || yalnizIsaret) && kontrol.no !== 56;
+  const formda = dogrulama && !yalnizIsaret && alanlar.length > 0 && kontrol.no !== 56;
   return (
     <Kutu
       renk="hata"
@@ -147,6 +208,9 @@ function Sorun({ basvuru, tur, kontrol, yukle, koy, devre }: {
       sag={!acik ? (
         <div className="dugmeler">
           <DosyaSec yazi="Yeni belge yükle" yukle={yukle} ana devre={devre} />
+          {(kontrol.no === 58 || formda) && !devre && (
+            <Bag className="ikincil" href={ADRESLER.formlar}>{kontrol.no === 58 ? "Formu yeniden indir" : "Formlarda düzelt"}</Bag>
+          )}
           {duzeltilebilir && (
             <button type="button" className="ikincil" onClick={() => setAcik(true)} disabled={devre}>
               Formumda doğru yazıyor, yanlış okunmuş
@@ -155,7 +219,11 @@ function Sorun({ basvuru, tur, kontrol, yukle, koy, devre }: {
         </div>
       ) : undefined}
     >
-      <p>{kontrol.mesaj ?? kontrol.aciklama}</p>
+      {kontrol.no === 56 && dogrulama ? (
+        <Karsilastirma basvuru={basvuru} tur={tur} kontrol={kontrol} koy={koy} devre={devre} />
+      ) : (
+        <p>{kontrol.mesaj ?? kontrol.aciklama}</p>
+      )}
       {alanlar.some((a) => a.alan === "staj_baslama" || a.alan === "staj_bitis") && !devre && (
         <Bag href={ADRESLER.gunler}>Staj günlerini değiştir</Bag>
       )}
@@ -183,7 +251,8 @@ function OkunanBilgiler({ basvuru, tur, belge, koy, devre }: {
   async function geriAl(alan: string) {
     setHata("");
     try {
-      koy(await duzeltmeYap(basvuru.id, tur, alan, null));
+      const itiraz = belge.dogrulama && belge.alanlar?.[alan]?.itiraz;
+      koy(await (itiraz ? yanlisOkunmus(basvuru.id, tur, alan, false) : duzeltmeYap(basvuru.id, tur, alan, null)));
     } catch (e) {
       setHata((e as Error).message);
     }
@@ -193,12 +262,15 @@ function OkunanBilgiler({ basvuru, tur, belge, koy, devre }: {
   return (
     <>
       {duzeltilen.length > 0 && (
-        <Kutu renk="uyari" baslik="Düzelttiğin bilgiler hocana işaretli gidecek">
+        <Kutu renk="uyari" baslik={belge.dogrulama ? "\"Yanlış okunmuş\" dediğin bilgiler komisyona işaretli gidecek"
+          : "Düzelttiğin bilgiler hocana işaretli gidecek"}>
           <ul>
             {duzeltilen.map(([k, a]) => (
               <li key={k}>
-                {a.etiket}: okunan "{a.okunan || "boş"}", senin yazdığın "{a.deger === "var" ? "Formumda var" : a.deger}"{" "}
-                {!devre && <button type="button" className="baglanti" onClick={() => geriAl(k)}>Düzeltmeyi geri al</button>}
+                {belge.dogrulama && belge.alanlar?.[k]?.itiraz
+                  ? `${a.etiket}: sistemde "${a.deger ? okunur(k, a.deger) : "boş"}", belgede okunan "${a.okunan ? okunur(k, a.okunan) : "net değil"}"`
+                  : `${a.etiket}: okunan "${a.okunan || "boş"}", senin yazdığın "${a.deger === "var" ? "Formumda var" : a.deger}"`}{" "}
+                {!devre && <button type="button" className="baglanti" onClick={() => geriAl(k)}>Geri al</button>}
               </li>
             ))}
           </ul>
@@ -224,6 +296,9 @@ function BelgeKarti({ basvuru, tur, koy, yenile, kilitli }: {
   const belge = basvuru.belgeler[tur];
   const baslikId = useId();
   const devre = kilitli || yukleniyor;
+  // Bu belgenin sistemde doldurulan formu: indirilmiş ve bilgiler o günden beri değişmemiş olmalı
+  const form = basvuru.formlar.find((f) => f.belge === tur);
+  const formHazir = !!form && form.indirildi && !form.yeniden_indirilmeli;
 
   async function yukle(dosya: File) {
     setHata("");
@@ -259,10 +334,22 @@ function BelgeKarti({ basvuru, tur, koy, yenile, kilitli }: {
           <p className="soluk">
             {tur === "EK-2"
               ? "EK-1'de ücret aldığını yazdığın için bu form da gerekiyor."
-              : "Boş formu indir, staj günlerini yaz, işyerine imzalatıp yükle. PDF ya da net bir fotoğraf olabilir."}
+              : "Formlar ekranında doldurup indirdiğin formu yazdır, işyerine imzalatıp kaşelet ve yükle. Taratılmış PDF ya da net bir fotoğraf olabilir."}
           </p>
-          {!kilitli && <Birakma tur={tur} yukle={yukle} devre={devre} />}
+          {!kilitli && formHazir && <Birakma tur={tur} yukle={yukle} devre={devre} />}
         </>
+      )}
+
+      {!kilitli && !formHazir && hal.tur !== "gerekmiyor" && (
+        <Kutu renk={form?.yeniden_indirilmeli ? "uyari" : "bilgi"}
+          baslik={form?.yeniden_indirilmeli ? "Bilgiler değişti, formu yeniden indirip imzalatman gerekiyor" : `Önce ${form?.tur ?? tur} formunu doldurup indir`}
+          sag={<Bag className="dugme" href={ADRESLER.formlar}>{form?.indirildi ? "Formu yeniden indir" : "Formu doldur"}</Bag>}>
+          <p>
+            {form?.yeniden_indirilmeli
+              ? "Formdaki bilgiler indirdiğinden sonra değişti. Güncel formu indirip imzalatarak yükle."
+              : "Bilgilerini sistemde yazarsın, sistem resmi formu doldurur. İndirdiğin formu imzalatıp kaşelettikten sonra buraya yüklersin."}
+          </p>
+        </Kutu>
       )}
 
       {hal.tur === "okunuyor" && (
@@ -304,7 +391,7 @@ function BelgeKarti({ basvuru, tur, koy, yenile, kilitli }: {
         </div>
       )}
 
-      {belge && hal.tur === "tamam" && !kilitli && (
+      {belge && hal.tur === "tamam" && !kilitli && formHazir && (
         <div className="dugmeler">
           <DosyaSec yazi="Başka bir dosya yükle" yukle={yukle} devre={devre} />
         </div>
@@ -334,7 +421,8 @@ export function Belgeler() {
   return (
     <>
       <SayfaBasi baslik="EK-1 ve EK-2 formlarını yükle">
-        PDF ya da net çekilmiş bir fotoğraf yükleyebilirsin. Belge yüklenince okunur, eksik varsa burada görürsün.
+        Formlar ekranında doldurup indirdiğin, imzalı ve kaşeli formu yükle. Belge yüklenince sistemde yazdıklarınla
+        karşılaştırılır; tutmayan bir şey varsa burada görürsün.
       </SayfaBasi>
       {kilitli && (
         <Kutu renk="uyari" baslik="Başvurun kilitli">

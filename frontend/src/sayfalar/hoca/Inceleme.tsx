@@ -303,8 +303,45 @@ function KararBolumu({ veri, degisti }: { veri: IncelemeVerisi; degisti: (v: Inc
   );
 }
 
+/** Sistemde doldurulan formda belgede girilenle tutmayan, net okunamayan ya da elle değiştirilmiş alanlar. */
+function Tutmayanlar({ veri }: { veri: IncelemeVerisi }) {
+  const satirlar = (["EK-1", "EK-2"] as BelgeTuru[]).flatMap((tur) => {
+    const b = veri.belgeler[tur];
+    if (!b?.dogrulama) return [];
+    return Object.entries(b.alanlar ?? {})
+      .filter(([, a]) => a.uyum === "farkli" || a.uyum === "belirsiz" || a.elle === "evet" || a.elle === "emin_degil")
+      .map(([alan, a]) => ({ tur, alan, a }));
+  });
+  if (satirlar.length === 0) return null;
+  return (
+    <section className="kart vurgulu" aria-labelledby="tutmayan-baslik">
+      <h2 id="tutmayan-baslik">Belgede girilen bilgilerle tutmayanlar</h2>
+      {satirlar.map(({ tur, alan, a }) => (
+        <div key={`${tur}-${alan}`} className="karsilastir">
+          <h3>
+            {tur}: {a.etiket}{" "}
+            {a.elle === "evet" && <Rozet renk="hata">Elle değiştirilmiş</Rozet>}
+            {a.elle === "emin_degil" && <Rozet renk="uyari">Elle değiştirilmiş olabilir</Rozet>}
+            {a.itiraz && <Rozet renk="uyari">Öğrenci: yanlış okunmuş</Rozet>}
+          </h3>
+          <dl>
+            <div><dt>Sistemde girilen</dt><dd>{a.deger ? okunur(alan, a.deger) : "Boş"}</dd></div>
+            <div>
+              <dt>Belgede</dt>
+              <dd>{a.uyum === "belirsiz" ? "Net okunamadı" : a.uyum === "farkli" ? (a.belgede ? okunur(alan, a.belgede) : "Boş") : "Aynı"}</dd>
+            </div>
+          </dl>
+        </div>
+      ))}
+      <p className="ipucu">Belgede ne yazdığına bak. Elle değiştirilmiş ya da üstü çizilmiş alan her zaman sana işaretli gelir.</p>
+    </section>
+  );
+}
+
 function Duzeltilenler({ veri }: { veri: IncelemeVerisi }) {
-  if (veri.duzeltilen_bilgiler.length === 0) return null;
+  // "Yanlış okunmuş" itirazları yukarıdaki karşılaştırmada görünür
+  const liste = veri.duzeltilen_bilgiler.filter((d) => !veri.belgeler[d.belge as BelgeTuru]?.alanlar?.[d.alan]?.itiraz);
+  if (liste.length === 0) return null;
   const etiket = (tur: string, alan: string) => {
     const b = veri.belgeler[tur as BelgeTuru];
     return b?.alanlar?.[alan]?.etiket ?? b?.isaretler?.[alan]?.etiket ?? alan;
@@ -312,7 +349,7 @@ function Duzeltilenler({ veri }: { veri: IncelemeVerisi }) {
   return (
     <section className="kart vurgulu" aria-labelledby="duzeltilen-baslik">
       <h2 id="duzeltilen-baslik">Öğrencinin düzelttiği bilgiler</h2>
-      {veri.duzeltilen_bilgiler.map((d) => (
+      {liste.map((d) => (
         <div key={`${d.belge}-${d.alan}`} className="karsilastir">
           <h3>{d.belge}: {etiket(d.belge, d.alan)}</h3>
           <dl>
@@ -502,6 +539,7 @@ export function Inceleme({ id }: { id: number }) {
           <Belge tur="EK-2" veri={veri} />
         </div>
         <div className="inceleme-bilgi">
+          <Tutmayanlar veri={veri} />
           <Duzeltilenler veri={veri} />
           <Maddeler baslik="Dikkat isteyenler" kontroller={dikkat} renk="uyari"
             aciklama="Bu başvuruya özgü; kararı sen verirsin." />

@@ -40,8 +40,11 @@ export function Cerceve({ kullanici, cikisYap, children }: { kullanici: Kullanic
   const hocaya = hoca
     ? gorunen.filter((o) => hocaOgesiAcik(o, kullanici!.rol))
     : [];
-  // Inceleme ekranında (/hoca/basvurular/12) "Başvurular" seçili görünür.
-  const secili = (o: MenuOgesi) => adres === o.adres || (o.kimin !== "herkes" && adres.startsWith(o.adres + "/"));
+  // Inceleme ekranında (/hoca/basvurular/12) "Başvurular" seçili görünür. Adresin kendi öğesi varsa
+  // (ör. /basvurum/formlar) yalnızca o seçili görünür, üstteki "Başvurum" görünmez.
+  const tamEslesen = gorunen.some((o) => o.adres === adres);
+  const secili = (o: MenuOgesi) => adres === o.adres
+    || (!tamEslesen && o.kimin !== "herkes" && adres.startsWith(o.adres + "/"));
 
   // Sayfa değişince telefondaki menü kapanır.
   useEffect(() => setAcik(false), [adres]);
