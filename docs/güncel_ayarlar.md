@@ -1,10 +1,10 @@
 # Güncel ayarlar
 
-Staj otomasyonu, Balıkesir Üniversitesi Bilgisayar Mühendisliği. Son güncelleme: 23 Aralık 2026, 5. sürüm.
+Staj otomasyonu, Balıkesir Üniversitesi Bilgisayar Mühendisliği. Son güncelleme: 24 Aralık 2026, 6. sürüm.
 
 Bu bir ders projesi. Uydurma belgelerle çalışır, gerçek öğrencilere açılmayacak.
 
-**Kurallar çelişirse sıra:** komisyon başkanının kararları (`hoca_kararlari.md`, 23 Aralık 2026) > EK-1 denetim kuralları (`denetim_kurallari.html`) > bu dosya > bölüm staj sayfası ve Staj El Kitabı. 5. sürümde komisyon başkanının 23 Aralık kararları işlendi; kalkan eski kurallar dosyanın sonundaki listede.
+**Kurallar çelişirse sıra:** komisyon başkanının kararları (`hoca_kararlari.md`, 23 Aralık 2026) > EK-1 denetim kuralları (`denetim_kurallari.html`) > bu dosya > bölüm staj sayfası ve Staj El Kitabı. 5. sürümde komisyon başkanının 23 Aralık kararları işlendi; 6. sürümde formların sistemde doldurulduğu başvuru akışı (4. bölüm) eklendi. Kalkan eski kurallar dosyanın sonundaki listede.
 
 Her ayarın bir durumu var:
 
@@ -84,6 +84,22 @@ Eski form kontrolü, formun sağ üstündeki doküman no ve revizyon bilgisinden
 
 E-imza ve karekodlu doğrulama kullanılmaz. **Karar**
 
+### Formlar sistemde doldurulur
+
+Başvuru akışı (komisyon başkanının 23 Aralık akşamı kararı):
+
+1. Öğrenci staj günlerini seçer. Sonra EK-1'in (dönem içi stajda EK-1A'nın) bilgilerini sistemdeki form ekranında yazar; ücret sorusuna "Evet" derse EK-2'nin ekranı da açılır. Ekranlardaki bölümler resmi formdaki sırayla gelir. İmza, kaşe, öğrencinin elle yazacağı onay tarihi ve komisyon alanları ekranda yoktur. **Karar**
+2. Ad soyad, öğrenci numarası ve e-posta hesaptan gelir, değiştirilemez. Staj başlangıcı ve bitişi, gün sayısı ve cumartesi cevabı staj günlerinden hesaplanır. Bölüm sistemden gelir. EK-2'deki TC, doğum tarihi, telefon, firma adı ve çalışan sayısı EK-1'den gelir. **Karar**
+3. Denetim kurallarının biçim kuralları (TC, öğrenci numarası, ad soyad, telefon, e-posta, Evet/Hayır, çalışan ve mühendis sayısı ile alanı, tarih; EK-2'de vergi no, SGK no, IBAN, ücret) yazarken alan alan denetlenir. Hatalı ya da eksik alan varken form indirilemez, nedeni ekranda yazar. Kaşe istisnası olan alanlar (işyeri ve yetkili telefonu ve e-postası) boş bırakılabilir; boş kalırsa kaşede yazması gerekir (48, 49). Banka/şube ve IBAN boş bırakılabilir. **Karar**
+4. Yazılanlar taslak olarak kaydedilir; öğrenci sonra devam edebilir. **Karar**
+5. Sistem bölümün resmi şablonunu (EK-1, EK-1A, EK-2; başlık kutusu güncel sürümüyle değişmeden) doldurur ve PDF indirtir. Dosya adında öğrenci numarası ve form adı yazar. PDF'in meta verisine görünmez bir kimlik konur (başvuru numarası, form, sürüm ve bilgilerin özeti); görünür karekod yoktur. Kimlik imzalanmaz, yalnızca eşleştirme içindir. **Karar**
+6. Öğrenci formu yazdırır, işyerine imzalatıp kaşeletir, kendisi de imzalayıp tarihini yazar, taratıp yükler. Yükleme, formun güncel bilgilerle indirilmiş olmasını ister. **Karar**
+7. Yüklenen belge girilen bilgilerle doğrulanır: yapay zekaya belgeyle birlikte girilen bilgiler de gönderilir; her alan için belgede yazanın aynı olup olmadığı, farklıysa belgede ne yazdığı ve alanın elle değiştirilip değiştirilmediği (üstü çizilmiş mi) sorulur. Başlık kutusu, öğrencinin onay tarihi, imza, kaşe, ıslaklık ve yapıştırma incelemesi eskisi gibi belgeden okunur. Bilgilere dayanan kontroller (tarih hesabı, çalışan ve mühendis sayısı vb.) girilen bilgilerle yapılır. **Karar**
+8. Belgede girilenle tutmayan ya da net okunamayan alan öğrenciye alan alan "Sistemde: X / Belgede: Y" diye gösterilir (56). Öğrenci yeni belge yükler ya da "Formumda doğru yazıyor, yanlış okunmuş" der; ikincisinde alan komisyona işaretli düşer. Elle değiştirilmiş ya da üstü çizilmiş alan her zaman komisyona işaretli düşer (57). **Karar**
+9. Yüklenen PDF başka bir başvurunun, başka bir formun ya da eski bilgilerin formuysa (meta veriden) yüklenmez, nedeni yazılır. Meta verisi olmayan taramada içerik karşılaştırılır; başka öğrencinin ya da eski bilgilerin formu olduğu anlaşılırsa 58 öğrenciye mesaj verir. **Karar**
+10. Öğrenci formdaki bilgileri sonradan değiştirirse "Bilgiler değişti, formu yeniden indirip imzalatman gerekiyor" uyarısı çıkar; daha önce yüklenen belge geçersiz sayılır (58) ve EK-3 onayı sıfırlanır. **Karar**
+11. Formun sistemde doldurulmadığı eski belgeler (form sürümü yok) eski yolla okunur ve öğrenci okunan bilgiyi düzeltebilir. **Karar**
+
 **EK-1'in aslı:** EK-1 başvuruda sisteme yüklenir ve okunur; komisyonun onayı sistemde verilir. Öğrenci ıslak imzalı ve kaşeli EK-1'in aslını ve sicil fişini komisyona elden teslim eder. Komisyon sistemde "teslim alındı" diye işaretler; isterse teslim aldığı aslın taramasını o öğrencinin dosyasına yükler. EK-1'ler toplu imzalanıp tek dosyada taranarak dağıtılmaz. **Karar**
 
 ## 5. Giriş ve roller
@@ -121,12 +137,12 @@ Komisyon iki üyeden (başkan ve üye) oluşur. Kararı bir üyenin vermesi yete
 
 ## 8. EK-3 ve onay kutusu
 
-- EK-3'ü sistem, EK-1 ve EK-2'den okuduğu bilgilerle doldurur. Excel çıktısı bölümün güncel EK-3 şablonuyla yapılır. **Karar**
+- EK-3'ü sistem, formlarda girilen bilgilerle doldurur (formun sistemde doldurulmadığı eski belgelerde EK-1 ve EK-2'den okunan bilgilerle). Excel çıktısı bölümün güncel EK-3 şablonuyla yapılır. **Karar**
 - Öğrenci "Okudum, onayladım" kutusunu işaretlemeden başvuru tamamlanmaz. Kutu baştan işaretli gelmez. **Karar**
-- Yapay zekanın emin olmadığı bilgi bu ekranda işaretli görünür. **Karar**
+- Yüklenen belgeyle tutmayan ya da belgede net okunamayan bilgi bu ekranda sarı görünür. Öğrenci yeni belge yükler ya da "yanlış okunmuş" der; sarı alan kalmadan onaylanamaz. **Karar**
 - EK-3'te yer almayan zorunlu bir alan (ücret sorusu, mühendis sayısı vb.) net okunamazsa öğrenciye mesaj gitmez, başvuru komisyona işaretli gider; "Dikkat" alanında hangi alanın net okunamadığı yazar. **Karar**
-- Öğrenci yanlış okunan bilgiyi düzeltirse komisyon iki değeri de görür. Formun kendisi yanlışsa öğrenci yeni belge yükler. **Karar**
-- Tarihler ve gün sayısı dahil bütün okunan bilgiler düzeltilebilir. Düzeltilen bilgi aynı kontrollerden yeniden geçer; son kontrol ve onay komisyondadır. **Karar**
+- Öğrenci "yanlış okunmuş" derse komisyon iki değeri de görür (sistemde girilen ve belgede okunan). Formun kendisi yanlışsa öğrenci yeni belge yükler; sistemdeki bilgi yanlışsa form ekranında düzeltip formu yeniden indirir. **Karar**
+- Eski belgelerde tarihler ve gün sayısı dahil bütün okunan bilgiler düzeltilebilir; sistemde girilen bilgi belgeden düzeltilmez. Düzeltilen bilgi aynı kontrollerden yeniden geçer; son kontrol ve onay komisyondadır. **Karar**
 - Ekranlarda EK-1, EK-2 ve EK-3 adları açıkça yazar. **Karar**
 - Onaydan sonra belge değişirse onay sıfırlanır. **Karar**
 
@@ -193,7 +209,7 @@ Sistem, Teams'teki staj teslimlerinin yerini alır. Kurallar el kitabından, sic
 | Ayar | Değer | Durum |
 |---|---|---|
 | Servis | Bulut modeli: Claude (Anthropic), OpenRouter üzerinden seçilen bir model ya da Gemini. Hangisinin ve hangi modelin kullanılacağı sunucu ayarından gelir. Yerel modele geçilmeyecek | Karar |
-| Görevi | Belgeyi okur; alanlara, imzaya ve kaşeye bakar | Karar |
+| Görevi | Yüklenen belgeyi girilen bilgilerle karşılaştırır (alan alan aynı mı, farklıysa belgede ne yazıyor, elle değiştirilmiş mi); başlık kutusunu ve onay tarihini okur; imzaya ve kaşeye bakar | Karar |
 | Onay ve ret | Yalnızca komisyon verir | Karar |
 | İmza ve kaşe | Kutular kırpılıp ayrı bir istekle ikinci kez sorulur. İki okuma uyuşmazsa ya da kutu parçada görünmezse "emin değil" sayılır ve başvuru komisyona işaretli gider; ikisi de "yok" derse öğrenciye mesaj gider | Karar |
 | E-posta | Alana fazladan yazı (ör. telefon) da okunduysa yalnızca adres alınır; ayıklanamazsa "emin değil" sayılır. Formda bozuk yazılmış tek adrese 8 ve 49 bakar | Karar |
@@ -262,7 +278,7 @@ Her değişiklikte kim, ne zaman, neyi değiştirdi kaydedilir ve geri alınabil
 
 ## 16. Kontrol listesi
 
-Denetim kurallarının (`denetim_kurallari.html`) karşılığı 44-55 numaralı kontrollerdedir. Denetim kuralları yaz stajı (EK-1) için yazıldı; aynı kurallar EK-1A'nın alanlarına uyarlanır. "Mesaj" öğrenciye bildirim, "Soru" öğrenciye ekranda sorulan soru, "Komisyona düşer" başvurunun komisyona işaretli gitmesi demektir.
+Denetim kurallarının (`denetim_kurallari.html`) karşılığı 44-55 numaralı kontrollerdedir; formlar sistemde doldurulduğunda biçim kuralları form ekranında da yazarken denetlenir. 56-58 yüklenen belgeyi girilen bilgilerle doğrular. Panelden eklenen yeni maddeler 59'dan başlar. Denetim kuralları yaz stajı (EK-1) için yazıldı; aynı kurallar EK-1A'nın alanlarına uyarlanır. "Mesaj" öğrenciye bildirim, "Soru" öğrenciye ekranda sorulan soru, "Komisyona düşer" başvurunun komisyona işaretli gitmesi demektir.
 
 | No | Belge | Kontrol | Kararı veren | Sorun olursa | Panelde |
 |---|---|---|---|---|---|
@@ -321,6 +337,9 @@ Denetim kurallarının (`denetim_kurallari.html`) karşılığı 44-55 numaralı
 | 53 | EK-1, EK-1A | Yetkili adı harflerden oluşuyor (unvan ve noktalı baş harf kabul), görev unvanı dolu | Kod | Mesaj | Açık |
 | 54 | EK-1, EK-1A | Onay tarihi yazılmış, yükleme tarihinden sonra değil (mesaj); yükleme staj başlangıcından en az 10 gün önce, değilse "Stajınız geçersiz sayılabilir" uyarısı ve komisyona işaretli (istisnayı komisyon tanır) | Kod | Mesaj; geç yüklemede komisyona düşer | Açık |
 | 55 | EK-1, EK-1A | "Yapacağı Staj Türü ve Gün Sayısı" alanında 20 gün yazıyor | Kod | Mesaj | Açık |
+| 56 | EK-1, EK-1A, EK-2 | Belgede yazanlar sistemde girilen bilgilerle aynı; "yanlış okunmuş" denen alan komisyona düşer | Yapay zeka karşılaştırır, kod karar verir | Mesaj; itirazda komisyona düşer | Açık |
+| 57 | EK-1, EK-1A, EK-2 | Elle değiştirilmiş ya da üstü çizilmiş alan yok | Yapay zeka | Komisyona düşer | Açık |
+| 58 | EK-1, EK-1A, EK-2 | Yüklenen belge bu başvurunun güncel formu (bilgiler sonradan değişmemiş, başka öğrencinin ya da eski bilgilerin formu değil) | Kod | Mesaj (belgeyle düzeltilmez) | Açık |
 
 **Net okunamayan zorunlu alan:** EK-3'te yer almıyorsa komisyona düşer (24 ve 25'teki gibi). Ücret sorusuna 26, mühendis sayısına 51, onay tarihine 25, ikinci stajda önceki staj bilgisine 9, TC 99 ile başlıyorsa uyruğa 46, diğer alanlara EK-1 ve EK-1A'da 4, EK-2'de 28 bakar. Madde kapalıysa çalışmaz. **Karar**
 
