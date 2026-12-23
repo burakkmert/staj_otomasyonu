@@ -15,9 +15,10 @@ class Yapilandirma(BaseSettings):
     # Anahtarlar SecretStr: yazdırılınca ya da günlüğe düşünce '**********' görünür.
     staj_claude_key: SecretStr = SecretStr("")
     staj_gemini_key: SecretStr = SecretStr("")
+    staj_openrouter_key: SecretStr = SecretStr("")
     # TC kimlik no ve IBAN'ı veritabanında şifreleyen anahtar (app.sifreleme)
     staj_sifreleme_anahtari: SecretStr = SecretStr("")
-    # Okuma sağlayıcısı: gemini, claude ya da sahte
+    # Okuma sağlayıcısı: gemini, anthropic (eski adı claude), openrouter ya da sahte
     okuma_saglayici: str = "gemini"
     okuma_modeli: str = "gemini-3.5-flash-lite"
     # Boşsa modelin varsayılanı kullanılır (minimal, low, medium, high)
@@ -74,7 +75,16 @@ class Yapilandirma(BaseSettings):
     izinli_alan_adlari: str = "ornek.test"
     # Bu alan adlarından gelen kayıtsız kişinin hesabı, kod doğrulanınca öğrenci olarak açılır.
     ogrenci_alan_adlari: str = "ogr.balikesir.edu.tr,ornek.test"
+    # Öğrenci numarasıyla girişte kodun gittiği adres: {numara}@bu alan adı
+    ogrenci_numara_alan_adi: str = "ogr.balikesir.edu.tr"
     baskan_eposta: str = "baskan@ornek.test"
+    # Microsoft (Entra ID, okul hesabı) girişi, OpenID Connect. Üçü de doluysa giriş ekranında
+    # "Microsoft ile giriş" düğmesi görünür; boşsa görünmez. Kurulum: docs/durum.md.
+    ms_giris_kiraci: str = ""            # tenant id ya da alan adı (ör. balikesir.edu.tr)
+    ms_giris_istemci_id: str = ""        # uygulama (client) id
+    ms_giris_istemci_sirri: SecretStr = SecretStr("")
+    # Microsoft'un dönüş adresi; boşsa site_adresi + /api/giris/microsoft/donus
+    ms_giris_donus_adresi: str = ""
     sahte_bugun: date | None = None
     veri_klasoru: str = "../veri"
     # Yalnızca uçtan uca testlerde (e2e/): giriş kodu hep bu olur. Üretimde yok sayılır.
