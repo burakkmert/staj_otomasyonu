@@ -18,8 +18,11 @@ from app.bildirim.saglayici import GonderimHatasi, Mesaj
 from app.bildirim.saglayici.sahte import ENGELLEYENLER, GIDENLER, HATALI_KANALLAR
 from app.bildirim.saglayici.smtp import SmtpGonderici
 from app.modeller import Basvuru, Bildirim
+from app import okuma_isi
+from app.okuma.alanlar import EK1
+from app.okuma.sahte import SahteOkuyucu, beklenenden_cevap
 from tests.test_basvuru import (  # noqa: F401
-    FORMLAR, _hazirlik, detay, guz_ekle, istemci_ac, okuyucu, onayla_gonder, ornek_basvuru,
+    FORMLAR, _form, _hazirlik, detay, guz_ekle, istemci_ac, okuyucu, onayla_gonder, ornek_basvuru, yukle_dosya,
 )
 from tests.test_hoca import baskan, gonderilmis, uye
 from tests.test_panel import kaydet, onizle
@@ -211,9 +214,14 @@ def test_hatirlatma_guncel_listeyi_tasir_sayac_sifirlanmaz(okuyucu, db):
     c, bid = ornek_basvuru("04", okuyucu)
     cikis(c, db)
     assert "Doğum tarihi" in giden()[0].metin
+    # Öğrenci doğum tarihini formda girer, yeni formu indirip imzalatarak yükler
     c = istemci_ac(4)
-    assert c.put(f"/api/basvurular/{bid}/duzeltme",
-                 json={"belge": "EK-1", "alan": "dogum_tarihi", "deger": "14.03.2005"}).status_code == 200
+    assert c.put(f"/api/basvurular/{bid}/formlar/EK-1",
+                 json={"degerler": {"dogum_tarihi": "2005-03-14"}}).status_code == 200
+    cevap = beklenenden_cevap(_form("04"), EK1)
+    cevap["alanlar"]["dogum_tarihi"] = {"durum": "dolu", "deger": "14.03.2005", "emin": "evet"}
+    assert yukle_dosya(c, bid, "EK-1", b"%PDF-1.4 imzali yeni form", girilen=cevap).status_code == 202
+    okuma_isi.bekleyenleri_isle(okuyucu=SahteOkuyucu(lambda belge, tanim: cevap))
     tur(db, gun(6, 3))
     son = giden()[-1]
     assert son.konu == "Hatırlatma (1/3): Staj başvurunda eksik var"

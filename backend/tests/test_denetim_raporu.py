@@ -28,7 +28,7 @@ def test_ek1a_uyarlamasi_haftalik_gunlere_bakar():
     assert {21, 22} <= tarih and not {19, 20} & tarih            # yaza özgü kontroller yerine haftalık günler
     assert "staj_gunleri" in ek1a[26].alanlar and "staj_gunleri" in ek1a[13].alanlar
     yaz = {m.no: m for m in esleme("yaz")}
-    assert {no for no, _ in yaz[26].kontroller} == {55, 16, 17, 19, 20}
+    assert {no for no, _ in yaz[26].kontroller} == {55, 16, 17, 19, 20, 56, 57}   # 56, 57: belgeyle doğrulama
     belgeler = {k[0]: k[1] for k in KONTROL_LISTESI}
     assert all(belgeler[no] == "EK-1, EK-1A" for no in range(44, 56))
 
@@ -76,3 +76,16 @@ def test_donem_excel_yalnizca_baskan(okuyucu):
     kararlar = kitap["Kararlar"]
     assert kararlar["A2"].value == bid and kararlar["E1"].value == "0. Belge türü"
     assert kitap["Gerekçeler"].max_row == 1 + len(HOCA_MADDELERI)
+
+
+def test_sistemde_doldurulan_formda_tutmayan_alan_maddesine_yazilir():
+    """Formu sistemde dolduran öğrencinin belgesinde faaliyet alanı başka yazıyor: 6. madde yanlış,
+    gerekçede girilen ve belgedeki değer; imza ve kaşe maddeleri belgeden doğru."""
+    from tests.test_formlar import hazir
+
+    c, bid = hazir(faaliyet_alani="Mobil oyun")
+    rapor = _rapor(baskan(), bid)
+    assert rapor[6]["karar"] == YANLIS and "Girilen: Faaliyet alanı: Web yazılımı (belgede: Mobil oyun)" \
+        in rapor[6]["gerekce"]
+    assert rapor[19]["karar"] == rapor[20]["karar"] == rapor[22]["karar"] == DOGRU
+    assert rapor[5]["karar"] == DOGRU and rapor[0]["karar"] == DOGRU

@@ -27,8 +27,8 @@ from app.basvuru_islemleri import belge_esigi, islem_yaz, yeniden_kontrol
 from app.belge_dosyasi import yol
 from app.modeller import Belge, Okuma, OkumaDurumu
 from app.okuma import defter, ikinci_bakis, okuyucu_olustur
-from app.okuma.alanlar import BelgeTanimi, belge_tanimi
-from app.okuma.sema import TALIMAT, alan_listesi_metni, json_semasi
+from app.okuma.alanlar import BelgeTanimi, belge_tanimi, dogrulama_tanimi
+from app.okuma.sema import alan_listesi_metni, json_semasi, talimat
 from app.okuma.temel import Belge as OkunacakBelge
 from app.okuma.temel import GunlukSinirDoldu, OkumaHatasi, Okuyucu, ServisHatasi
 from app.veritabani import OturumYap
@@ -39,7 +39,8 @@ _kilit = threading.Lock()
 
 
 def onbellek_anahtari(ozet: str, tanim: BelgeTanimi, okuyucu: Okuyucu) -> str:
-    """Dosya içeriği + belge türü + sağlayıcı, model, çözünürlük, düşünme + talimat, şema ve ikinci bakış."""
+    """Dosya içeriği + belge türü + sağlayıcı, model, çözünürlük, düşünme + talimat, şema ve ikinci bakış.
+    Doğrulamada girilen değerler alan listesinin içindedir: aynı dosya başka bilgilerle yeniden doğrulanır."""
     parcalar = {
         "ozet": ozet,
         "belge": tanim.belge,
@@ -47,7 +48,7 @@ def onbellek_anahtari(ozet: str, tanim: BelgeTanimi, okuyucu: Okuyucu) -> str:
         "model": okuyucu.model,
         "cozunurluk": getattr(okuyucu, "cozunurluk", None),
         "dusunme": getattr(okuyucu, "dusunme", None),
-        "talimat": TALIMAT,
+        "talimat": talimat(tanim),
         "alanlar": alan_listesi_metni(tanim),
         "sema": json_semasi(tanim),
         "ikinci_bakis": [ikinci_bakis.TALIMAT, repr(ikinci_bakis.kutular(tanim))],
@@ -108,6 +109,12 @@ def bir_belge_oku(db: Session, belge: Belge, okuyucu: Okuyucu) -> None:
         tanim, anahtar = None, defter_anahtari(belge.ozet, okuyucu)
     else:
         tanim = belge_tanimi(belge.tur, ayarlar.deger(db, belge.basvuru.donem_id, "form_surumleri"))
+        if belge.form_surumu is not None:
+            # Yeni akış: belge, öğrencinin sistemde girdiği ve indirdiği form sürümüyle doğrulanır
+            from app.formlar.islemler import form_turu, surum_degerleri
+
+            beklenen = surum_degerleri(db, belge.basvuru_id, form_turu(belge.basvuru, belge.tur), belge.form_surumu)
+            tanim = dogrulama_tanimi(tanim, beklenen or {})
         anahtar = onbellek_anahtari(belge.ozet, tanim, okuyucu)
     onceki = db.scalar(select(Okuma).where(Okuma.onbellek_anahtari == anahtar).order_by(Okuma.id).limit(1))
     if onceki is not None:
@@ -151,6 +158,14 @@ def bir_belge_oku(db: Session, belge: Belge, okuyucu: Okuyucu) -> None:
               neden=f"{sonuc.saglayici} / {sonuc.model}")
 
 
+def _anahtar_var() -> bool:
+    try:
+        sifreleme.anahtar_denetle()
+    except sifreleme.SifrelemeHatasi:
+        return False
+    return True
+
+
 def bekleyenleri_isle(
     okuyucu: Okuyucu | None = None,
     oturum_yap: Callable[[], Session] = OturumYap,
@@ -171,6 +186,11 @@ def bekleyenleri_isle(
                 try:
                     bir_belge_oku(db, belge, okuyucu)
                     db.flush()
+                    if belge.okuma_durumu == OkumaDurumu.okuma_bekliyor.value and not _anahtar_var():
+                        # Şifreleme anahtarı yok: girilen form bilgileri de çözülemez, kontroller sonra
+                        db.commit()
+                        islenen += 1
+                        continue
                     db.refresh(belge.basvuru, ["belgeler"])
                     if belge.tur in staj_sonu.TURLER:
                         staj_sonu.yeniden_kontrol(db, belge.basvuru, None, f"{staj_sonu.ADLAR[belge.tur]} okundu.")

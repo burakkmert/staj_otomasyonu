@@ -34,7 +34,33 @@ class BelgeTanimi:
     # EK-1 başlık kutusunun geçerli sürümleri (dönem ayarı "form_surumleri"); sağlayıcıya yalnızca
     # baslik_kutusu_gecerli sorusunun metninde gider. (doküman no, ilk yayın, sayfa, ((rev no, rev tarihi), ...))
     gecerli_surumler: tuple = ()
+    # Doğrulama (formlar sistemde doldurulur): sistemde girilen değerler ((anahtar, değer), ...).
+    # Doluysa model bu alanları okumaz, belgede yazanla girilen değer aynı mı diye bakar
+    # (app.okuma.sema). Başlık kutusu ve öğrencinin elle yazdığı onay tarihi yine okunur.
+    beklenen: tuple = ()
 
+    @property
+    def dogrulama(self) -> bool:
+        return bool(self.beklenen)
+
+    @property
+    def okunan_alanlar(self) -> tuple["Alan", ...]:
+        if not self.beklenen:
+            return self.alanlar
+        return tuple(a for a in self.alanlar if a.anahtar in OKUNAN_ALANLAR)
+
+    @property
+    def dogrulanan_alanlar(self) -> tuple["Alan", ...]:
+        if not self.beklenen:
+            return ()
+        return tuple(a for a in self.alanlar if a.anahtar not in OKUNAN_ALANLAR)
+
+
+# Doğrulamada da okunan alanlar: başlık kutusu (formun sürümü) ve öğrencinin elle yazdığı onay tarihi
+OKUNAN_ALANLAR = frozenset({"dokuman_no", "ilk_yayin_tarihi", "revizyon_tarihi", "revizyon_no", "sayfa_no",
+                            "ogrenci_onay_tarihi"})
+# Doğrulamada modelin yine karar verdiği soru; diğer değerlendirmeleri girilen bilgilerden kod verir
+DOGRULAMADA_SORULAN = frozenset({"baslik_kutusu_gecerli"})
 
 # Başlık kutusunun beş alanı
 _UST_BILGI = (
@@ -243,6 +269,14 @@ SICIL_NOTLARI = ("not_devam", "not_sorumluluk", "not_vaktinde", "not_grup", "not
 def okunan_tanim(tur: str) -> BelgeTanimi:
     """Okunmuş bir belgenin tanımı (başvuru belgeleri ve sicil fişi)."""
     return SICIL if tur == "SICIL" else BELGELER[tur]
+
+
+def dogrulama_tanimi(tanim: BelgeTanimi, beklenen: dict) -> BelgeTanimi:
+    """Belgeyi sistemde girilen değerlerle doğrulamak için tanım. beklenen: kâğıda basılan bilgiler."""
+    degerler = tuple((a.anahtar, str(beklenen.get(a.anahtar) or "")) for a in tanim.alanlar
+                     if a.anahtar not in OKUNAN_ALANLAR)
+    return replace(tanim, beklenen=degerler,
+                   degerlendirmeler=tuple(d for d in tanim.degerlendirmeler if d.anahtar in DOGRULAMADA_SORULAN))
 
 
 def incelenen_isaretler(tanim: BelgeTanimi) -> list[str]:

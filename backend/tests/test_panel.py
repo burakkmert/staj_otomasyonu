@@ -70,7 +70,7 @@ def test_paneli_yalnizca_baskan_acar(istemci):
 def test_panel_verisi(h):
     d = h.get(f"{PANEL}/panel").json()
     assert [s["ad"] for s in d["sartlar"]][:2] == ["staj_defteri", "vlog"]
-    assert len(d["maddeler"]) == 55 and d["kapatilabilir"] == 53
+    assert len(d["maddeler"]) == 58 and d["kapatilabilir"] == 56
     assert {m["no"] for m in d["maddeler"] if m["sabit"]} == {15, 19}
     # Başvuru tarihleri hesaplanmaz; ilan edilenler girilir (1 Haziran - 15 Temmuz, sistem 1 gün daha açık)
     assert d["oneri"]["acilis"] == "2027-06-01" and d["oneri"]["kapanis"] == "2027-07-15"
@@ -188,7 +188,7 @@ def test_eklenen_madde_silinmez_kapatilir(h, donem_id, db):
     cevap = h.post(f"{PANEL}/maddeler", json={"donem_id": donem_id, "belge": "EK-1", "aciklama": "Deneme şartı"})
     assert cevap.status_code == 200
     no = cevap.json()["no"]
-    assert no == 56
+    assert no == 59                       # 1-58 kontrol listesinde
     gecmis_id = cevap.json()["gecmis_id"]
     assert h.post(f"{PANEL}/gecmis/{gecmis_id}/geri-al").status_code == 200
     db.expire_all()

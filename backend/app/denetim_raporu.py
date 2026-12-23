@@ -11,6 +11,11 @@ yerine haftalık gün kontrolleri (21, 22) sayılır, cumartesi maddesine işare
 ESLEME, 55 kontrolü hocanın maddelerine bağlayan tek tablodur. Bir kontrol birden çok maddeye
 bakıyorsa (ör. 4: zorunlu alanlar boş değil), yalnızca o maddenin alanlarındaki bulgu sayılır.
 Kararlar son kontrol sonuçlarından (kontrol_sonuclari) okunur; rapor kontrol çalıştırmaz.
+
+Formlar sistemde doldurulunca (hoca_kararlari 12. bölüm) biçim maddeleri öğrencinin girdiği bilgiye
+bakar (kontroller girilen bilgiyle çalışır); imza, kaşe ve başlık kutusu belgeden okunur. Bir alanın
+belgede girilenle tutmaması (56) ya da elle değiştirilmesi (57) o alanın maddesine bulgu olarak
+yazılır; belgenin güncel form olmaması (58) belge türü maddesine (0) yazılır.
 """
 
 from __future__ import annotations
@@ -98,14 +103,28 @@ FORM_BELGELERI = {"EK-1", "EK-1A"}
 _YANLIS_SONUCLAR = {"ogrenci_duzeltmeli", "durur"}
 
 
+# Belgeden okunan alanlar: belgede girilen bilgiyle karşılaştırılmaz (56, 57 bakmaz)
+OKUNAN_ALANLAR = {"dokuman_no", "ilk_yayin_tarihi", "revizyon_tarihi", "revizyon_no", "sayfa_no",
+                  "ogrenci_onay_tarihi"}
+
+
+def _dogrulama_ekle(m: HocaMaddesi) -> HocaMaddesi:
+    """Belgenin girilen bilgilerle doğrulanması: alanlı maddelere 56 ve 57, belge türüne 58."""
+    if m.no == 0:
+        return HocaMaddesi(m.no, m.baslik, m.yontem, (*m.kontroller, _k(58)), m.alanlar)
+    alanlar = tuple(a for a in m.alanlar if a not in OKUNAN_ALANLAR)
+    if not alanlar:
+        return m
+    return HocaMaddesi(m.no, m.baslik, m.yontem, (*m.kontroller, _k(56, *alanlar), _k(57, *alanlar)), m.alanlar)
+
+
 def esleme(staj_turu: str = "yaz") -> tuple[HocaMaddesi, ...]:
     """Staj türüne göre maddeler: yaz stajı EK-1, dönem içi EK-1A."""
-    if staj_turu != "donem_ici":
-        return ESLEME
-    return tuple(
+    maddeler = ESLEME if staj_turu != "donem_ici" else tuple(
         HocaMaddesi(m.no, m.baslik, m.yontem, *EK1A_UYARLAMASI[m.no]) if m.no in EK1A_UYARLAMASI else m
         for m in ESLEME
     )
+    return tuple(_dogrulama_ekle(m) for m in maddeler)
 
 
 def form_adi(staj_turu: str) -> str:
@@ -128,7 +147,17 @@ def _okunan_metni(ek1, alanlar: tuple[str, ...]) -> str:
             continue
         deger = gizle(a, alan.deger)
         metin = f"{etiket(a)}: {deger if deger not in (None, '') else 'boş'}"
-        if alan.duzeltildi:
+        if ek1.dogrulama and alan.uyum is not None:
+            # Sistemde girilen bilgi; belgede başka yazıyorsa ya da elle değiştirilmişse yanında
+            if alan.uyum == "farkli":
+                metin += f" (belgede: {gizle(a, alan.belgede) or 'boş'})"
+            elif alan.uyum == "belirsiz":
+                metin += " (belgede net okunamadı)"
+            if alan.itiraz:
+                metin += " (öğrenci: yanlış okunmuş)"
+            if alan.elle == "evet":
+                metin += " (elle değiştirilmiş)"
+        elif alan.duzeltildi:
             metin += f" (öğrenci düzeltti; okunan: {gizle(a, alan.okunan) or 'boş'})"
         parcalar.append(metin)
     return "; ".join(parcalar)
@@ -161,7 +190,7 @@ def basvuru_raporu(db: Session, basvuru: Basvuru) -> list[dict]:
         else:
             karar, gerekce = DEGERLENDIRILEMEDI, "Bu maddenin kontrolleri çalışmadı ya da kapalı."
         if okunan:
-            gerekce = f"{gerekce} Okunan: {okunan}."
+            gerekce = f"{gerekce} {'Girilen' if ek1.dogrulama else 'Okunan'}: {okunan}."
         rapor.append({
             "no": m.no, "baslik": m.baslik, "yontem": m.yontem, "karar": karar, "gerekce": gerekce,
             "kontroller": [no for no, _ in m.kontroller],

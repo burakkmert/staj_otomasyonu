@@ -5,7 +5,8 @@ STAJ_SIFRELEME_ANAHTARI değişkeninden okunur; koda ve git'e girmez. Anahtar ü
     python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
 
 Nerede şifreli durur:
-- okumalar.veri: modelin okuduğu tc_kimlik_no ve iban değeri,
+- okumalar.veri: modelin okuduğu tc_kimlik_no ve iban değeri (doğrulamada belgede okunan değer),
+- form_taslaklari.degerler ve indirilen_formlar.degerler: öğrencinin sistemde girdiği TC ve IBAN,
 - okumalar.duzeltmeler: öğrencinin bu iki alana yazdığı düzeltme,
 - onaylar.bilgiler: EK-3 onayındaki C (TC) ve U (IBAN) sütunu,
 - islem_kaydi: bu iki alanın düzeltmesinde eski/yeni değer gizlenmiş yazılır, tam değer
@@ -92,6 +93,10 @@ def _okuma_verisi(veri: Any, islem) -> Any:
         alan = veri["alanlar"].get(ad)
         if isinstance(alan, dict) and alan.get("deger") is not None:
             alan["deger"] = islem(alan["deger"])
+        # Doğrulama okuması (formlar sistemde doldurulur): belgede okunan değer
+        d = (veri.get("dogrulama") or {}).get(ad)
+        if isinstance(d, dict) and d.get("belgede") is not None:
+            d["belgede"] = islem(d["belgede"])
     return veri
 
 
@@ -115,7 +120,19 @@ def _ek3_ozeti(veri: Any, islem) -> Any:
             for s in veri]
 
 
-DONUSTURUCULER = {"okuma_verisi": _okuma_verisi, "duzeltmeler": _duzeltmeler, "ek3_ozeti": _ek3_ozeti}
+def _form_degerleri(veri: Any, islem) -> Any:
+    """Öğrencinin sistemde girdiği form bilgileri: {"tc_kimlik_no": "...", "iban": "...", ...}"""
+    if not isinstance(veri, dict):
+        return veri
+    veri = dict(veri)
+    for ad in HASSAS_ALANLAR:
+        if veri.get(ad) not in (None, ""):
+            veri[ad] = islem(veri[ad])
+    return veri
+
+
+DONUSTURUCULER = {"okuma_verisi": _okuma_verisi, "duzeltmeler": _duzeltmeler, "ek3_ozeti": _ek3_ozeti,
+                  "form_degerleri": _form_degerleri}
 
 
 class _SifreliJSON(TypeDecorator):
@@ -142,6 +159,10 @@ class SifreliDuzeltmeler(_SifreliJSON):
 
 class SifreliEk3Ozeti(_SifreliJSON):
     donusturucu = staticmethod(_ek3_ozeti)
+
+
+class SifreliFormDegerleri(_SifreliJSON):
+    donusturucu = staticmethod(_form_degerleri)
 
 
 # --- ekranda gizleme ---------------------------------------------------------------

@@ -66,17 +66,67 @@ def basvur(c, baslangic, cumartesi=False, kacinci=1, tur="yaz"):
                                            "baslangic": baslangic.isoformat(), "cumartesi": cumartesi})
 
 
-def yukle_dosya(c, bid, tur, icerik: bytes, ad="belge.pdf"):
+def _ornek_cevabi(icerik: bytes, tur: str) -> dict | None:
+    """Dosya örnek formlardan biriyse onun doğru okunmuş cevabı (dosya içeriğinden tanınır)."""
+    import hashlib
+    import json
+
+    ozet = hashlib.sha256(icerik).hexdigest()
+    for form in json.loads((FORMLAR / "beklenen.json").read_text(encoding="utf-8"))["formlar"]:
+        yol = FORMLAR / form["dosya"]
+        if yol.exists() and hashlib.sha256(yol.read_bytes()).hexdigest() == ozet:
+            return beklenenden_cevap(form, BELGELER[tur])
+    return None
+
+
+def girileni_yaz(bid: int, tur: str, girilen: dict) -> int:
+    """Öğrencinin sistemde girdiği ve indirdiği form sürümünü doğrudan yazar; sürüm numarasını döndürür.
+
+    girilen: okuma cevabı ({"alanlar": ...}) ya da alan -> değer. Form ekranının biçim denetimi ve
+    hesaptan gelen kilitli alanlar atlanır: kontrol maddelerinin girilen veriye uygulanışı sınanır.
+    Sürüm, başvurunun bugünkü bilgileriyle eşleşir (indirildikten sonra bilgi değişmemiş sayılır)."""
+    from app.formlar import islemler as fi
+    from app.modeller import Basvuru, IndirilenForm
+    from app.veritabani import OturumYap
+
+    if "alanlar" in girilen:
+        girilen = {k: (str(a["deger"]) if a.get("durum") == "dolu" and a.get("deger") is not None else "")
+                   for k, a in girilen["alanlar"].items()}
+    with OturumYap() as db:
+        basvuru = db.get(Basvuru, bid)
+        form = fi.form_turu(basvuru, tur)
+        son = fi.son_indirilen(db, bid, form)
+        surum = son.surum + 1 if son else 1
+        db.add(IndirilenForm(basvuru_id=bid, tur=form, surum=surum, degerler=dict(girilen),
+                             ozet=fi.ozet(fi.basilacak(form, fi.ham_degerler(db, basvuru, form))),
+                             indiren_id=basvuru.ogrenci_id, zaman=saat.simdi()))
+        db.commit()
+    return surum
+
+
+def yukle_dosya(c, bid, tur, icerik: bytes, ad="belge.pdf", girilen: dict | None = None):
+    """Belgeyi yükler. Önce, öğrenci formu sistemde doldurup indirmiş sayılır: girilen bilgiler
+    verilmezse örnek formun kendi bilgileri (belgeyle aynı), bilinmeyen dosyada boş form."""
+    if girilen is None:
+        girilen = _ornek_cevabi(icerik, tur) or {}
+    girileni_yaz(bid, tur, girilen)
     return c.post(f"/api/basvurular/{bid}/belgeler/{tur}", files={"dosya": (ad, icerik, "application/pdf")})
 
 
-def ornek_basvuru(no: str, okuyucu, ek2=False):
+def ornek_basvuru(no: str, okuyucu, ek2=False, girilen_ek1: dict | None = None):
+    """Örnek formla başvuru. girilen_ek1 (alan -> değer): öğrencinin sistemde girdiği EK-1 bilgisi
+    örnek formdakinden farklıysa (belge girilenle tutmaz)."""
     dosya, ogrenci, baslangic, cumartesi = ORNEKLER[no]
     c = istemci_ac(ogrenci)
     cevap = basvur(c, baslangic, cumartesi)
     assert cevap.status_code == 201, cevap.text
     bid = cevap.json()["id"]
-    assert yukle_dosya(c, bid, "EK-1", (FORMLAR / dosya).read_bytes(), dosya).status_code == 202
+    girilen = None
+    if girilen_ek1:
+        girilen = beklenenden_cevap(_form(no), EK1)
+        for alan, deger in girilen_ek1.items():
+            girilen["alanlar"][alan] = {"durum": "dolu", "deger": deger, "emin": "evet"}
+    assert yukle_dosya(c, bid, "EK-1", (FORMLAR / dosya).read_bytes(), dosya, girilen=girilen).status_code == 202
     if ek2:
         assert yukle_dosya(c, bid, "EK-2", (FORMLAR / EK2_02).read_bytes(), EK2_02).status_code == 202
     okuma_isi.bekleyenleri_isle(okuyucu=okuyucu)
@@ -160,28 +210,41 @@ def test_08_okunamadi_degerler_kullanilmaz_yeni_dosya_istenir(okuyucu):
 
 
 def test_05_yanlis_okunmus_denince_hocaya_isaretli_gidebiliyor(okuyucu):
-    c, bid = ornek_basvuru("05", okuyucu)
-    cevap = c.put(f"/api/basvurular/{bid}/duzeltme",
-                  json={"belge": "EK-1", "alan": "staj_bitis", "deger": "2027-08-02"})
+    # Sistem bitişi 2 Ağustos hesapladı ve forma yazdı; belgede 30 Temmuz okundu.
+    girilen = beklenenden_cevap(_form("05"), EK1)
+    girilen["alanlar"]["staj_bitis"]["deger"] = "02.08.2027"
+    c, bid = _bos_okuyucuyla("05", okuyucu, girilen)
+    d = detay(c, bid)
+    assert engelleyen_maddeler(d) == {56}
+    alan = d["belgeler"]["EK-1"]["alanlar"]["staj_bitis"]
+    assert alan["uyum"] == "farkli" and alan["belgede"] == "30.07.2027"
+    # Bilgi sistemde girildiği için elle düzeltilmez; öğrenci "yanlış okunmuş" der
+    assert c.put(f"/api/basvurular/{bid}/duzeltme",
+                 json={"belge": "EK-1", "alan": "staj_bitis", "deger": "2027-08-02"}).status_code == 422
+    cevap = c.put(f"/api/basvurular/{bid}/yanlis-okunmus", json={"belge": "EK-1", "alan": "staj_bitis"})
     assert cevap.status_code == 200
     d = cevap.json()
     assert engelleyen_maddeler(d) == set()
     assert d["hocaya_isaretli"]
     # Okunan değer formda yazdığı gibidir (gün.ay.yıl).
-    assert {"belge": "EK-1", "alan": "staj_bitis", "okunan": "30.07.2027", "duzeltilen": "2027-08-02"} \
+    assert {"belge": "EK-1", "alan": "staj_bitis", "okunan": "30.07.2027", "duzeltilen": "02.08.2027"} \
         in d["duzeltilen_bilgiler"]
     gonder = onayla_gonder(c, bid)
     assert gonder.status_code == 200 and gonder.json()["durum"] == "komisyonda"
     assert gonder.json()["hocaya_isaretli"]
 
 
-def test_duzeltilen_bilgi_yeniden_kontrol_edilir(okuyucu):
-    c, bid = ornek_basvuru("01", okuyucu)
-    d = c.put(f"/api/basvurular/{bid}/duzeltme",
-              json={"belge": "EK-1", "alan": "staj_bitis", "deger": "2027-07-30"}).json()
-    assert engelleyen_maddeler(d) == {17}
-    d = c.put(f"/api/basvurular/{bid}/duzeltme", json={"belge": "EK-1", "alan": "staj_bitis", "deger": None}).json()
-    assert engelleyen_maddeler(d) == set() and not d["duzeltilen_bilgiler"]
+def test_yanlis_okunmus_geri_alininca_yeniden_kontrol_edilir(okuyucu):
+    girilen = beklenenden_cevap(_form("01"), EK1)
+    cevap = beklenenden_cevap(_form("01"), EK1)
+    cevap["alanlar"]["telefon"]["deger"] = "0555 000 00 99"
+    c, bid = _bos_okuyucuyla("01", SahteOkuyucu(lambda b, t: cevap), girilen)
+    assert engelleyen_maddeler(detay(c, bid)) == {56}
+    d = c.put(f"/api/basvurular/{bid}/yanlis-okunmus", json={"belge": "EK-1", "alan": "telefon"}).json()
+    assert engelleyen_maddeler(d) == set() and d["duzeltilen_bilgiler"]
+    d = c.put(f"/api/basvurular/{bid}/yanlis-okunmus",
+              json={"belge": "EK-1", "alan": "telefon", "itiraz": False}).json()
+    assert engelleyen_maddeler(d) == {56} and not d["duzeltilen_bilgiler"]
 
 
 def test_06_kase_icin_formumda_var_denebilir(okuyucu):
@@ -228,10 +291,12 @@ def test_onaydan_sonra_belge_degisince_onay_sifirlaniyor(okuyucu, db):
 
 def test_onaydan_sonra_bilgi_degisince_onay_sifirlaniyor(okuyucu):
     c, bid = ornek_basvuru("01", okuyucu)
-    c.post(f"/api/basvurular/{bid}/onay")
-    d = c.put(f"/api/basvurular/{bid}/duzeltme", json={"belge": "EK-1", "alan": "telefon",
-                                                       "deger": "0555 000 00 11"}).json()
+    assert c.post(f"/api/basvurular/{bid}/onay").status_code == 200
+    cevap = c.put(f"/api/basvurular/{bid}/formlar/EK-1", json={"degerler": {"telefon": "0555 000 00 11"}})
+    assert cevap.status_code == 200, cevap.text
+    d = detay(c, bid)
     assert d["onay"] is None
+    assert 58 in engelleyen_maddeler(d)          # yüklenen belge artık eski bilgileri taşıyor
 
 
 def test_gonderilen_basvuru_ogrenciye_kilitlenir(okuyucu):
@@ -251,17 +316,19 @@ def test_onaysiz_gonderilemez(okuyucu):
     assert any(e.startswith("33. madde") for e in gonder.json()["detail"]["engeller"])
 
 
-def test_sari_alan_dolmadan_onaylanamaz(db):
+def test_sari_alan_tutmadan_onaylanamaz(db):
     form = _form("01")
+    girilen = beklenenden_cevap(form, EK1)
     cevap = beklenenden_cevap(form, EK1)
-    cevap["alanlar"]["telefon"]["emin"] = "hayir"
+    cevap["alanlar"]["telefon"] = {"durum": "dolu", "deger": "0555 000 00 07", "emin": "evet"}
     okuyucu = SahteOkuyucu(lambda belge, tanim: cevap)
-    c, bid = _bos_okuyucuyla("01", okuyucu)
+    c, bid = _bos_okuyucuyla("01", okuyucu, girilen)
     ek3 = c.get(f"/api/basvurular/{bid}/ek3").json()
     telefon = next(h for h in ek3["ogrenci_bilgileri"] if h["sutun"] == "F")
-    assert telefon["sari"] and telefon["deger"] is None and telefon["okunan"] == "0555 000 00 01"
+    # Hücrede girilen bilgi; belgede başka yazdığı için sarı
+    assert telefon["sari"] and telefon["deger"] == "0555 000 00 01" and telefon["okunan"] == "0555 000 00 07"
     assert c.post(f"/api/basvurular/{bid}/onay").status_code == 409
-    c.put(f"/api/basvurular/{bid}/duzeltme", json={"belge": "EK-1", "alan": "telefon", "deger": "0555 000 00 01"})
+    c.put(f"/api/basvurular/{bid}/yanlis-okunmus", json={"belge": "EK-1", "alan": "telefon"})
     assert onayla_gonder(c, bid).status_code == 200
 
 
@@ -273,11 +340,12 @@ def _form(no):
                 if f["dosya"] == dosya)
 
 
-def _bos_okuyucuyla(no, okuyucu):
+def _bos_okuyucuyla(no, okuyucu, girilen: dict | None = None):
+    """girilen: öğrencinin sistemde girdiği bilgiler (verilmezse örnek formdakiler)."""
     dosya, ogrenci, baslangic, cumartesi = ORNEKLER[no]
     c = istemci_ac(ogrenci)
     bid = basvur(c, baslangic, cumartesi).json()["id"]
-    yukle_dosya(c, bid, "EK-1", (FORMLAR / dosya).read_bytes())
+    yukle_dosya(c, bid, "EK-1", (FORMLAR / dosya).read_bytes(), girilen=girilen)
     okuma_isi.bekleyenleri_isle(okuyucu=okuyucu)
     return c, bid
 
@@ -496,7 +564,7 @@ def test_hocaya_dusen_madde_gonderimi_engellemez(okuyucu):
 def test_yurt_disi_dikkat_isareti_ister(db):
     cevap = beklenenden_cevap(_form("01"), EK1)
     cevap["alanlar"]["yurt_disi"]["deger"] = "E"
-    c, bid = _bos_okuyucuyla("01", SahteOkuyucu(lambda belge, tanim: cevap))
+    c, bid = _bos_okuyucuyla("01", SahteOkuyucu(lambda belge, tanim: cevap), cevap)
     d = detay(c, bid)
     madde13 = next(k for k in d["kontroller"] if k["no"] == 13)
     assert madde13["sonuc"] == "hocaya_duser" and madde13["dikkat"]
@@ -547,7 +615,7 @@ def test_kase_metni_firma_adiyla_karsilastirilir(kase, metin, beklenen):
 
 def test_kase_emin_degilse_hocaya_duser(db):
     cevap = _ek1_cevabi("var", None)
-    c, bid = _bos_okuyucuyla("02", SahteOkuyucu(lambda belge, tanim: cevap if tanim is EK1 else None))
+    c, bid = _bos_okuyucuyla("02", SahteOkuyucu(lambda belge, tanim: cevap if tanim.belge == "EK-1" else None))
     d = detay(c, bid)
     madde24 = next(k for k in d["kontroller"] if k["no"] == 24)
     assert madde24["sonuc"] == "hocaya_duser" and madde24["dikkat"] and d["hocaya_isaretli"]

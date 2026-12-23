@@ -1,6 +1,6 @@
 """Mesaj tabanlı sağlayıcıların (Anthropic, OpenRouter) ortak okuyucusu.
 
-Gemini okuyucusuyla aynı talimatı, alan listesini, JSON şemasını ve doğrulamayı kullanır; yalnızca
+Gemini okuyucusuyla aynı talimatı (okuma ya da doğrulama), alan listesini, JSON şemasını ve doğrulamayı kullanır; yalnızca
 isteğin ve cevabın biçimi sağlayıcıya göre değişir (alt sınıflar). Gönderilen: talimat, alan listesi
 ve belgenin kendisi. Dosya adı, beklenen.json ve BENI_OKU.md gönderilmez.
 
@@ -17,7 +17,7 @@ import httpx
 
 from app.okuma import defter, ikinci_bakis
 from app.okuma.alanlar import BelgeTanimi
-from app.okuma.sema import TALIMAT, alan_listesi_metni, cevabi_dogrula, json_semasi
+from app.okuma.sema import alan_listesi_metni, cevabi_dogrula, json_semasi, talimat
 from app.okuma.temel import Belge, GunlukSinirDoldu, OkumaHatasi, OkumaSonucu, ServisHatasi
 
 EN_COK_YENIDEN_DENEME = 3
@@ -77,7 +77,7 @@ class MesajliOkuyucu:
 
     def oku(self, belge: Belge, tanim: BelgeTanimi) -> OkumaSonucu:
         parcalar = [Parca(metin=alan_listesi_metni(tanim)), Parca(icerik=belge.icerik, mime_turu=belge.mime_turu)]
-        return self._sor(TALIMAT, parcalar, json_semasi(tanim), lambda veri: cevabi_dogrula(veri, tanim))
+        return self._sor(talimat(tanim), parcalar, json_semasi(tanim), lambda veri: cevabi_dogrula(veri, tanim))
 
     def isaretlere_bak(self, belge: Belge, tanim: BelgeTanimi) -> OkumaSonucu:
         parcalar = []

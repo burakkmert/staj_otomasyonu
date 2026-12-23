@@ -10,6 +10,9 @@ Ekranlar ve kullandıkları uçlar (docs/taslaklar):
    POST /api/basvurular/{id}/onay, POST /api/basvurular/{id}/gonder
 5. Staj sonu: POST /api/basvurular/{id}/belgeler/DEFTER ve DEKONT, PUT /api/basvurular/{id}/vlog,
    PUT /api/basvurular/{id}/defter-itirazi; başvurudaki "staj_sonu" alanı (app.staj_sonu)
+6. Formlar (yeni akış, hoca_kararlari 12. bölüm): GET /api/basvurular/{id}/formlar,
+   GET ve PUT /api/basvurular/{id}/formlar/{tur}, GET /api/basvurular/{id}/formlar/{tur}/pdf,
+   PUT /api/basvurular/{id}/yanlis-okunmus
 Boş EK-1 ve EK-2: GET /api/bos-formlar/{tur}
 Başvuru özetindeki son_teslim: defter ve vlogun son teslim günü.
 
@@ -27,7 +30,11 @@ from sqlalchemy.orm import Session
 
 from pathlib import Path
 
+from fastapi.responses import Response
+
 from app import ayarlar, basvuru_islemleri as bi, belge_dosyasi, okuma_isi, pdf_inceleme, saat, staj_sonu, talepler
+from app.formlar import islemler as formlar
+from app.formlar import sablon
 from app.sifreleme import gizle, hassas_mi
 from app.kontroller import etiket
 from app.yapilandirma import yapilandirma
@@ -47,7 +54,7 @@ BELGE_ACABILEN = KOMISYON_ROLLERI
 OGRENCI = rol_gerekli(Rol.ogrenci)
 
 SIRADAKI_ADIM = {
-    "taslak": "EK-1'i yükle",
+    "taslak": "Formları doldurup indir, imzalatıp yükle",
     "eksik_var": "Eksikleri düzelt",
     "onay_bekliyor": "EK-3'ü kontrol edip onayla, sonra gönder",
     "komisyonda": "Hocan inceliyor",
@@ -180,7 +187,24 @@ def _ozet(db: Session, basvuru: Basvuru) -> dict:
         "geri_cekilebilir": bi.geri_cekilebilir_mi(basvuru),
         "incelemede": basvuru.incelemeye_alinma is not None,
         "hoca_notu": bi.hoca_notu(db, basvuru),
+        "formlar": _form_ozetleri(db, basvuru),
     }
+
+
+def _form_ozetleri(db: Session, basvuru: Basvuru) -> list[dict]:
+    """Doldurulacak formların kısa durumu (ana sayfa ve belgeler ekranı)."""
+    cikti = []
+    for tur in formlar.istenen_formlar(db, basvuru):
+        son = formlar.son_indirilen(db, basvuru.id, tur)
+        guncel = formlar.gecerli_surum(db, basvuru, tur)
+        cikti.append({
+            "tur": tur, "belge": formlar.belge_turu(tur),
+            "kaydedildi": formlar.taslak(db, basvuru, tur) is not None,
+            "hatali": bool(formlar.hatalar(db, basvuru, tur)),
+            "indirildi": son is not None, "guncel_surum": guncel.surum if guncel else None,
+            "yeniden_indirilmeli": son is not None and guncel is None,
+        })
+    return cikti
 
 
 @router.get("/basvurular")
@@ -238,17 +262,24 @@ def basvuru_detay(db: Session, basvuru: Basvuru, sicil_gorunur: bool = False) ->
             if gb.okunuyor:
                 bilgi["alanlar"] = {k: {"etiket": etiket(k), "deger": gizle(k, a.deger),
                                         "okunan": gizle(k, a.okunan), "gizli": hassas_mi(k),
-                                        "durum": a.durum, "duzeltildi": a.duzeltildi}
+                                        "durum": a.durum, "duzeltildi": a.duzeltildi,
+                                        "uyum": a.uyum, "belgede": gizle(k, a.belgede), "elle": a.elle,
+                                        "itiraz": a.itiraz}
                                     for k, a in gb.alanlar.items()}
                 bilgi["isaretler"] = {k: {"etiket": etiket(k), "deger": i.deger, "okunan": i.okunan,
                                           "duzeltildi": i.duzeltildi} for k, i in gb.isaretler.items()}
+        if bilgi:
+            # Yeni akış: belge sistemde indirilen formun hangi sürümüne bağlı, bilgiler sonradan değişti mi
+            bilgi["dogrulama"] = gb.dogrulama
+            bilgi["form_surumu"] = gb.form_surumu
+            bilgi["eski_surum"] = gb.eski_surum
         belgeler[tur] = bilgi
     return {
         **_ozet(db, basvuru),
         "belgeler": belgeler,
         # Komisyonun imzaladığı EK-1 (toplu işlemde dağıtılır); öğrenci indirir
         "imzali_ek1": bi.belge_bilgisi(bi.gecerli_belgeler(basvuru).get("EK-1-imza")),
-        "ek2_gerekli": bi.ucretli_mi(durum.ek1) and ayarlar.acik_mi(db, basvuru.donem_id, "ek2"),
+        "ek2_gerekli": bi.ucretli_mi(durum.ek1, durum) and ayarlar.acik_mi(db, basvuru.donem_id, "ek2"),
         "kontroller": [{
             "no": k.madde_no, "belge": maddeler[k.madde_no].belge, "aciklama": maddeler[k.madde_no].aciklama,
             "sonuc": k.sonuc, "mesaj": k.mesaj,
@@ -338,14 +369,26 @@ async def belge_yukle(
         bi.belge_yuklenebilir_mi(db, basvuru, tur)
         icerik = await dosya_oku(dosya, ayarlar.deger(db, basvuru.donem_id, "en_buyuk_dosya_mb"))
         mime, uzanti = belge_dosyasi.tur_bul(icerik)
+        # Belge, sistemde doldurulup indirilen formun güncel sürümüne bağlanır; başka başvurunun ya da
+        # eski bilgilerin PDF'i burada reddedilir
+        surum, kimlik = formlar.yuklemeyi_eslestir(db, basvuru, tur, icerik)
     except bi.IsKuraliHatasi as e:
+        if e.ayrinti.get("kod") in ("baska_basvuru", "baska_form", "eski_surum"):
+            bi.islem_yaz(db, "yukleme_reddedildi", kullanici_id=kullanici.id, basvuru_id=basvuru.id,
+                         yeni=tur, neden=str(e), ayrinti={"kod": e.ayrinti["kod"]})
+            db.commit()
         raise _hata(e)
     except belge_dosyasi.DosyaHatasi as e:
         raise HTTPException(e.durum_kodu, {"mesaj": str(e)})
     dosya_adi = belge_dosyasi.kaydet(icerik, uzanti)
+    resimler = pdf_inceleme.resimleri_bul(icerik) if mime == "application/pdf" else None
+    if resimler and kimlik == "eslesti":
+        # Sistemin bastığı formun kendi resmi (logo) yapıştırılmış imza ya da kaşe sayılmaz
+        logo = sablon.sablon_resimleri(formlar.form_turu(basvuru, tur))
+        resimler = [r for r in resimler if r["ozet"] not in logo]
     belge = bi.belge_ekle(db, basvuru, kullanici, tur, dosya_adi, belge_dosyasi.ozgun_ad_temizle(dosya.filename),
-                          belge_dosyasi.ozet(icerik), mime, len(icerik),
-                          resimler=pdf_inceleme.resimleri_bul(icerik) if mime == "application/pdf" else None)
+                          belge_dosyasi.ozet(icerik), mime, len(icerik), resimler=resimler,
+                          form_surumu=surum, form_kimligi=kimlik)
     db.commit()
     okuma_isi.hemen_calistir()
     return {"belge": bi.belge_bilgisi(belge), "basvuru_durumu": basvuru.durum}
@@ -469,6 +512,93 @@ def duzeltme(basvuru_id: int, istek: DuzeltmeIstegi, kullanici: Kullanici = Depe
     basvuru = _kendi_basvurusu(db, basvuru_id, kullanici)
     try:
         bi.duzelt(db, basvuru, kullanici, istek.belge.upper(), istek.alan, istek.deger)
+    except bi.IsKuraliHatasi as e:
+        db.rollback()
+        raise _hata(e)
+    db.commit()
+    return basvuru_detay(db, basvuru)
+
+
+# --- formlar (sistemde doldurulur) -------------------------------------------------------
+
+
+class FormIstegi(BaseModel):
+    degerler: dict[str, str | None]
+
+
+def _form_turu(basvuru: Basvuru, tur: str) -> str:
+    tur = tur.upper()
+    if tur not in ("EK-1", "EK-1A", "EK-2"):
+        raise HTTPException(404, "Form bulunamadı.")
+    return formlar.ek1_turu(basvuru) if tur in ("EK-1", "EK-1A") else tur
+
+
+@router.get("/basvurular/{basvuru_id}/formlar")
+def form_listesi(basvuru_id: int, kullanici: Kullanici = Depends(OGRENCI), db: Session = Depends(db_oturumu)) -> dict:
+    basvuru = _kendi_basvurusu(db, basvuru_id, kullanici)
+    return {"formlar": _form_ozetleri(db, basvuru), "ek2_acik": ayarlar.acik_mi(db, basvuru.donem_id, "ek2"),
+            "degistirilebilir": BasvuruDurumu(basvuru.durum) in OGRENCIDE_DURUMLAR}
+
+
+@router.get("/basvurular/{basvuru_id}/formlar/{tur}")
+def form_getir(basvuru_id: int, tur: str, kullanici: Kullanici = Depends(OGRENCI),
+               db: Session = Depends(db_oturumu)) -> dict:
+    """Form ekranı. Öğrenci kendi girdiği TC ve IBAN'ı tam görür (düzeltebilsin diye); başkasına gizli gider."""
+    basvuru = _kendi_basvurusu(db, basvuru_id, kullanici)
+    tur = _form_turu(basvuru, tur)
+    try:
+        formlar._turu_denetle(db, basvuru, tur)
+    except bi.IsKuraliHatasi as e:
+        raise _hata(e)
+    return {**formlar.ekran(db, basvuru, tur),
+            "degistirilebilir": BasvuruDurumu(basvuru.durum) in OGRENCIDE_DURUMLAR}
+
+
+@router.put("/basvurular/{basvuru_id}/formlar/{tur}")
+def form_kaydet(basvuru_id: int, tur: str, istek: FormIstegi, kullanici: Kullanici = Depends(OGRENCI),
+                db: Session = Depends(db_oturumu)) -> dict:
+    """Taslağı kaydeder (hatalı alanlar da kaydedilir; hatalar cevaptadır, indirme kapalı kalır).
+    yeniden_indirilmesi_gereken: daha önce indirilmiş ama bilgisi değişen formlar."""
+    basvuru = _kendi_basvurusu(db, basvuru_id, kullanici)
+    tur = _form_turu(basvuru, tur)
+    try:
+        eskiyen = formlar.kaydet(db, basvuru, kullanici, tur, istek.degerler)
+    except bi.IsKuraliHatasi as e:
+        db.rollback()
+        raise _hata(e)
+    db.commit()
+    return {**formlar.ekran(db, basvuru, tur), "degistirilebilir": True, "yeniden_indirilmesi_gereken": eskiyen}
+
+
+@router.get("/basvurular/{basvuru_id}/formlar/{tur}/pdf")
+def form_indir(basvuru_id: int, tur: str, kullanici: Kullanici = Depends(OGRENCI), db: Session = Depends(db_oturumu)):
+    """Resmi şablon girilen bilgilerle doldurulur; PDF'in adı öğrenci numarası ve form adını taşır."""
+    basvuru = _kendi_basvurusu(db, basvuru_id, kullanici)
+    tur = _form_turu(basvuru, tur)
+    try:
+        pdf, ad = formlar.indir(db, basvuru, kullanici, tur)
+    except bi.IsKuraliHatasi as e:
+        db.rollback()
+        raise _hata(e)
+    db.commit()
+    return Response(pdf, media_type="application/pdf", headers={
+        "Content-Disposition": f'attachment; filename="{ad}"', "X-Content-Type-Options": "nosniff",
+        "Cache-Control": "private, no-store"})
+
+
+class YanlisOkunmusIstegi(BaseModel):
+    belge: str
+    alan: str
+    itiraz: bool = True
+
+
+@router.put("/basvurular/{basvuru_id}/yanlis-okunmus")
+def yanlis_okunmus(basvuru_id: int, istek: YanlisOkunmusIstegi, kullanici: Kullanici = Depends(OGRENCI),
+                   db: Session = Depends(db_oturumu)) -> dict:
+    """"Formumda doğru yazıyor, yanlış okunmuş": alan komisyona işaretli düşer. itiraz: false geri alır."""
+    basvuru = _kendi_basvurusu(db, basvuru_id, kullanici)
+    try:
+        bi.yanlis_okunmus(db, basvuru, kullanici, istek.belge.upper(), istek.alan, istek.itiraz)
     except bi.IsKuraliHatasi as e:
         db.rollback()
         raise _hata(e)

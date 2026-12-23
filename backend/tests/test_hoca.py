@@ -125,16 +125,17 @@ def test_ogrenci_baskasinin_belgesini_acamaz(okuyucu):
 
 def test_isaretli_basvuru_ustte_dikkat_ve_rutin_ayri(okuyucu):
     _, bid1 = gonderilmis("01", okuyucu)
-    c2, bid2 = ornek_basvuru("02", okuyucu, ek2=True)
-    dogum = detay(c2, bid2)["belgeler"]["EK-1"]["alanlar"]["dogum_tarihi"]["deger"]
-    assert c2.put(f"/api/basvurular/{bid2}/duzeltme",
-                  json={"belge": "EK-1", "alan": "dogum_tarihi", "deger": dogum}).status_code == 200
+    # Öğrenci sistemde başka faaliyet alanı girdi; belgede yazan tutmuyor, öğrenci "yanlış okunmuş" der
+    c2, bid2 = ornek_basvuru("02", okuyucu, ek2=True, girilen_ek1={"faaliyet_alani": "Yazılım geliştirme"})
+    assert c2.put(f"/api/basvurular/{bid2}/yanlis-okunmus",
+                  json={"belge": "EK-1", "alan": "faaliyet_alani"}).status_code == 200
     assert onayla_gonder(c2, bid2).status_code == 200
 
     liste = baskan().get("/api/hoca/basvurular").json()
     satirlar = liste["basvurular"]
     assert [s["id"] for s in satirlar] == [bid2, bid1]
-    assert satirlar[0]["isaretli"] and "EK-1: Doğum tarihi bilgisini öğrenci düzeltti" in satirlar[0]["dikkat"]
+    assert satirlar[0]["isaretli"] and any(x.startswith('Öğrenci "Formumda doğru yazıyor, yanlış okunmuş" dedi (EK-1): Faaliyet alanı')
+                                         for x in satirlar[0]["dikkat"])
     assert not satirlar[1]["isaretli"] and satirlar[1]["dikkat"] == []
     # 10. madde (işyerinin alanı) her başvuruda rutin bakılır, dikkat sayılmaz
     assert any("alan" in r.lower() for r in satirlar[1]["rutin"])
@@ -147,7 +148,7 @@ def test_isaretli_basvuru_ustte_dikkat_ve_rutin_ayri(okuyucu):
     ("15", "muhendis_sayisi_alani", "Mühendis sayısı ve alanı"),
 ])
 def test_net_okunamayan_zorunlu_alan_dikkatte_adiyla_yazar(vaka, alan, etiket):
-    """EK-3'te olmayan zorunlu alan net okunamazsa başvuru gönderilebilir ve hocaya işaretli gider."""
+    """Belgede net okunamayan alana öğrenci "yanlış okunmuş" derse başvuru gönderilir, hocaya işaretli gider."""
     form = next(f for f in json.loads((FORMLAR / "beklenen.json").read_text(encoding="utf-8"))["formlar"]
                 if f["vaka"] == vaka and f["belge"] == "EK-1")
     cevap = beklenenden_cevap(form, EK1)
@@ -155,14 +156,23 @@ def test_net_okunamayan_zorunlu_alan_dikkatte_adiyla_yazar(vaka, alan, etiket):
     b = form["basvuru"]
     c = istemci_ac(eposta=b["ogrenci"])
     bid = basvur(c, date.fromisoformat(b["baslangic"]), b["cumartesi"]).json()["id"]
-    assert yukle_dosya(c, bid, "EK-1", (FORMLAR / form["dosya"]).read_bytes()).status_code == 202
+    # Öğrenci bilgiyi sistemde girdi (ücretsiz; mühendis 3 bilgisayar), belgede net okunamadı
+    girilen = json.loads(json.dumps(cevap))
+    girilen["alanlar"][alan] = {"durum": "dolu", "emin": "evet",
+                                "deger": "H" if alan == "ucret_aliyor_mu" else "3 (Bilgisayar)"}
+    assert yukle_dosya(c, bid, "EK-1", (FORMLAR / form["dosya"]).read_bytes(), girilen=girilen).status_code == 202
     okuma_isi.bekleyenleri_isle(okuyucu=SahteOkuyucu(lambda belge, tanim: cevap))
+    # Bilgi sistemde girildi; belgede net okunamadığı için öğrenci görür ve "yanlış okunmuş" der
+    assert onayla_gonder(c, bid).status_code == 409
+    assert c.put(f"/api/basvurular/{bid}/yanlis-okunmus", json={"belge": "EK-1", "alan": alan}).status_code == 200
     gonder = onayla_gonder(c, bid)
     assert gonder.status_code == 200, gonder.text
 
     satir = baskan().get("/api/hoca/basvurular").json()["basvurular"][0]
     assert satir["id"] == bid and satir["isaretli"]
-    assert satir["dikkat"] == [f"EK-1'de net okunamadı: {etiket}; hoca bakar."]
+    assert satir["dikkat"] == [f'Öğrenci "Formumda doğru yazıyor, yanlış okunmuş" dedi (EK-1): {etiket} '
+                               f'(sistemde: {"Hayır" if alan == "ucret_aliyor_mu" else "3 (Bilgisayar)"}, '
+                               'okunan: net okunamadı). Belgeye bakılmalı.']
 
 
 def test_liste_ogrenci_ve_sekme_suzme(okuyucu):

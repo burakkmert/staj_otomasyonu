@@ -103,6 +103,16 @@ KONTROL_LISTESI: list[tuple[int, str, str, str, str, bool]] = [
     (54, "EK-1, EK-1A", "Onay tarihi yazılmış, yükleme tarihinden sonra değil; yükleme staj başlangıcından en az "
                  "10 gün önce, değilse geç başvuru uyarısı ve komisyona işaretli", "Kod", MESAJ, False),
     (55, "EK-1, EK-1A", "\"Yapacağı Staj Türü ve Gün Sayısı\" alanında 20 gün yazıyor", "Kod", MESAJ, False),
+    # Formların sistemde doldurulması (hoca_kararlari 12. bölüm, 23 Aralık 2026 akşamı): yüklenen belge
+    # öğrencinin sistemde girdiği bilgilerle doğrulanır
+    (56, "EK-1, EK-1A, EK-2", "Belgede yazanlar sistemde girilen bilgilerle aynı; değilse öğrenci yeni belge "
+                              "yükler ya da \"yanlış okunmuş\" der (komisyona işaretli)",
+     "Yapay zeka karşılaştırır, kod karar verir", MESAJ, False),
+    (57, "EK-1, EK-1A, EK-2", "Elle değiştirilmiş ya da üstü çizilmiş alan yok; varsa komisyona işaretli",
+     "Yapay zeka", HOCAYA, False),
+    (58, "EK-1, EK-1A, EK-2", "Yüklenen belge bu başvurunun bugünkü bilgilerle indirilmiş formu (başka başvurunun "
+                              "ya da eski bilgilerin formu değil)", "Kod, yapay zekanın karşılaştırmasıyla",
+     MESAJ, False),
 ]
 
 # 18 Aralık 2026'da değişen maddeler (göç bunları var olan dönemlerde de günceller)

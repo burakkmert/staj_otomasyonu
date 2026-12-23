@@ -37,7 +37,8 @@ from app.ek1_bicim import (
     telefon_gecerli,
     yetkili_adi_gecerli,
 )
-from app.gecerli import BELIRSIZ, BOS, DOLU, GecerliBelge
+from app.gecerli import BELIRSIZ, BOS, DOLU, FARKLI, UYUM_BELIRSIZ, GecerliBelge
+from app.sifreleme import gizle
 from app.kontrol_listesi import DURUR, HOCAYA, MESAJ, SORU
 from app.metin import ayni_metin, bolum_ayni, sade, tr_kucuk
 from app.okuma_denemesi.karsilastirma import tarih_coz, tutar_coz
@@ -121,6 +122,13 @@ YAPISTIRILMIS_ISARETLERI = {
 YENI_BELGE_YA_DA_DUZELT = (
     " Formu düzeltip yeniden yükle; formunda doğru yazıyorsa \"yanlış okunmuş\" deyip doğrusunu yaz."
 )
+# Yeni akışta (formlar sistemde doldurulur) aynı sorunun çözümü: bilgiyi sistemde düzeltip formu yeniden indirmek
+FORMU_SISTEMDE_DUZELT = (
+    " Bilgiyi Formlar ekranında düzelt, formu yeniden indirip imzalatarak yükle."
+)
+YANLIS_OKUNMUS = "Formumda doğru yazıyor, yanlış okunmuş"
+# Belge başka bir öğrencinin formu mu: bu iki alan birden tutmuyorsa (58. madde)
+KIMLIK_ALANLARI = ("ad_soyad", "ogrenci_no")
 
 
 def etiket(anahtar: str) -> str:
@@ -211,6 +219,8 @@ class Kontrolcu:
         self.calisan.add(no)
 
     def _sorun(self, no: int, mesaj: str, alanlar=(), duzeltilebilir: bool = True) -> None:
+        if any(gb is not None and gb.dogrulama for gb in (self.b.ek1, self.b.ek2)):
+            mesaj = mesaj.replace(YENI_BELGE_YA_DA_DUZELT, FORMU_SISTEMDE_DUZELT)
         self._calisti(no)
         self.bulgular.setdefault(no, []).append(Bulgu("sorun", mesaj, list(alanlar), duzeltilebilir))
 
@@ -275,6 +285,9 @@ class Kontrolcu:
                 (28, self.k28_ek2_bos), (29, self.k29_ek2_imza), (30, self.k30_ek2_ek1),
                 (31, self.k31_ucret), (32, self.k32_iban_vergi),
             ]
+        # Yeni akış: yüklenen belge sistemde girilen bilgilerle doğrulanır (58, 56, 57)
+        if any(gb is not None and gb.dogrulama for gb in (b.ek1, b.ek2)):
+            adimlar += [(58, self.k58_guncel_form), (56, self.k56_bilgiler_tutuyor), (57, self.k57_elle_degisiklik)]
         if self.gonderim:
             adimlar.append((33, self.k33_onay))
         for no, islev in adimlar:
@@ -1085,6 +1098,107 @@ class Kontrolcu:
                         + YENI_BELGE_YA_DA_DUZELT, self._ref("EK-2", *hatali))
 
     # --- EK-3 ---------------------------------------------------------------------
+
+    # --- 56, 57, 58: yüklenen belgenin doğrulanması (formlar sistemde doldurulur) -----------
+
+    @staticmethod
+    def _yaz(alan: str, deger: str | None) -> str:
+        if not deger:
+            return "boş"
+        return {"E": "Evet", "H": "Hayır"}.get(deger.strip().upper(), gizle(alan, deger))
+
+    def k58_guncel_form(self) -> None:
+        """Belge bu başvurunun bugünkü bilgilerle indirilmiş formu mu? Bilgiler sonradan değiştiyse,
+        belge başka öğrencinin formuysa (ad ve numara tutmuyor) ya da daha önce indirilmiş eski bir
+        sürümün bilgilerini taşıyorsa geçersizdir; öğrenci yeni belge yükler."""
+        self._baska_ya_da_eski: set[str] = set()
+        for gb in (self.b.ek1, self.b.ek2):
+            if gb is None or not gb.dogrulama:
+                continue
+            if gb.eski_surum:
+                self._sorun(58, (
+                    f"{gb.tur} formundaki bilgiler, belgeyi yükledikten sonra değişti; yüklediğin belge artık "
+                    f"geçersiz. {gb.tur}'i yeniden indirip imzalatman ve yüklemen gerekiyor."
+                ), self._ref(gb.tur), duzeltilebilir=False)
+                self._baska_ya_da_eski.add(gb.tur)
+                continue
+            if not gb.kullanilabilir:
+                continue
+            self._calisti(58)
+            farkli = {k: a for k, a in gb.alanlar.items() if a.uyum == FARKLI}
+            kimlik = [k for k in KIMLIK_ALANLARI if k in gb.alanlar]
+            if kimlik and all(k in farkli for k in kimlik):
+                self._sorun(58, (
+                    f"Yüklediğin {gb.tur} başka bir öğrencinin formu görünüyor: ad soyad ve öğrenci numarası "
+                    "senin bilgilerinle tutmuyor. Kendi formunu indirip imzalatarak yükle."
+                ), self._ref(gb.tur, *KIMLIK_ALANLARI), duzeltilebilir=False)
+                self._baska_ya_da_eski.add(gb.tur)
+                continue
+            if not farkli:
+                continue
+            from app.okuma.alanlar import okunan_tanim
+            from app.okuma_denemesi.karsilastirma import degerler_ayni
+
+            turler = {a.anahtar: a.tur for a in okunan_tanim(gb.tur).alanlar}
+            for surum, degerler in gb.onceki_surumler:
+                if all(a.belgede is not None and (degerler.get(k) or "") and
+                       degerler_ayni(degerler[k], a.belgede, turler.get(k, "metin"))[0] for k, a in farkli.items()):
+                    self._sorun(58, (
+                        f"Yüklediğin {gb.tur} eski bilgilerle indirilmiş bir form ({surum}. sürüm). Bilgilerin "
+                        f"sonradan değişti; güncel {gb.tur}'i indirip imzalatarak yükle."
+                    ), self._ref(gb.tur, *farkli), duzeltilebilir=False)
+                    self._baska_ya_da_eski.add(gb.tur)
+                    break
+
+    def k56_bilgiler_tutuyor(self) -> None:
+        """Belgede yazanlar sistemde girilen bilgilerle aynı mı? Tutmayan ya da net okunamayan alan
+        öğrenciye "Sistemde: X / Belgede: Y" diye gösterilir; öğrenci yeni belge yükler ya da
+        "Formumda doğru yazıyor, yanlış okunmuş" der. İtiraz edilen alan komisyona işaretli düşer."""
+        atla = getattr(self, "_baska_ya_da_eski", set())
+        for gb in (self.b.ek1, self.b.ek2):
+            if gb is None or not gb.dogrulama or not gb.kullanilabilir or gb.tur in atla:
+                continue
+            self._calisti(56)
+            farkli = [a for a in gb.alanlar.values() if a.uyum == FARKLI and not a.itiraz]
+            belirsiz = [a for a in gb.alanlar.values() if a.uyum == UYUM_BELIRSIZ and not a.itiraz]
+            itirazli = [a for a in gb.alanlar.values() if a.itiraz]
+            if farkli or belirsiz:
+                parcalar = [f"{etiket(a.anahtar)} (sistemde: {self._yaz(a.anahtar, a.deger)}, belgede: "
+                            f"{self._yaz(a.anahtar, a.belgede)})" for a in farkli]
+                parcalar += [f"{etiket(a.anahtar)} (belgede net okunamadı)" for a in belirsiz]
+                self._sorun(56, (
+                    f"{gb.tur}'de yazanlar sistemde girdiğin bilgilerle tutmuyor: " + "; ".join(parcalar) + ". "
+                    f"Formu sistemden yeniden indirip imzalatarak yükle; formunda doğru yazıyorsa "
+                    f"\"{YANLIS_OKUNMUS}\" de."
+                ), self._ref(gb.tur, *[a.anahtar for a in farkli + belirsiz]))
+            if itirazli:
+                self._hocaya(56, (
+                    f"Öğrenci \"{YANLIS_OKUNMUS}\" dedi ({gb.tur}): " + "; ".join(
+                        f"{etiket(a.anahtar)} (sistemde: {self._yaz(a.anahtar, a.deger)}, okunan: "
+                        f"{self._yaz(a.anahtar, a.belgede) if a.uyum == FARKLI else 'net okunamadı'})"
+                        for a in itirazli) + ". Belgeye bakılmalı."
+                ), self._ref(gb.tur, *[a.anahtar for a in itirazli]))
+
+    def k57_elle_degisiklik(self) -> None:
+        """Elle değiştirilmiş ya da üstü çizilmiş alan her zaman komisyona işaretli düşer."""
+        atla = getattr(self, "_baska_ya_da_eski", set())
+        for gb in (self.b.ek1, self.b.ek2):
+            if gb is None or not gb.dogrulama or not gb.kullanilabilir or gb.tur in atla:
+                continue
+            self._calisti(57)
+            elle = [a for a in gb.alanlar.values() if a.elle == "evet"]
+            belki = [a for a in gb.alanlar.values() if a.elle == "emin_degil"]
+            if elle:
+                self._hocaya(57, (
+                    f"{gb.tur}'de elle değiştirilmiş ya da üstü çizilmiş alan: " + "; ".join(
+                        f"{etiket(a.anahtar)} (sistemde: {self._yaz(a.anahtar, a.deger)}, belgede: "
+                        f"{self._yaz(a.anahtar, a.belgede or a.deger)})" for a in elle) + ". Komisyon bakar."
+                ), self._ref(gb.tur, *[a.anahtar for a in elle]))
+            if belki:
+                self._hocaya(57, (
+                    f"{gb.tur}'de elle değiştirilmiş olabilir: " + ", ".join(etiket(a.anahtar) for a in belki)
+                    + "; komisyon bakar."
+                ), self._ref(gb.tur, *[a.anahtar for a in belki]))
 
     def k33_onay(self) -> None:
         if not self.b.onay_kutusu_acik:

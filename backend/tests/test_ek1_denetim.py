@@ -63,14 +63,21 @@ def cevap_01(**degisiklik) -> dict:
 
 
 def denetle(cevap: dict, icerik: bytes | None = None, ogrenci: int = 1) -> dict:
-    """Öğrenci başvurur, EK-1'i yükler, sahte okuyucu bu cevabı verir; başvurunun detayı döner."""
+    """Öğrenci başvurur, EK-1'i yükler, sahte okuyucu bu cevabı verir; başvurunun detayı döner.
+
+    Öğrencinin sistemde girdiği bilgiler, cevaptaki (belgede yazan) değerlerdir; kontroller onlara uygulanır."""
+    return yuklet(cevap, icerik, ogrenci)[2]
+
+
+def yuklet(cevap: dict, icerik: bytes | None = None, ogrenci: int = 1):
+    """denetle gibi; (istemci, başvuru no, detay) döndürür."""
     _, _, baslangic, cumartesi = next(v for v in ORNEKLER.values() if v[1] == ogrenci)
     c = istemci_ac(ogrenci)
     bid = basvur(c, baslangic, cumartesi).json()["id"]
     icerik = icerik or (FORMLAR / ORNEKLER["01"][0]).read_bytes()
-    assert yukle_dosya(c, bid, "EK-1", icerik).status_code == 202
-    okuma_isi.bekleyenleri_isle(okuyucu=SahteOkuyucu(lambda b, t: cevap if t is EK1 else hepsi_bos(b, t)))
-    return detay(c, bid)
+    assert yukle_dosya(c, bid, "EK-1", icerik, girilen=cevap).status_code == 202
+    okuma_isi.bekleyenleri_isle(okuyucu=SahteOkuyucu(lambda b, t: cevap if t.belge == "EK-1" else hepsi_bos(b, t)))
+    return c, bid, detay(c, bid)
 
 
 def alanlari(d: dict, no: int) -> set[str]:
@@ -253,7 +260,9 @@ def test_sahte_okuyucu_emin_olmadigi_alani_doner():
 
 def test_kontrol_listesinde_44_55_acik_kapatilabilir_ve_ek1ada_da_gecerli():
     liste = {no: (belge, aciklama, karar, sorun, sabit) for no, belge, aciklama, karar, sorun, sabit in KONTROL_LISTESI}
-    assert set(range(1, 56)) == set(liste)
+    assert set(range(1, 59)) == set(liste)          # 56-58: belgenin girilen bilgilerle doğrulanması
+    for no in (56, 57, 58):
+        assert liste[no][0] == "EK-1, EK-1A, EK-2" and not liste[no][4]
     for no in range(44, 56):
         assert liste[no][0] == "EK-1, EK-1A" and liste[no][3] == "mesaj" and not liste[no][4]   # EK-1A uyarlaması
     assert liste[50][2] == liste[51][2] == "Yapay zeka"
@@ -491,9 +500,10 @@ def test_49_kase_olsa_da_dolu_alan_kurala_uymali():
 
 
 @pytest.mark.parametrize("deger, karar, beklenen", [
-    ("elli", "evet", GECTI), ("0", "hayir", OGRENCI), ("çok", "emin_degil", HOCA),
+    ("elli", "evet", OGRENCI), ("0", "hayir", OGRENCI), ("25", "hayir", GECTI), ("çok", "emin_degil", OGRENCI),
 ])
-def test_50_calisan_sayisi_modelin_cevabi(deger, karar, beklenen):
+def test_50_calisan_sayisi_girilen_bilgiden(deger, karar, beklenen):
+    """Bilgi sistemde girildiği için modelin kararına bakılmaz; kod girilen sayıya bakar."""
     cevap = cevap_01(calisan_sayisi=deger)
     cevap["degerlendirmeler"]["calisan_sayisi_gecerli"] = karar
     assert sonuc(denetle(cevap), 50) == beklenen
@@ -525,11 +535,22 @@ def _net_degil(*anahtarlar, **degisiklik) -> dict:
     return cevap
 
 
-@pytest.mark.parametrize("alan, no", [
-    ("ucret_aliyor_mu", 26), ("muhendis_sayisi_alani", 51), ("ogrenci_onay_tarihi", 25),
-    ("yurt_disi", 4), ("faaliyet_alani", 4), ("isyeri_telefon", 4), ("yetkili_ad", 4),
-    ("isyeri_adi", 4), ("calisan_sayisi", 4),            # ücretsiz stajda EK-3'te işletme bölümü yok
+@pytest.mark.parametrize("alan", [
+    "ucret_aliyor_mu", "muhendis_sayisi_alani", "yurt_disi", "faaliyet_alani", "isyeri_telefon", "yetkili_ad",
+    "isyeri_adi", "calisan_sayisi",
 ])
+def test_net_okunamayan_alan_ogrenciye_yanlis_okunmus_deyince_hocaya(alan):
+    """Girilen bilgiyle karşılaştırılan alan belgede net okunamazsa öğrenci görür (56); "Formumda doğru
+    yazıyor, yanlış okunmuş" derse komisyona işaretli düşer ve öğrenciyi engellemez."""
+    c, bid, d = yuklet(_net_degil(alan))
+    assert sonuc(d, 56) == OGRENCI and alanlari(d, 56) == {alan} and "net okunamadı" in madde(d, 56)["mesaj"]
+    assert not any(k["dikkat"] for k in d["kontroller"])
+    d = c.put(f"/api/basvurular/{bid}/yanlis-okunmus", json={"belge": "EK-1", "alan": alan}).json()
+    assert sonuc(d, 56) == HOCA and {k["no"] for k in d["kontroller"] if k["dikkat"]} == {56}
+    assert alanlari(d, 56) == {alan} and d["durum"] == "onay_bekliyor"
+
+
+@pytest.mark.parametrize("alan, no", [("ogrenci_onay_tarihi", 25)])   # sistemde girilmez, belgeden okunur
 def test_net_okunamayan_zorunlu_alan_hocaya(alan, no):
     d = denetle(_net_degil(alan))
     assert {k["no"] for k in d["kontroller"] if k["dikkat"]} == {no}
@@ -545,15 +566,18 @@ def test_net_okunamayan_diger_alanlar_hocaya_dusmez(alan):
     assert not any(k["dikkat"] for k in denetle(_net_degil(alan))["kontroller"])
 
 
-def test_net_okunamayan_uyruk_tc_99_ise_hocaya():
-    assert sonuc(denetle(_net_degil("uyruk", tc_kimlik_no=tc_uret("991234567"))), 46) == HOCA
+def test_net_okunamayan_uyruk_tc_99_ise_ogrenciye():
+    """Uyruk sistemde girildi (46 girilene bakar); belgede net okunamaması 56'da öğrenciye gösterilir."""
+    d = denetle(_net_degil("uyruk", tc_kimlik_no=tc_uret("991234567"), uyruk="Azerbaycan"))
+    assert sonuc(d, 46) == GECTI and sonuc(d, 56) == OGRENCI and alanlari(d, 56) == {"uyruk"}
 
 
-def test_net_okunamayan_muhendis_51_kapaliysa_11(db):
+def test_net_okunamayan_muhendis_51_kapaliysa_11_girilene_bakar(db):
     db.scalar(select(KontrolMaddesi).where(KontrolMaddesi.no == 51)).acik = False
     db.commit()
     d = denetle(_net_degil("muhendis_sayisi_alani"))
-    assert sonuc(d, 11) == HOCA and sonuc(d, 51) is None and sonuc(d, 4) == GECTI
+    assert sonuc(d, 11) == GECTI and sonuc(d, 51) is None and sonuc(d, 4) == GECTI
+    assert sonuc(d, 56) == OGRENCI and alanlari(d, 56) == {"muhendis_sayisi_alani"}
 
 
 def test_net_okunamayan_alani_ogrenci_bosla_birlikte_engellenir():
@@ -650,7 +674,14 @@ def test_sari_alan_ornegi_ek3te_sari_ve_onaylanamaz():
     okuma_isi.bekleyenleri_isle(okuyucu=SahteOkuyucu(ornek_form_cevaplayici(FORMLAR)))
     ek3 = c.get(f"/api/basvurular/{bid}/ek3").json()
     hucre = next(h for h in ek3["ogrenci_bilgileri"] if h["alan"] == "dogum_tarihi")
-    assert hucre["sari"] and hucre["deger"] is None and ek3["sari_alanlar"] and not ek3["tamam"]
-    assert c.post(f"/api/basvurular/{bid}/onay").status_code == 409
-    c.put(f"/api/basvurular/{bid}/duzeltme", json={"belge": "EK-1", "alan": "dogum_tarihi", "deger": "2004-11-02"})
+    # EK-3 girilen bilgiden dolar; belgede net okunamayan alan sarıdır
+    assert hucre["sari"] and hucre["deger"] and ek3["sari_alanlar"] and not ek3["tamam"]
+    assert "yanlış okunmuş" in c.post(f"/api/basvurular/{bid}/onay").json()["detail"]["mesaj"]
+    # Bilgi sistemde girildiği için elle düzeltilmez
+    assert c.put(f"/api/basvurular/{bid}/duzeltme",
+                 json={"belge": "EK-1", "alan": "dogum_tarihi", "deger": "2004-11-02"}).status_code == 422
+    c.put(f"/api/basvurular/{bid}/yanlis-okunmus", json={"belge": "EK-1", "alan": "dogum_tarihi"})
+    hucre = next(h for h in c.get(f"/api/basvurular/{bid}/ek3").json()["ogrenci_bilgileri"]
+                 if h["alan"] == "dogum_tarihi")
+    assert not hucre["sari"] and hucre["duzeltildi"]
     assert onayla_gonder(c, bid).status_code == 200

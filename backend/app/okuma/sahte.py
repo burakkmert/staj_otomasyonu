@@ -12,6 +12,8 @@ from pathlib import Path
 
 from app.metin import tr_buyuk
 from app.okuma import defter, ikinci_bakis
+from dataclasses import replace
+
 from app.okuma.alanlar import BelgeTanimi, incelenen_isaretler, kaseler
 from app.okuma.sema import cevabi_dogrula
 from app.okuma.temel import Belge, OkumaHatasi, OkumaSonucu
@@ -129,7 +131,68 @@ def beklenenden_cevap(form: dict, tanim: BelgeTanimi) -> dict:
         for anahtar, deger in form.get(bolum, {}).items():
             if bolum in cevap and anahtar in cevap[bolum]:
                 cevap[bolum][anahtar] = deger
+    if form.get("elle_degistirilen_alanlar"):
+        cevap["elle_degistirilmis"] = list(form["elle_degistirilen_alanlar"])
     return cevap
+
+
+SORULMAMIS = {"durum": "bos", "deger": None, "emin": "evet"}
+
+
+def dogrulamaya_cevir(okuma: dict, tanim: BelgeTanimi) -> dict:
+    """Okuma cevabını (belgede ne yazıyor) doğrulama cevabına çevirir: her alan için belgede yazan,
+    tanımdaki girilen değerle aynı mı. Doğru okuyan ve karşılaştıran bir model gibi davranır.
+
+    okuma["elle_degistirilmis"]: elle değiştirilmiş ya da üstü çizilmiş alanlar (isteğe bağlı);
+    okuma["elle_emin_degil"]: modelin elle değiştirilip değiştirilmediğinden emin olmadığı alanlar."""
+    from app.okuma_denemesi.karsilastirma import degerler_ayni
+
+    turler = {a.anahtar: a.tur for a in tanim.alanlar}
+    elle = set(okuma.get("elle_degistirilmis") or [])
+    elle_belirsiz = set(okuma.get("elle_emin_degil") or [])
+    okunan = okuma.get("alanlar") or {}
+    dogrulama = {}
+    for anahtar, beklenen in tanim.beklenen:
+        a = okunan.get(anahtar) or SORULMAMIS
+        belgede = a.get("deger") if a.get("durum") == "dolu" else None
+        if a.get("durum") == "okunamadi" or a.get("emin") != "evet":
+            ayni = "emin_degil"
+        elif not (beklenen or "").strip():
+            ayni = "evet" if not belgede else "hayir"
+        elif belgede and degerler_ayni(beklenen, belgede, turler.get(anahtar, "metin"))[0]:
+            ayni = "evet"
+        else:
+            ayni = "hayir"
+        dogrulama[anahtar] = {
+            "ayni": ayni, "belgede": belgede,
+            "elle_degistirilmis": "evet" if anahtar in elle else "emin_degil" if anahtar in elle_belirsiz else "hayir",
+        }
+    veri = {k: v for k, v in okuma.items() if k not in ("elle_degistirilmis", "elle_emin_degil")}
+    veri["dogrulama"] = dogrulama
+    veri["alanlar"] = {a.anahtar: okunan.get(a.anahtar) or SORULMAMIS for a in tanim.okunan_alanlar}
+    if tanim.degerlendirmeler:
+        eski = okuma.get("degerlendirmeler") or {}
+        veri["degerlendirmeler"] = {a.anahtar: eski.get(a.anahtar, "emin_degil") for a in tanim.degerlendirmeler}
+    else:
+        veri.pop("degerlendirmeler", None)
+    return veri
+
+
+def sistemden_formu(form: dict) -> dict:
+    """beklenen.json "sistemden" kaydını (sistemde doldurulup indirilmiş form) okuma biçimine çevirir.
+
+    Formda basılı yazanlar "girilen" bilgilerden sistemin kendi kuralıyla (formlar.islemler.basilacak)
+    çıkarılır; "eski_girilen" varsa formda o eski değerler basılıdır. Örnek formu üreten araç da aynı
+    yolu kullanır: formda ne yazdığı ile formun kendisi ayrışamaz."""
+    from app.formlar.islemler import BOLUM, basilacak
+
+    ham = {**form["girilen"], **form.get("eski_girilen", {})}
+    ham["bolum"] = ham.get("bolum") or BOLUM
+    basili = basilacak(form.get("form", form["belge"]), ham)
+    alanlar = {k: {"durum": "dolu" if v else "bos", "deger": v or None} for k, v in basili.items()}
+    tarih = form.get("ogrenci_onay_tarihi")
+    alanlar["ogrenci_onay_tarihi"] = {"durum": "dolu" if tarih else "bos", "deger": tarih}
+    return {**{k: v for k, v in form.items() if k not in ("girilen", "eski_girilen")}, "alanlar": alanlar}
 
 
 def ornek_form_cevaplayici(klasor: str | Path) -> Cevaplayici:
@@ -148,7 +211,8 @@ def ornek_form_cevaplayici(klasor: str | Path) -> Cevaplayici:
                 formlar[hashlib.sha256(yol.read_bytes()).hexdigest()] = form
     beklenen = klasor / "beklenen.json"
     if beklenen.exists():
-        for form in json.loads(beklenen.read_text(encoding="utf-8"))["formlar"]:
+        veri = json.loads(beklenen.read_text(encoding="utf-8"))
+        for form in veri["formlar"] + [sistemden_formu(f) for f in veri.get("sistemden", [])]:
             yol = klasor / form["dosya"]
             if yol.exists():
                 formlar[hashlib.sha256(yol.read_bytes()).hexdigest()] = form
@@ -206,7 +270,13 @@ class SahteOkuyucu:
 
     def oku(self, belge: Belge, tanim: BelgeTanimi) -> OkumaSonucu:
         self.okunanlar.append(belge)
-        veri = self._cevaplayici(belge, tanim)
+        if tanim.dogrulama:
+            # Önce belgede ne yazdığı (okuma tanımıyla), sonra girilen değerlerle karşılaştırma
+            okuma_tanimi = replace(tanim, beklenen=())
+            veri = dogrulamaya_cevir(self._cevaplayici(belge, okuma_tanimi), tanim)
+        else:
+            veri = {k: v for k, v in self._cevaplayici(belge, tanim).items()
+                    if k not in ("elle_degistirilmis", "elle_emin_degil")}
         sorunlar = cevabi_dogrula(veri, tanim)
         if sorunlar:
             raise OkumaHatasi("Sahte cevap şemaya uymuyor: " + "; ".join(sorunlar[:5]))

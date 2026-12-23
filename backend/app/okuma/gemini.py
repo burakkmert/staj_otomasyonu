@@ -16,7 +16,7 @@ import httpx
 
 from app.okuma import defter, ikinci_bakis
 from app.okuma.alanlar import BelgeTanimi
-from app.okuma.sema import TALIMAT, alan_listesi_metni, cevabi_dogrula, json_semasi
+from app.okuma.sema import alan_listesi_metni, cevabi_dogrula, json_semasi, talimat
 from app.okuma.temel import Belge, GunlukSinirDoldu, OkumaHatasi, OkumaSonucu, ServisHatasi
 
 ADRES = "https://generativelanguage.googleapis.com/v1beta/interactions"
@@ -53,7 +53,7 @@ def istek_govdesi(
     dusunme: str | None,
     cozunurluk: str | None = "high",
 ) -> dict:
-    """Gönderilecek gövde. Yalnızca belge, alan listesi ve talimat; dosya adı yok."""
+    """Gönderilecek gövde. Yalnızca belge, alan listesi (doğrulamada girilen değerlerle) ve talimat; dosya adı yok."""
     tur = "document" if belge.mime_turu == "application/pdf" else "image"
     parca = {
         "type": tur,
@@ -65,7 +65,7 @@ def istek_govdesi(
         parca["resolution"] = seviye
     govde = {
         "model": model,
-        "system_instruction": TALIMAT,
+        "system_instruction": talimat(tanim),
         "input": [
             {"type": "text", "text": alan_listesi_metni(tanim)},
             parca,

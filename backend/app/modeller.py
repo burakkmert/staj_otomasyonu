@@ -30,6 +30,11 @@ Bildirim (6. aşama):
 - bildirimler: öğrenciye giden her mesaj (kanal, metin, durum, ne zaman). Tekil anahtar aynı
   mesajın iki kez gitmesini engeller. kullanicilar.son_islem ve basvurular.eksik_turu da bu aşamada.
 - telegram_kodlari: Telegram hesabını bağlamak için üretilen tek kullanımlık kodların özeti.
+
+Formların sistemde doldurulması (23 Aralık 2026, hoca_kararlari 12. bölüm):
+- form_taslaklari: öğrencinin EK-1 (EK-1A) ve EK-2 için girdiği bilgiler; her kayıtta güncellenir.
+- indirilen_formlar: öğrencinin indirdiği her form sürümü ve o sürümde kâğıda basılan bütün bilgiler.
+  Yüklenen belge (belgeler.form_surumu) bu sürümlerden birine bağlanır ve onunla doğrulanır.
 """
 
 from __future__ import annotations
@@ -57,7 +62,7 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import TSVECTOR
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.sifreleme import SifreliDuzeltmeler, SifreliEk3Ozeti, SifreliOkumaVerisi
+from app.sifreleme import SifreliDuzeltmeler, SifreliEk3Ozeti, SifreliFormDegerleri, SifreliOkumaVerisi
 from app.veritabani import Taban
 
 
@@ -301,6 +306,11 @@ class Belge(Taban):
     sonraki_deneme: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     okuma_hatasi: Mapped[str | None] = mapped_column(Text)
     sayfa_sayisi: Mapped[int | None] = mapped_column(Integer)    # yalnızca staj defterinde
+    # Belgenin doğrulandığı form sürümü (indirilen_formlar.surum). Boşsa eski akışta yüklenmiş belgedir:
+    # değerler belgeden okunur. Doluysa değerler öğrencinin girdiği bilgilerden gelir, belge onlarla doğrulanır.
+    form_surumu: Mapped[int | None] = mapped_column(Integer)
+    # PDF'in içindeki görünmez kimlik bulundu mu: "eslesti" (bu başvurunun bu sürümü) ya da "yok" (taranmış belge)
+    form_kimligi: Mapped[str | None] = mapped_column(String(20))
 
     basvuru: Mapped[Basvuru] = relationship(back_populates="belgeler")
     okuma: Mapped[Okuma | None] = relationship(back_populates="belge", uselist=False)
@@ -317,6 +327,37 @@ class BelgeResmi(Taban):
     sayfa: Mapped[int] = mapped_column(Integer)
     ozet: Mapped[str] = mapped_column(String(64), index=True)    # resmin SHA-256 özeti
     oran: Mapped[float] = mapped_column(Float)                   # sayfada kapladığı alan oranı
+
+
+class FormTaslagi(Taban):
+    """Öğrencinin sistemde doldurduğu form (EK-1, EK-1A, EK-2). Yalnızca öğrencinin yazdıkları;
+    hesaptan ve başvurudan gelen bilgiler (ad, numara, tarihler) basılırken eklenir (app.formlar)."""
+
+    __tablename__ = "form_taslaklari"
+    __table_args__ = (UniqueConstraint("basvuru_id", "tur"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    basvuru_id: Mapped[int] = mapped_column(ForeignKey("basvurular.id", ondelete="CASCADE"), index=True)
+    tur: Mapped[str] = mapped_column(String(10))
+    degerler: Mapped[Any] = mapped_column(SifreliFormDegerleri, default=dict)
+    guncelleme: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class IndirilenForm(Taban):
+    """Öğrencinin indirdiği bir form sürümü. degerler: kâğıda basılan bütün bilgiler (girilen + hesap
+    + başvuru). Bilgiler değişmeden yeniden indirilirse aynı sürüm verilir; değişince sürüm artar."""
+
+    __tablename__ = "indirilen_formlar"
+    __table_args__ = (UniqueConstraint("basvuru_id", "tur", "surum"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    basvuru_id: Mapped[int] = mapped_column(ForeignKey("basvurular.id", ondelete="CASCADE"), index=True)
+    tur: Mapped[str] = mapped_column(String(10))
+    surum: Mapped[int] = mapped_column(Integer)
+    degerler: Mapped[Any] = mapped_column(SifreliFormDegerleri)
+    ozet: Mapped[str] = mapped_column(String(64))       # degerler'in SHA-256 özeti (değişti mi?)
+    indiren_id: Mapped[int | None] = mapped_column(ForeignKey("kullanicilar.id"))
+    zaman: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
 class Okuma(Taban):

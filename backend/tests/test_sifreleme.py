@@ -18,7 +18,9 @@ from app import okuma_isi, sifreleme
 from app.modeller import IslemKaydi, Okuma, Onay
 from app.veritabani import motor
 from app.yapilandirma import yapilandirma
-from tests.test_basvuru import FORMLAR, _hazirlik, detay, okuyucu, onayla_gonder, ornek_basvuru  # noqa: F401
+from tests.test_basvuru import (  # noqa: F401
+    FORMLAR, ORNEKLER, _hazirlik, basvur, detay, istemci_ac, okuyucu, onayla_gonder, ornek_basvuru, yukle_dosya,
+)
 
 TC_01 = "10000071368"
 IBAN_02 = "TR849999900000000000012345"
@@ -109,12 +111,17 @@ def test_anahtar_yoksa_okuma_servise_gitmez_belge_bekler(okuyucu, monkeypatch, d
     from app import saat
     from app.modeller import Belge
 
+    # Öğrenci formu doldurup indirdi ve yükledi; okuma sırasında anahtar yok
+    dosya, ogrenci, baslangic, cumartesi = ORNEKLER["01"]
+    c = istemci_ac(ogrenci)
+    bid = basvur(c, baslangic, cumartesi).json()["id"]
+    assert yukle_dosya(c, bid, "EK-1", (FORMLAR / dosya).read_bytes()).status_code == 202
     anahtar = yapilandirma().staj_sifreleme_anahtari
     monkeypatch.setattr(yapilandirma(), "staj_sifreleme_anahtari", SecretStr(""))
     cagri = []
     asil_oku = okuyucu.oku
     monkeypatch.setattr(okuyucu, "oku", lambda *a, **k: cagri.append(1))
-    c, bid = ornek_basvuru("01", okuyucu)
+    okuma_isi.bekleyenleri_isle(okuyucu=okuyucu)
     assert cagri == []
     belge = db.scalar(select(Belge))
     assert belge.okuma_durumu == "okuma_bekliyor" and "STAJ_SIFRELEME_ANAHTARI" in belge.okuma_hatasi
@@ -136,7 +143,11 @@ def test_okuma_veritabaninda_sifreli_uygulamada_duz(okuyucu, db):
     (ham,) = _ham("SELECT veri::text FROM okumalar")
     assert TC_01 not in ham[0] and sifreleme.ONEK in ham[0]
     okuma = db.scalar(select(Okuma))
-    assert okuma.veri["alanlar"]["tc_kimlik_no"]["deger"] == TC_01
+    # Doğrulamada belgede okunan TC de şifreli saklanır
+    assert okuma.veri["dogrulama"]["tc_kimlik_no"]["belgede"] == TC_01
+    # Sistemde girilen form bilgileri de
+    (form,) = _ham("SELECT degerler::text FROM indirilen_formlar")
+    assert TC_01 not in form[0] and sifreleme.ONEK in form[0]
 
 
 def test_ekranda_tc_gizli(okuyucu):
@@ -164,27 +175,28 @@ def test_onay_ozeti_sifreli(okuyucu, db):
     assert bilgiler["U"] == IBAN_02
 
 
-def test_tc_duzeltmesi_sifreli_islem_kaydinda_gizli(okuyucu, db):
-    c, bid = ornek_basvuru("01", okuyucu)
+def test_tc_yanlis_okunmus_islem_kaydinda_gizli(okuyucu, db):
+    """Sistemde girilen TC belgede başka okundu; öğrencinin itirazı kaydedilir, TC'ler gizli yazılır."""
     yeni = "10000071450"
-    cevap = c.put(f"/api/basvurular/{bid}/duzeltme", json={"belge": "EK-1", "alan": "tc_kimlik_no", "deger": yeni})
+    c, bid = ornek_basvuru("01", okuyucu, girilen_ek1={"tc_kimlik_no": yeni})
+    cevap = c.put(f"/api/basvurular/{bid}/yanlis-okunmus", json={"belge": "EK-1", "alan": "tc_kimlik_no"})
     assert cevap.status_code == 200, cevap.text
-    (ham,) = _ham("SELECT duzeltmeler::text FROM okumalar")
-    assert yeni not in ham[0]
-    kayit = db.scalar(select(IslemKaydi).where(IslemKaydi.islem == "duzeltme"))
-    assert kayit.yeni == "100••••••50" and kayit.ayrinti["okunan"] == "100••••••68"
-    assert sifreleme.coz(kayit.ayrinti["sifreli"]["yeni"]) == yeni
+    assert yeni not in c.get(f"/api/basvurular/{bid}").text and TC_01 not in c.get(f"/api/basvurular/{bid}").text
+    kayit = db.scalar(select(IslemKaydi).where(IslemKaydi.islem == "yanlis_okunmus"))
+    assert kayit.ayrinti["sistemde"] == "100••••••50" and kayit.ayrinti["belgede"] == "100••••••68"
     assert yeni not in str(_ham("SELECT eski, yeni, ayrinti::text FROM islem_kaydi"))
+    assert TC_01 not in str(_ham("SELECT eski, yeni, ayrinti::text FROM islem_kaydi"))
     duzeltilen = cevap.json()["duzeltilen_bilgiler"][0]
-    assert duzeltilen["duzeltilen"] == "100••••••50"
+    assert duzeltilen["duzeltilen"] == "100••••••50" and duzeltilen["okunan"] == "100••••••68"
 
 
-def test_gizlenmis_deger_duzeltme_olarak_kaydedilmez(okuyucu):
+def test_dogrulanan_tc_elle_duzeltilmez_gizli_deger_formda_hatali(okuyucu):
     c, bid = ornek_basvuru("01", okuyucu)
     cevap = c.put(f"/api/basvurular/{bid}/duzeltme",
                   json={"belge": "EK-1", "alan": "tc_kimlik_no", "deger": "100••••••68"})
-    assert cevap.status_code == 422
-    assert "tamamını" in cevap.json()["detail"]["mesaj"]
+    assert cevap.status_code == 422 and "Formlar" in cevap.json()["detail"]["mesaj"]
+    ekran = c.put(f"/api/basvurular/{bid}/formlar/EK-1", json={"degerler": {"tc_kimlik_no": "100••••••68"}}).json()
+    assert "tc_kimlik_no" in ekran["hatalar"] and not ekran["indirilebilir"]
 
 
 # --- göç: var olan kayıtlar ---------------------------------------------------------
@@ -215,8 +227,20 @@ def _duz_yap():
                       {"v": __import__("json").dumps(sifreleme._duzeltmeler(v, sifreleme.coz)), "i": i})
 
 
+def _eski_akisla_basvuru(okuyucu):
+    """Göçten önceki kayıtlar gibi: belge bir form sürümüne bağlı değil, değerler belgeden okunur."""
+    dosya, ogrenci, baslangic, cumartesi = ORNEKLER["01"]
+    c = istemci_ac(ogrenci)
+    bid = basvur(c, baslangic, cumartesi).json()["id"]
+    assert yukle_dosya(c, bid, "EK-1", (FORMLAR / dosya).read_bytes()).status_code == 202
+    with motor.begin() as b:
+        b.execute(text("UPDATE belgeler SET form_surumu = NULL"))
+    okuma_isi.bekleyenleri_isle(okuyucu=okuyucu)
+    return c, bid
+
+
 def test_goc_ileri_ve_geri(okuyucu, db):
-    c, bid = ornek_basvuru("01", okuyucu)
+    c, bid = _eski_akisla_basvuru(okuyucu)
     yeni = "10000071450"
     c.put(f"/api/basvurular/{bid}/duzeltme", json={"belge": "EK-1", "alan": "tc_kimlik_no", "deger": yeni})
     goc = _goc()

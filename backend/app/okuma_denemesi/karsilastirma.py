@@ -94,6 +94,10 @@ def degerler_ayni(beklenen: str, okunan: str, tur: str) -> tuple[bool, bool]:
         return True, True
     if tr_kucuk(_bosluksuz(beklenen)) == tr_kucuk(_bosluksuz(okunan)):
         return True, True
+    eh = {"e": "E", "evet": "E", "h": "H", "hayır": "H", "hayir": "H"}
+    b_eh, o_eh = eh.get(tr_kucuk(beklenen.strip())), eh.get(tr_kucuk(okunan.strip()))
+    if b_eh and b_eh == o_eh:
+        return True, True          # "H" ile "Hayır" aynı cevap
     if tur == "bolum" and bolum_ayni(beklenen, okunan):
         return True, True          # "Bilgisayar" ile "Bilgisayar Mühendisliği" aynı bölüm
     if tur == "tarih":

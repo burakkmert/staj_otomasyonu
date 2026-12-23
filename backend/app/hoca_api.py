@@ -114,8 +114,10 @@ def _duzeltilen_alanlar(basvuru: Basvuru) -> list[str]:
     cikti = []
     for tur, belge in bi.gecerli_belgeler(basvuru).items():
         # Defterdeki "yanlış okunmuş" 38-40'ın kendi yazısında görünür
+        # Sistemde doldurulan formda "yanlış okunmuş" itirazı 56. maddenin yazısında görünür
         if belge.okuma is not None and tur not in staj_sonu.TURLER:
-            cikti += [f"{tur}: {etiket(a)}" for a in (belge.okuma.duzeltmeler or {})]
+            cikti += [f"{tur}: {etiket(a)}" for a, d in (belge.okuma.duzeltmeler or {}).items()
+                      if not (isinstance(d, dict) and d.get("itiraz"))]
     return cikti
 
 

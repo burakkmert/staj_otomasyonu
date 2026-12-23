@@ -140,6 +140,9 @@ SORUN_YAZILARI: dict[int, str] = {
     53: "EK-1'deki yetkili adı hatalı yazılmış.",
     54: "EK-1'deki onay tarihi geçerli değil ya da form staj başlangıcından yeterince önce yüklenmemiş.",
     55: "EK-1'deki \"Yapacağı Staj Türü ve Gün Sayısı\" alanında gün sayısı yanlış ya da yazılmamış.",
+    56: "Yüklediğin formda yazanlar sistemde girdiğin bilgilerle tutmuyor: {alanlar}.",
+    57: "Yüklediğin formda elle değiştirilmiş ya da üstü çizilmiş alan var: {alanlar}.",
+    58: "Yüklediğin form güncel değil ya da bu başvuruya ait değil; formu yeniden indirip imzalatman gerekiyor.",
 }
 
 

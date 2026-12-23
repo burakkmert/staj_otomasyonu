@@ -119,14 +119,31 @@ def alani_degerlendir(anahtar: str, okunan: dict) -> AlanSonucu:
     return sonuc
 
 
+def dogrulama_mi(veri: dict) -> bool:
+    """Okuma, sistemde girilen bilgilerle doğrulama mı (yeni akış)?"""
+    return isinstance(veri, dict) and isinstance(veri.get("dogrulama"), dict)
+
+
 def belge_kontrolu(veri: dict, tanim: BelgeTanimi, esik_yuzde: float = VARSAYILAN_ESIK_YUZDE) -> BelgeKontrolu:
-    alanlar = [alani_degerlendir(a.anahtar, alan_cevabi(veri, a.anahtar)) for a in tanim.alanlar]
-    belirsiz = sum(not a.emin for a in alanlar)
+    """Doğrulamada (veri["dogrulama"]) okunan alanlar başlık kutusu ve onay tarihidir; doğrulanan
+    alanlardan "emin_degil" denenler de belirsiz sayılır."""
+    if dogrulama_mi(veri):
+        okunan = {a.anahtar for a in tanim.alanlar} & set(veri.get("alanlar") or {})
+        alanlar = [alani_degerlendir(a.anahtar, alan_cevabi(veri, a.anahtar)) for a in tanim.alanlar
+                   if a.anahtar in okunan]
+        dogrulanan = [d for k, d in veri["dogrulama"].items() if k not in okunan]
+        belirsiz = sum(not a.emin for a in alanlar) + sum(
+            not isinstance(d, dict) or d.get("ayni") == "emin_degil" for d in dogrulanan)
+        toplam = len(alanlar) + len(dogrulanan)
+    else:
+        alanlar = [alani_degerlendir(a.anahtar, alan_cevabi(veri, a.anahtar)) for a in tanim.alanlar]
+        belirsiz = sum(not a.emin for a in alanlar)
+        toplam = len(alanlar)
     kontrol = BelgeKontrolu(
         belge=tanim.belge,
         okunuyor=True,
         belirsiz_alan=belirsiz,
-        toplam_alan=len(alanlar),
+        toplam_alan=toplam,
         esik_yuzde=esik_yuzde,
     )
 

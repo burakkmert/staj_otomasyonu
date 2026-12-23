@@ -12,6 +12,13 @@ de burada okunur; karar kontrollerde (app.kontroller) verilir.
 
 Belge "okunamadı" ise (belge kontrolü) hiçbir değer kullanılmaz. Modelin okuduğu değer
 her zaman okumalar tablosunda olduğu gibi kalır; hoca ikisini birlikte görür.
+
+Doğrulama (23 Aralık 2026 akşamından beri yeni akış; hoca_kararlari 12. bölüm): form sistemde
+doldurulup indirilir, imzalı hâli yüklenir. O zaman bir alanın geçerli değeri öğrencinin sistemde
+girdiği (kâğıda basılan) değerdir; model yalnızca belgede yazanın bununla aynı olup olmadığını,
+farklıysa ne yazdığını ve alanın elle değiştirilip değiştirilmediğini söyler (uyum, belgede, elle).
+Öğrenci "formumda doğru yazıyor, yanlış okunmuş" derse alan itirazlı olur ve hocaya işaretli gider.
+Başlık kutusu ve öğrencinin elle yazdığı onay tarihi yine okunur.
 """
 
 import re
@@ -24,6 +31,7 @@ from app.okuma.alanlar import okunan_tanim
 from app.okuma.kontrol import FIRMA_ADI_ALANI, alan_cevabi, alani_degerlendir, belge_kontrolu, isaret_degerlendir
 
 DOLU, BOS, BELIRSIZ = "dolu", "bos", "belirsiz"
+AYNI, FARKLI, UYUM_BELIRSIZ = "ayni", "farkli", "belirsiz"
 
 # Formda tek alanda yazan "Yaz stajı 1, 20 iş günü" bilgisi EK-3'te iki sütundur.
 # Öğrenci bu iki parçayı ayrı ayrı düzeltebilir.
@@ -38,6 +46,17 @@ class GecerliAlan:
     durum: str                   # dolu / bos / belirsiz
     duzeltildi: bool = False
     neden: str | None = None     # belirsizse neden (okunamadi, model_emin_degil, bicim_tutmuyor)
+    # Doğrulamada: belgede yazanın girilen değerle uyumu (ayni / farkli / belirsiz), belgede okunan değer,
+    # elle değiştirilmiş mi (evet / emin_degil / None) ve öğrencinin "yanlış okunmuş" itirazı
+    uyum: str | None = None
+    belgede: str | None = None
+    elle: str | None = None
+    itiraz: bool = False
+
+    @property
+    def tutmuyor(self) -> bool:
+        """Belge girilen bilgiyle tutmuyor ve öğrenci itiraz etmedi (EK-3'te sarı)."""
+        return self.uyum in (FARKLI, UYUM_BELIRSIZ) and not self.itiraz
 
 
 @dataclass
@@ -61,10 +80,26 @@ class GecerliBelge:
     degerlendirmeler: dict[str, str] = field(default_factory=dict)    # evet / hayir / emin_degil
     incelemeler: dict[str, dict] = field(default_factory=dict)        # imza/kaşe: islak, duz_zemin, keskin_kenar
     kase_bolumleri: dict[str, dict] = field(default_factory=dict)     # kase, telefon, eposta
+    # Doğrulamada: belgenin bağlı olduğu form sürümü, bugünkü bilgilerin sürümü (bilgiler değiştiyse
+    # None) ve daha önce indirilmiş sürümlerin bilgileri (eski bilgilerle doldurulmuş formu tanımak için)
+    dogrulama: bool = False
+    form_surumu: int | None = None
+    guncel_surum: int | None = None
+    onceki_surumler: list[tuple[int, dict]] = field(default_factory=list)
+
+    @property
+    def eski_surum(self) -> bool:
+        """Belge, bilgiler değişmeden önce indirilmiş bir formun taraması: geçersiz (58. madde)."""
+        return self.dogrulama and self.form_surumu != self.guncel_surum
+
+    @property
+    def tutmayanlar(self) -> list[GecerliAlan]:
+        return [a for a in self.alanlar.values() if a.tutmuyor]
 
     @property
     def kullanilabilir(self) -> bool:
-        return self.okunuyor is True
+        """Okundu ve (doğrulamada) bugünkü bilgilerle indirilmiş formun taraması."""
+        return self.okunuyor is True and not self.eski_surum
 
     def deger(self, anahtar: str) -> str | None:
         alan = self.alanlar.get(anahtar)
@@ -104,8 +139,22 @@ def staj_adi_coz(metin: str | None) -> str | None:
     return parca or None
 
 
-def gecerli_belge(belge: Belge, esik_yuzde: float) -> GecerliBelge:
+def _degerlendirmeler_girilenden(gb: GecerliBelge) -> dict[str, str]:
+    """Doğrulamada biçim soruları belgeden değil girilen bilgiden cevaplanır (çalışan, mühendis sayısı)."""
+    calisan = gb.deger("calisan_sayisi") or ""
+    muhendis = gb.deger("muhendis_sayisi_alani") or ""
+    return {
+        "calisan_sayisi_gecerli": "evet" if re.search(r"[1-9]", calisan) else "hayir",
+        "muhendis_sayisi_ve_alani_gecerli": (
+            "evet" if re.search(r"[1-9]", muhendis) and re.search(r"[^\W\d_]{3}", muhendis) else "hayir"),
+    }
+
+
+def gecerli_belge(belge: Belge, esik_yuzde: float, beklenen: dict | None = None) -> GecerliBelge:
+    """beklenen: belgenin bağlı olduğu form sürümünde kâğıda basılan bilgiler (doğrulamada)."""
     sonuc = GecerliBelge(belge.tur, belge, belge.okuma_durumu)
+    sonuc.dogrulama = belge.form_surumu is not None
+    sonuc.form_surumu = belge.form_surumu
     okuma = belge.okuma
     if belge.okuma_durumu != OkumaDurumu.okundu.value or okuma is None:
         return sonuc
@@ -118,7 +167,20 @@ def gecerli_belge(belge: Belge, esik_yuzde: float) -> GecerliBelge:
         return sonuc
 
     duzeltmeler = okuma.duzeltmeler or {}
+    dogrulama = veri.get("dogrulama") if isinstance(veri.get("dogrulama"), dict) else None
+    beklenen = beklenen or {}
     for a in tanim.alanlar:
+        if dogrulama is not None and a.anahtar in dogrulama:
+            d = dogrulama[a.anahtar] or {}
+            girilen = (beklenen.get(a.anahtar) or "").strip() or None
+            uyum = {"evet": AYNI, "hayir": FARKLI}.get(d.get("ayni"), UYUM_BELIRSIZ)
+            itiraz = bool((duzeltmeler.get(a.anahtar) or {}).get("itiraz"))
+            elle = d.get("elle_degistirilmis") if d.get("elle_degistirilmis") in ("evet", "emin_degil") else None
+            dolu = girilen is not None and not bos_sayilir(girilen)
+            sonuc.alanlar[a.anahtar] = GecerliAlan(
+                a.anahtar, girilen if dolu else None, girilen if uyum == AYNI else d.get("belgede"),
+                DOLU if dolu else BOS, itiraz, uyum=uyum, belgede=d.get("belgede"), elle=elle, itiraz=itiraz)
+            continue
         degerlendirme = alani_degerlendir(a.anahtar, alan_cevabi(veri, a.anahtar))
         okunan, kullanilan = degerlendirme.model_degeri, degerlendirme.deger
         if a.anahtar in duzeltmeler:
@@ -158,6 +220,8 @@ def gecerli_belge(belge: Belge, esik_yuzde: float) -> GecerliBelge:
                 )
 
     sonuc.degerlendirmeler = dict(veri.get("degerlendirmeler") or {})
+    if dogrulama is not None:
+        sonuc.degerlendirmeler.update(_degerlendirmeler_girilenden(sonuc))
     sonuc.incelemeler = dict(veri.get("isaret_incelemeleri") or {})
     sonuc.kase_bolumleri = dict(veri.get("kase_bolumleri") or {})
 

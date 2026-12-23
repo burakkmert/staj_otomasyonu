@@ -124,12 +124,13 @@ def _degistir(cevap: dict, degisiklik: dict) -> dict:
 
 def kur(db, *, ek1: dict | None = None, ek2: dict | None = None, ucretli=False, ek2_yukle=True,
         baslangic: date | None = None, kacinci=1, sebep=None, ek1_ayrica=None, ek2_ayrica=None,
-        once=None, sonra=None, duzelt=None):
+        once=None, sonra=None, girilen_ek1=None):
     """Başvuruyu açar, belgeleri sahte okuyucuyla okutur. (satırlar, öğrencide kalan maddeler, okunan değerler).
 
     ek1/ek2: alan -> değer (None: boş). ek1_ayrica/ek2_ayrica: cevabı ayrıca değiştiren işlev (işaretler,
     modelin kararları). once(c): başvurudan önce, sonra(db): okumadan sonra çalışır.
-    duzelt: (belge, alan, değer) - öğrencinin "yanlış okunmuş" deyip yazdığı değer."""
+    Öğrencinin sistemde girdiği bilgiler belgedekilerle aynıdır; girilen_ek1 (alan -> değer) yalnızca
+    girilen EK-1 bilgisini değiştirir (belge girilenle tutmaz)."""
     no = "02" if ucretli else "01"
     _, ogrenci, bas, cts = ORNEKLER[no]
     c1 = _degistir(beklenenden_cevap(_form(no), EK1), ek1 or {})
@@ -149,15 +150,12 @@ def kur(db, *, ek1: dict | None = None, ek2: dict | None = None, ucretli=False, 
     assert cevap.status_code == 201, cevap.text
     bid = cevap.json()["id"]
     pdf = (FORMLAR / ORNEKLER[no][0]).read_bytes()
-    assert yukle_dosya(c, bid, "EK-1", pdf).status_code == 202
+    girilen = _degistir(json.loads(json.dumps(c1)), girilen_ek1) if girilen_ek1 else c1
+    assert yukle_dosya(c, bid, "EK-1", pdf, girilen=girilen).status_code == 202
     if c2:
-        assert yukle_dosya(c, bid, "EK-2", pdf).status_code == 202
+        assert yukle_dosya(c, bid, "EK-2", pdf, girilen=c2).status_code == 202
     okuma_isi.bekleyenleri_isle(okuyucu=SahteOkuyucu(
         lambda b, t: c1 if t.belge == "EK-1" else (c2 if c2 and t.belge == "EK-2" else hepsi_bos(b, t))))
-    for belge, alan, deger in duzelt or ():
-        cevap = c.put(f"/api/basvurular/{bid}/duzeltme", json={"belge": belge, "alan": alan, "deger": deger})
-        assert cevap.status_code == 200, cevap.text
-        (c1 if belge == "EK-1" else c2)["alanlar"][alan] = {"durum": "dolu", "deger": deger, "emin": "evet"}
     if sonra:
         sonra(db)
         db.commit()
@@ -172,12 +170,6 @@ def kur(db, *, ek1: dict | None = None, ek2: dict | None = None, ucretli=False, 
 def _isaret(**isaretler):
     def degistir(cevap):
         cevap["isaretler"].update(isaretler)
-    return degistir
-
-
-def _model(**kararlar):
-    def degistir(cevap):
-        cevap["degerlendirmeler"].update(kararlar)
     return degistir
 
 
@@ -206,6 +198,15 @@ def _sebebi_sil(db):
     db.execute(update(Basvuru).values(baslangic_sebebi=None))
 
 
+def _bilgi_degisti(db):
+    """Belge yüklendikten sonra öğrenci formdaki bir bilgiyi değiştirdi (58: belge eski bilgileri taşıyor)."""
+    from app.modeller import FormTaslagi
+
+    basvuru = db.scalar(select(Basvuru))
+    db.add(FormTaslagi(basvuru_id=basvuru.id, tur="EK-1", degerler={"telefon": "0555 000 00 43"},
+                       guncelleme=saat.simdi()))
+
+
 def _onceki_basvuru(c):
     """Aynı öğrencinin aynı günlere düşen birinci stajı (23: çakışma)."""
     assert c.post("/api/basvurular", json={"staj_turu": "yaz", "kacinci_staj": 1, "baslangic": "2027-07-05",
@@ -218,7 +219,7 @@ SENARYOLAR = {
     2: dict(ek1={"dokuman_no": "KDYS.FR.0297"}),                     # yaz stajında EK-1A
     3: dict(ek1_ayrica=_okunmuyor),
     4: dict(ek1={"dogum_tarihi": None}),
-    5: dict(duzelt=[("EK-1", "tc_kimlik_no", "12345678901")]),   # biçimsiz TC okunursa sarı kalır; öğrenci yazarsa 5
+    5: dict(ek1={"tc_kimlik_no": "12345678901"}),
     6: dict(ek1={"ad_soyad": "Ayşe Başkasıoğlu"}),
     7: dict(ek1={"dogum_tarihi": "31.12.2031"}),
     8: dict(ek1={"eposta": "zqxw.ornek.test"}),
@@ -239,19 +240,21 @@ SENARYOLAR = {
     28: dict(ucretli=True, ek2={"iban": None}),
     29: dict(ucretli=True, ek2_ayrica=lambda c: c["isaretler"].update({k: "yok" for k in c["isaretler"]})),
     30: dict(ucretli=True, ek2={"firma_adi": "Zqxw Yazılım Ltd."}),
-    32: dict(ucretli=True, duzelt=[("EK-2", "vergi_no", "1234567891")]),
+    32: dict(ucretli=True, ek2={"vergi_no": "1234567891"}),
     44: dict(ek1={"ogrenci_no": "2023137"}),
     45: dict(ek1={"ad_soyad": "Deniz"}),
     46: dict(ek1={"tc_kimlik_no": tc_uret("993456789"), "uyruk": None}),
     47: dict(ek1={"telefon": "0212 999 88 77"}),
     48: dict(ek1={"isyeri_telefon": "12345"}),
     49: dict(ek1={"isyeri_eposta": "zqxw.ornek.test"}),
-    50: dict(ek1_ayrica=_model(calisan_sayisi_gecerli="hayir")),
-    51: dict(ek1_ayrica=_model(muhendis_sayisi_ve_alani_gecerli="hayir")),
+    50: dict(ek1={"calisan_sayisi": "Zqxw"}),             # girilen bilgiden kod karar verir
+    51: dict(ek1={"muhendis_sayisi_alani": "18"}),
     52: dict(ek1={"yurt_disi": "Zqxw"}),
     53: dict(ek1={"yetkili_ad": "Zqxw 98765432"}),
     54: dict(ek1={"ogrenci_onay_tarihi": "31.12.2031"}),
     55: dict(ek1={"staj_turu_gun_sayisi": "Zqxw"}),
+    56: dict(girilen_ek1={"telefon": "0555 000 00 42", "isyeri_adi": "Zqxw Yazılım"}),
+    58: dict(sonra=_bilgi_degisti),
 }
 
 # Başvuru aşamasında öğrenciye satır olarak dönmeyen ya da burada kurulamayan maddeler (neden yanında)
@@ -336,5 +339,5 @@ def test_alan_bozulunca_satirlar_okunan_deger_icermez(db, belge, alan, deger):
 
 def test_uyruktaki_tc_ekran_yazisini_degistirmez(db):
     """Uyruk "T.C." okununca "T.C. kimlik numarası geçerli değil" yazısı okunan değer içeriyor sayılmaz."""
-    satirlar, _, _ = kur(db, duzelt=[("EK-1", "tc_kimlik_no", "12345678901")], ek1={"uyruk": "T.C."})
+    satirlar, _, _ = kur(db, ek1={"tc_kimlik_no": "12345678901", "uyruk": "T.C."})
     assert any(s.startswith("EK-1'deki T.C. kimlik numarası geçerli değil.") for s in satirlar), satirlar

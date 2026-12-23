@@ -5,14 +5,14 @@ kontroller yeniden çalışır ve başvurunun durumu yeniden hesaplanır. Her du
 yükleme, düzeltme ve onay işlem kaydına kim, ne zaman, neden bilgisiyle yazılır.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app import ayarlar, saat, sifreleme
-from app.gecerli import BELIRSIZ, GecerliBelge, gecerli_belge
+from app.gecerli import AYNI, BELIRSIZ, FARKLI, GecerliBelge, gecerli_belge, gun_sayisi_coz, staj_adi_coz
 from app.kontrol_listesi import donem_maddeleri, sart_ile_duranlar
 from app.kontroller import ENGELLEYEN, Baglam, Kontrolcu, MaddeSonucu
 from app.modeller import (
@@ -252,6 +252,9 @@ def gunleri_degistir(
               yeni=f"{baslangic.isoformat()} {bitis.isoformat()} cmt:{cumartesi}",
               neden=sebep and f"Pazartesi dışı başlangıç sebebi: {sebep}")
     onay_sifirla(db, basvuru, ogrenci.id, "Staj günleri değişti.")
+    from app.formlar.islemler import bilgiler_degisince
+
+    bilgiler_degisince(db, basvuru, ogrenci.id, "Staj günleri değişti.")
     yeniden_kontrol(db, basvuru, ogrenci.id, "Staj günleri değişti.")
     return basvuru
 
@@ -286,12 +289,15 @@ def belge_bilgisi(belge: Belge | None) -> dict | None:
 def belge_ekle(
     db: Session, basvuru: Basvuru, ogrenci: Kullanici, tur: str, dosya_adi: str, ozgun_ad: str | None,
     ozet: str, mime: str, boyut: int, resimler: list[dict] | None = None,
+    form_surumu: int | None = None, form_kimligi: str | None = None,
 ) -> Belge:
-    """resimler: PDF içinde ayrı resim olarak eklenmiş görüntüler (app.pdf_inceleme); None: incelenmedi."""
+    """resimler: PDF içinde ayrı resim olarak eklenmiş görüntüler (app.pdf_inceleme); None: incelenmedi.
+    form_surumu: belgenin doğrulanacağı, sistemde indirilmiş form sürümü (app.formlar.islemler)."""
     belge = Belge(
         basvuru_id=basvuru.id, tur=tur, dosya_adi=dosya_adi, ozgun_ad=ozgun_ad, ozet=ozet,
         mime_turu=mime, boyut=boyut, yukleyen_id=ogrenci.id, yukleme=saat.simdi(), yukleme_gunu=saat.bugun(),
-        okuma_durumu="sirada", pdf_incelendi=resimler is not None,
+        okuma_durumu="sirada", pdf_incelendi=resimler is not None, form_surumu=form_surumu,
+        form_kimligi=form_kimligi,
     )
     db.add(belge)
     db.flush()
@@ -300,7 +306,7 @@ def belge_ekle(
     db.flush()
     db.refresh(basvuru, ["belgeler"])
     islem_yaz(db, "belge_yuklendi", kullanici_id=ogrenci.id, basvuru_id=basvuru.id, belge_id=belge.id,
-              yeni=tur, ayrinti={"boyut": boyut, "tur": mime})
+              yeni=tur, ayrinti={"boyut": boyut, "tur": mime, "form_surumu": form_surumu, "kimlik": form_kimligi})
     onay_sifirla(db, basvuru, ogrenci.id, f"{tur} yeniden yüklendi.")
     yeniden_kontrol(db, basvuru, ogrenci.id, f"{tur} yüklendi.")
     return belge
@@ -337,6 +343,9 @@ def duzelt(db: Session, basvuru: Basvuru, ogrenci: Kullanici, tur: str, alan: st
     isaret_mi = alan in duzeltilebilir_isaretler(tur)
     if not isaret_mi and alan not in duzeltilebilir_alanlar(tur):
         raise IsKuraliHatasi(422, f"{tur} belgesinde '{alan}' adlı bir bilgi yok.")
+    if gb.dogrulama and not isaret_mi:
+        raise IsKuraliHatasi(422, "Bu bilgi sistemde girildi; Formlar ekranında değiştirip formu yeniden indir. "
+                                  "Belgede doğru yazıyorsa \"Formumda doğru yazıyor, yanlış okunmuş\" de.")
     if deger is not None:
         deger = deger.strip()
         if isaret_mi and deger != "var":
@@ -371,6 +380,40 @@ def duzelt(db: Session, basvuru: Basvuru, ogrenci: Kullanici, tur: str, alan: st
     yeniden_kontrol(db, basvuru, ogrenci.id, f"{tur} bilgisi düzeltildi.")
 
 
+def yanlis_okunmus(db: Session, basvuru: Basvuru, ogrenci: Kullanici, tur: str, alan: str, itiraz: bool) -> None:
+    """Belge girilen bilgiyle tutmuyor göründü; öğrenci "Formumda doğru yazıyor, yanlış okunmuş" der.
+    Alan artık öğrencinin önünü kesmez, komisyona işaretli düşer (56. madde). itiraz=False geri alır."""
+    _degistirilebilir_mi(basvuru)
+    belge = gecerli_belgeler(basvuru).get(tur)
+    if belge is None:
+        raise IsKuraliHatasi(404, f"{tur} yüklenmemiş.")
+    durum = durum_hesapla(db, basvuru)
+    gb = durum.ek1 if tur == "EK-1" else durum.ek2
+    if gb is None or not gb.dogrulama:
+        raise IsKuraliHatasi(409, f"{tur} sistemde doldurulmuş bir form değil.")
+    if not gb.kullanilabilir:
+        raise IsKuraliHatasi(409, f"{tur} henüz doğrulanmadı ya da geçersiz; yeni belge yükle.")
+    a = gb.alanlar.get(alan)
+    if a is None or a.uyum is None:
+        raise IsKuraliHatasi(422, f"{tur} belgesinde '{alan}' adlı bir bilgi yok.")
+    if itiraz and a.uyum == AYNI:
+        raise IsKuraliHatasi(409, "Bu bilgi belgeyle zaten tutuyor.")
+    okuma = belge.okuma
+    duzeltmeler = dict(okuma.duzeltmeler or {})
+    if itiraz:
+        duzeltmeler[alan] = {"itiraz": True, "zaman": saat.simdi().isoformat()}
+    else:
+        duzeltmeler.pop(alan, None)
+    okuma.duzeltmeler = duzeltmeler
+    ayrinti = {"belge": tur, "alan": alan, "uyum": a.uyum,
+               "belgede": sifreleme.gizle(alan, a.belgede), "sistemde": sifreleme.gizle(alan, a.deger)}
+    islem_yaz(db, "yanlis_okunmus" if itiraz else "yanlis_okunmus_geri_alindi", kullanici_id=ogrenci.id,
+              basvuru_id=basvuru.id, belge_id=belge.id, ayrinti=ayrinti,
+              neden="Öğrenci: formumda doğru yazıyor, yanlış okunmuş." if itiraz else None)
+    onay_sifirla(db, basvuru, ogrenci.id, f"{tur} bilgisi için itiraz değişti.")
+    yeniden_kontrol(db, basvuru, ogrenci.id, f"{tur}: yanlış okunmuş itirazı.")
+
+
 # --- bağlam, kontroller ve durum -----------------------------------------------------
 
 
@@ -385,6 +428,9 @@ class Durum:
     sonuclar: list[MaddeSonucu]
     gecerli_onay: Onay | None
     ek2_istenir: bool = True          # panelde EK-2 şartı açık mı
+    # Yeni akış: sistemde girilen ve kâğıda basılan bilgiler, belge türüne göre ("EK-1", "EK-2"). Boşsa
+    # başvuru eski akıştadır (bilgiler belgeden okunur).
+    form_degerleri: dict = field(default_factory=dict)
 
 
 def gecerli_onay(db: Session, basvuru: Basvuru) -> Onay | None:
@@ -450,15 +496,41 @@ def _baglam(db: Session, basvuru: Basvuru, ek1, ek2, onay) -> Baglam:
     )
 
 
+def _gecerli(db: Session, basvuru: Basvuru, belge: Belge | None, esik: float) -> GecerliBelge | None:
+    """Belgenin geçerli değerleri. Sistemde doldurulmuş formun taramasıysa (form_surumu dolu) değerler
+    o sürümde basılan bilgilerdir; belge onlarla doğrulanır."""
+    from app.formlar import islemler as fi
+
+    if belge is None:
+        return None
+    if belge.form_surumu is None:
+        return gecerli_belge(belge, esik)
+    tur = fi.form_turu(basvuru, belge.tur)
+    gb = gecerli_belge(belge, esik, fi.surum_degerleri(db, basvuru.id, tur, belge.form_surumu) or {})
+    guncel = fi.gecerli_surum(db, basvuru, tur)
+    gb.guncel_surum = guncel.surum if guncel else None
+    gb.onceki_surumler = fi.onceki_surumler(db, basvuru.id, tur, belge.form_surumu)
+    return gb
+
+
+def form_degerleri(db: Session, basvuru: Basvuru) -> dict:
+    """Sistemde doldurulan formların bugünkü (basılacak) bilgileri, belge türüne göre."""
+    from app.formlar import islemler as fi
+
+    if not fi.form_var_mi(db, basvuru):
+        return {}
+    return {fi.belge_turu(t): fi.basilacak(t, fi.ham_degerler(db, basvuru, t)) for t in fi.istenen_formlar(db, basvuru)}
+
+
 def durum_hesapla(db: Session, basvuru: Basvuru, gonderim: bool = False) -> Durum:
     belgeler = gecerli_belgeler(basvuru)
     esik = belge_esigi(db, basvuru)
-    ek1 = gecerli_belge(belgeler["EK-1"], esik) if "EK-1" in belgeler else None
-    ek2 = gecerli_belge(belgeler["EK-2"], esik) if "EK-2" in belgeler else None
+    ek1 = _gecerli(db, basvuru, belgeler.get("EK-1"), esik)
+    ek2 = _gecerli(db, basvuru, belgeler.get("EK-2"), esik)
     onay = gecerli_onay(db, basvuru)
     baglam = _baglam(db, basvuru, ek1, ek2, onay)
     sonuclar = Kontrolcu(baglam, donem_maddeleri(db, basvuru.donem_id), gonderim).calistir()
-    return Durum(ek1, ek2, sonuclar, onay, baglam.ek2_istenir_mi)
+    return Durum(ek1, ek2, sonuclar, onay, baglam.ek2_istenir_mi, form_degerleri(db, basvuru))
 
 
 def _okuma_bitti(gb: GecerliBelge | None) -> bool:
@@ -510,14 +582,62 @@ def durum_degistir(db: Session, basvuru: Basvuru, yeni: BasvuruDurumu, kullanici
 # --- EK-3 -------------------------------------------------------------------------
 
 
-def ucretli_mi(ek1: GecerliBelge | None) -> bool:
+def ucretli_mi(ek1: GecerliBelge | None, durum: Durum | None = None) -> bool:
+    """Ücret alıyor mu? Yeni akışta girilen bilgiden, eski akışta okunan değerden."""
+    if durum is not None and durum.form_degerleri.get("EK-1"):
+        return (durum.form_degerleri["EK-1"].get("ucret_aliyor_mu") or "").upper().startswith("E")
     if not (ek1 and ek1.kullanilabilir):
         return False
     return (ek1.deger("ucret_aliyor_mu") or "").strip().upper().startswith("E")
 
 
+def _ek3_girilenden(durum: Durum) -> dict:
+    """Yeni akış: EK-3 öğrencinin sistemde girdiği bilgilerden dolar. Sarı hücre: yüklenen belgede o
+    bilgi girilenle tutmuyor ya da net okunamadı (öğrenci yeni belge yükler ya da "yanlış okunmuş" der)."""
+    belgeler = {"EK-1": durum.ek1, "EK-2": durum.ek2}
+    ek1v = durum.form_degerleri.get("EK-1") or {}
+    ucretli = (ek1v.get("ucret_aliyor_mu") or "").upper().startswith("E")
+
+    def hucre(sutun, baslik, tur, alan) -> dict:
+        degerler = durum.form_degerleri.get(tur)
+        gb = belgeler[tur]
+        hazir = gb is not None and gb.kullanilabilir
+        if degerler is None:
+            istenmez = tur == "EK-2" and not durum.ek2_istenir
+            return {"sutun": sutun, "baslik": baslik, "belge": tur, "alan": alan, "deger": None, "okunan": None,
+                    "sari": False, "duzeltildi": False, "belge_hazir": istenmez}
+        kaynak = "staj_turu_gun_sayisi" if alan in ("staj_adi", "gun_sayisi") else alan
+        if alan == "staj_adi":
+            deger = staj_adi_coz(degerler.get(kaynak))
+        elif alan == "gun_sayisi" and tur == "EK-1":
+            g = gun_sayisi_coz(degerler.get(kaynak))
+            deger = str(g) if g is not None else None
+        else:
+            deger = degerler.get(kaynak) or None
+        a = gb.alanlar.get(kaynak) if hazir else None
+        return {"sutun": sutun, "baslik": baslik, "belge": tur, "alan": alan, "deger": deger,
+                "okunan": a.belgede if a is not None and a.uyum == FARKLI else None,
+                "sari": bool(a is not None and a.tutmuyor), "duzeltildi": bool(a is not None and a.itiraz),
+                "belge_hazir": hazir}
+
+    ogrenci = [hucre(*s) for s in EK3_OGRENCI]
+    isletme = [hucre(*s) for s in EK3_ISLETME] if ucretli else []
+    hepsi = ogrenci + isletme
+    return {
+        "ucretli": ucretli,
+        "girilenden": True,
+        "ogrenci_bilgileri": ogrenci,
+        "isletme_bilgileri": isletme,
+        "sari_alanlar": [h["sutun"] for h in hepsi if h["sari"]],
+        "tamam": all(h["belge_hazir"] for h in hepsi) and not any(h["sari"] for h in hepsi),
+    }
+
+
 def ek3_olustur(durum: Durum) -> dict:
-    """EK-3'ü geçerli değerlerden oluşturur. Belirsiz alan boş ve sarı gelir."""
+    """EK-3'ü oluşturur. Yeni akışta girilen bilgilerden (sarı: belgeyle tutmayan), eski akışta
+    okunan değerlerden (sarı: belirsiz okunan; boş gelir)."""
+    if durum.form_degerleri:
+        return _ek3_girilenden(durum)
     belgeler = {"EK-1": durum.ek1, "EK-2": durum.ek2}
     ucretli = ucretli_mi(durum.ek1)
 
@@ -529,6 +649,10 @@ def ek3_olustur(durum: Durum) -> dict:
             return {"sutun": sutun, "baslik": baslik, "belge": tur, "alan": alan, "deger": None,
                     "okunan": None, "sari": False, "duzeltildi": False, "belge_hazir": istenmez}
         a = gb.alanlar[alan]
+        if gb.dogrulama:           # belge girilen bilgilerle doğrulandı: sarı = belgeyle tutmuyor
+            return {"sutun": sutun, "baslik": baslik, "belge": tur, "alan": alan, "deger": a.deger,
+                    "okunan": a.belgede if a.uyum == FARKLI else None, "sari": a.tutmuyor,
+                    "duzeltildi": a.itiraz, "belge_hazir": True}
         return {"sutun": sutun, "baslik": baslik, "belge": tur, "alan": alan, "deger": a.deger,
                 "okunan": a.okunan, "sari": a.durum == BELIRSIZ, "duzeltildi": a.duzeltildi,
                 "belge_hazir": True}
@@ -538,6 +662,7 @@ def ek3_olustur(durum: Durum) -> dict:
     hepsi = ogrenci + isletme
     return {
         "ucretli": ucretli,
+        "girilenden": any(gb is not None and gb.dogrulama for gb in belgeler.values()),
         "ogrenci_bilgileri": ogrenci,
         "isletme_bilgileri": isletme,         # ücretsiz stajda boş liste
         "sari_alanlar": [h["sutun"] for h in hepsi if h["sari"]],
@@ -569,6 +694,9 @@ def onayla(db: Session, basvuru: Basvuru, ogrenci: Kullanici) -> Onay:
     if not _okuma_bitti(durum.ek1) or (durum.ek2 is not None and not _okuma_bitti(durum.ek2)):
         raise IsKuraliHatasi(409, "Belgeler okunmadan EK-3 onaylanamaz.")
     ek3 = ek3_olustur(durum)
+    if ek3["sari_alanlar"] and ek3.get("girilenden"):
+        raise IsKuraliHatasi(409, "Sarı alanlar belgeyle tutmuyor. Yeni belge yükle ya da belgende doğru yazıyorsa "
+                                  "\"Formumda doğru yazıyor, yanlış okunmuş\" de.", {"sari_alanlar": ek3["sari_alanlar"]})
     if ek3["sari_alanlar"]:
         raise IsKuraliHatasi(409, "Sarı alanları formuna bakıp doldurmadan onaylayamazsın.",
                              {"sari_alanlar": ek3["sari_alanlar"]})
@@ -597,7 +725,10 @@ def gonderim_engelleri(db: Session, basvuru: Basvuru, durum: Durum) -> list[str]
         engeller.append("Belgeler henüz okunuyor.")
     ek3 = ek3_olustur(durum)
     if durum.ek1 is not None and ek3["sari_alanlar"]:
-        engeller.append("EK-3'te sarı alanlar dolmadı: " + ", ".join(ek3["sari_alanlar"]) + ".")
+        if ek3.get("girilenden"):
+            engeller.append("EK-3'te belgeyle tutmayan alanlar var: " + ", ".join(ek3["sari_alanlar"]) + ".")
+        else:
+            engeller.append("EK-3'te sarı alanlar dolmadı: " + ", ".join(ek3["sari_alanlar"]) + ".")
     for s in durum.sonuclar:
         if s.sonuc in ENGELLEYEN:
             engeller.append(f"{s.no}. madde: {s.mesaj}")
