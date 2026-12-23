@@ -23,7 +23,7 @@ export async function girisYap(page: Page, eposta: string) {
   await page.goto("/basvurum");
   await expect(page).toHaveURL(/\/giris/);
   await page.getByLabel("Öğrenci numarası").fill(ogrenciNo(eposta));
-  await page.getByRole("button", { name: "Kod gönder" }).click();
+  await page.getByRole("button", { name: "Doğrulama kodu gönder" }).click();
   // Kod bekleme ekranı: sakin bilgi kutusu ve geri sayımlı tekrar gönder düğmesi
   await expect(page.getByRole("status").filter({ hasText: "adresine gönderdik" })).toBeVisible();
   await expect(page.getByRole("button", { name: /Kodu tekrar gönder, \d+ saniye sonra açılır/ })).toBeDisabled();
@@ -36,11 +36,11 @@ export async function girisYap(page: Page, eposta: string) {
 /** Ana sayfadan yeni başvuru açar: başlangıç günü ve cumartesi seçilip kaydedilir. */
 export async function gunleriSec(page: Page, baslangic: string, cumartesi: boolean) {
   await page.getByRole("link", { name: "Yeni başvuru" }).click();
-  await expect(page.getByRole("heading", { name: "Staj günlerini seç" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Staj günlerinizi seçin" })).toBeVisible();
   await page.getByRole("button", { name: baslangic, exact: true }).click();
   await expect(page.getByRole("button", { name: baslangic, exact: true })).toHaveAttribute("aria-pressed", "true");
   if (cumartesi) await page.getByLabel("İşyerim cumartesi de çalışıyor").check();
-  await expect(page.getByText("Stajın son günü")).toBeVisible();
+  await expect(page.getByText("Stajınızın son günü")).toBeVisible();
   await yatayKaydirmaYok(page);
   await page.getByRole("button", { name: "Günleri kaydet" }).click();
   await expect(page).toHaveURL(/\/basvurum\/belgeler$/);
@@ -108,9 +108,19 @@ const EK1_EKRANDA: Record<string, [string, string]> = {
 const EH_SORULARI: Record<string, string> = { yurt_disi: "Yurt dışı stajı mı?", ucret_aliyor_mu: "Ücret alıyor mu?" };
 const kacis = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-/** Formlar ekranındaki bir EK-1 alanının girdisi. */
-export function ek1Girdisi(page: Page, anahtar: string) {
+/** Formlar ekranı bölüm bölüm ilerler: soldaki menüden bölüme geçer (zaten açıksa bir şey yapmaz). */
+export async function bolumeGec(page: Page, bolum: string) {
+  const grup = page.getByRole("group", { name: bolum, exact: true });
+  if (await grup.isVisible()) return;
+  await page.getByRole("navigation", { name: "Form bölümleri" })
+    .getByRole("button", { name: new RegExp(`^${kacis(bolum)}`) }).click();
+  await expect(grup).toBeVisible();
+}
+
+/** Formlar ekranındaki bir EK-1 alanının girdisi; önce alanın bölümüne geçilir. */
+export async function ek1Girdisi(page: Page, anahtar: string) {
   const [bolum, etiket] = EK1_EKRANDA[anahtar];
+  await bolumeGec(page, bolum);
   return page.getByRole("group", { name: bolum, exact: true })
     .getByRole("textbox", { name: new RegExp(`^${kacis(etiket)}( \\(boş bırakılabilir\\))?$`) });
 }
@@ -120,11 +130,12 @@ export async function ek1EkrandaDoldur(page: Page, degerler: Record<string, stri
   for (const [anahtar, deger] of Object.entries(degerler)) {
     if (!deger) continue;
     if (anahtar in EH_SORULARI) {
+      await bolumeGec(page, "Staj yapılan yerin");
       await page.getByRole("group", { name: EH_SORULARI[anahtar] })
         .getByRole("radio", { name: deger === "E" ? "Evet" : "Hayır" }).check();
       continue;
     }
-    const girdi = ek1Girdisi(page, anahtar);
+    const girdi = await ek1Girdisi(page, anahtar);
     await girdi.fill(deger);
     await girdi.press("Tab");
   }
@@ -166,15 +177,15 @@ export async function onaylaVeGonder(page: Page) {
   await expect(gonder).toBeEnabled();
   await gonder.click();
   await expect(page).toHaveURL(/\/basvurum\/sonuc$/);
-  await expect(page.getByRole("heading", { name: "Başvurun gönderildi" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Başvurunuz gönderildi" })).toBeVisible();
 }
 
 /** Öğretmen sekmesinden girer; hoca hesabı başvuru listesine gelir. */
 export async function hocaGirisi(page: Page, eposta: string) {
   await page.goto("/giris");
-  await page.getByLabel("Öğretmen", { exact: true }).check();
-  await page.getByLabel("Öğretmen e-postası").fill(eposta);
-  await page.getByRole("button", { name: "Kod gönder" }).click();
+  await page.getByLabel("Akademik / İdari personel", { exact: true }).check();
+  await page.getByLabel("Kurum e-posta adresi").fill(eposta);
+  await page.getByRole("button", { name: "Doğrulama kodu gönder" }).click();
   await page.getByLabel("6 haneli kod").fill(GIRIS_KODU);
   await page.getByRole("button", { name: "Giriş yap" }).click();
   await expect(page).toHaveURL(/\/hoca\/basvurular$/);
