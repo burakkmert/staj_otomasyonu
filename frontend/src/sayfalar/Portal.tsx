@@ -2,6 +2,8 @@
 import { useEffect, useState } from "react";
 import { portalGetir, type Portal as PortalVerisi } from "../api";
 import { gunSaat, tamTarih } from "../bicim";
+import { BosDurum } from "../bilesenler/BosDurum";
+import { Simge } from "../bilesenler/Simge";
 import { Kutu, Rozet, SayfaBasi, Yukleniyor } from "../ortak";
 import { ADRESLER, Bag } from "../yonlendirme";
 
@@ -24,8 +26,8 @@ export function Portal() {
 
   return (
     <>
-      <SayfaBasi baslik="Staj Portalı">
-        Bilgisayar Mühendisliği staj başvuruları, duyurular ve formlar.
+      <SayfaBasi baslik="Staj Yönetim Sistemi" ust="Bilgisayar Mühendisliği Bölümü">
+        Staj başvurusu, belge teslimi ve komisyon değerlendirmesi tek bir sistem üzerinden yürütülür.
       </SayfaBasi>
       {hata && <Kutu renk="hata" baslik="Sayfa yüklenemedi">{hata}</Kutu>}
       {!veri && !hata && <Yukleniyor />}
@@ -54,7 +56,7 @@ export function Portal() {
             <section className="kart" aria-labelledby="portal-duyurular">
               <h2 id="portal-duyurular">Duyurular</h2>
               {veri.duyurular.length === 0 ? (
-                <p className="soluk">Şu an duyuru yok.</p>
+                <BosDurum baslik="Şu an duyuru yok.">Komisyon yeni bir duyuru yayımladığında burada görünür.</BosDurum>
               ) : (
                 <ul className="duyurular">
                   {veri.duyurular.map((d) => (
@@ -76,11 +78,11 @@ export function Portal() {
           <div className="dar">
             <section className="kart" aria-labelledby="portal-formlar">
               <h2 id="portal-formlar">Boş formlar</h2>
-              <p className="ipucu">Güncel sürümü kullan; eski sürüm kabul edilmez.</p>
+              <p className="ipucu">Güncel sürümü kullanın; eski sürüm kabul edilmez.</p>
               <ul className="formlar">
                 {veri.formlar.map((f) => (
                   <li key={f.tur}>
-                    <a className="ikincil kucuk" href={f.adres} download aria-label={`${f.tur} formunu indir`}>{f.tur} indir</a>
+                    <a className="ikincil kucuk" href={f.adres} download aria-label={`${f.tur} formunu indir`}><Simge ad="indir" boyut={16} />{f.tur}</a>
                     <div>
                       <div>{f.aciklama}</div>
                       {surum(f) && <div className="soluk kucuk-yazi">{surum(f)}</div>}
@@ -93,7 +95,7 @@ export function Portal() {
 
             <section className="kart" aria-labelledby="portal-soru">
               <h2 id="portal-soru">Sorun mu var?</h2>
-              <p>Staj kurallarıyla ilgili soruları chatbot cevaplar; cevabın hangi bölümden geldiğini gösterir.</p>
+              <p>Staj kurallarıyla ilgili sorularınızı soru asistanı cevaplar; cevabın hangi bölümden geldiğini gösterir.</p>
               <Bag className="ikincil" href={ADRESLER.soruSor}>Soru sor</Bag>
             </section>
           </div>

@@ -2,8 +2,13 @@
 // Belge yüklenince sunucu belgede yazanları girilen bilgilerle karşılaştırır; ekran okuma bitene kadar kendini
 // yeniler. Tutmayan alanda iki yol vardır: yeni belge yüklemek ya da "Formumda doğru yazıyor, yanlış okunmuş"
 // demek (komisyona işaretli gider). Sistemden indirilmemiş eski belgelerde (form sürümü yok) eski düzeltme yolu kalır.
-import { useId, useState, type ChangeEvent, type DragEvent, type FormEvent } from "react";
+import { useId, useState, type ChangeEvent, type FormEvent } from "react";
 import { belgeAdresi, belgeYukle, duzeltmeYap, yanlisOkunmus, type Basvuru, type BelgeBilgisi, type Kontrol } from "../api";
+import { suankiAdim } from "../adimlar";
+import { DosyaYukleme } from "../bilesenler/DosyaYukleme";
+import { DugmeBag } from "../bilesenler/Dugme";
+import { Simge } from "../bilesenler/Simge";
+import { useTost } from "../bilesenler/Tost";
 import { gunSaat, okunur } from "../bicim";
 import { BELGE_ADI, belgeHali, belgeSorunlari, genelSorunlar, OGRENCIDE, type BelgeTuru } from "../durum";
 import { useBasvuru } from "../kancalar";
@@ -33,30 +38,10 @@ function DosyaSec({ yazi, yukle, ana = false, devre = false }: { yazi: string; y
   }
   return (
     <label className={`${ana ? "dugme" : "ikincil"} dosya-sec`} aria-disabled={devre || undefined}>
+      <Simge ad="yukle" boyut={18} />
       {yazi}
       <input type="file" accept={KABUL} onChange={sec} disabled={devre} />
     </label>
-  );
-}
-
-function Birakma({ tur, yukle, devre }: { tur: BelgeTuru; yukle: Yukleyici; devre: boolean }) {
-  const [uzerinde, setUzerinde] = useState(false);
-  function birak(e: DragEvent) {
-    e.preventDefault();
-    setUzerinde(false);
-    const dosya = e.dataTransfer.files?.[0];
-    if (dosya && !devre) void yukle(dosya);
-  }
-  return (
-    <div
-      className={`birakma${uzerinde ? " uzerinde" : ""}`}
-      onDragOver={(e) => { e.preventDefault(); setUzerinde(true); }}
-      onDragLeave={() => setUzerinde(false)}
-      onDrop={birak}
-    >
-      <span className="soluk">İmzalı ve kaşeli formu buraya sürükle ya da</span>
-      <DosyaSec yazi={`${tur} dosyası seç`} yukle={yukle} ana devre={devre} />
-    </div>
   );
 }
 
@@ -86,8 +71,8 @@ function YanlisOkunmus({ basvuru, tur, kontrol, koy, kapat }: {
   return (
     <div className="duzeltme">
       <p>
-        Formunda doğru yazıyorsa okuma hatalıdır. Doğrusunu yaz; bu bilgi <b>hocana işaretli gider</b> ve
-        hocan yüklediğin belgeye bakarak kontrol eder.
+        Formunuzda doğru yazıyorsa okuma hatalıdır. Doğrusunu yazın; bu bilgi <b>komisyona işaretli gider</b> ve
+        komisyon yüklediğiniz belgeye bakarak kontrol eder.
       </p>
       {alanlar.map((a) => {
         const isaret = belge.isaretler?.[a.alan];
@@ -109,7 +94,7 @@ function YanlisOkunmus({ basvuru, tur, kontrol, koy, kapat }: {
         return (
           <form key={a.alan} onSubmit={gonder} className="dikey">
             <label htmlFor={girdi}>
-              {a.etiket}: formunda yazan
+              {a.etiket}: formunuzda yazan
               <span className="okunan">Okunan: {okunan ? okunur(a.alan, okunan) : "boş"}</span>
             </label>
             <div className="dugmeler">
@@ -179,8 +164,8 @@ function Karsilastirma({ basvuru, tur, kontrol, koy, devre }: {
         );
       })}
       <p className="ipucu">
-        "Yanlış okunmuş" dersen bilgi komisyona işaretli gider; komisyon belgene bakarak karar verir. Sistemdeki bilgi
-        yanlışsa <Bag href={ADRESLER.formlar}>Formlar</Bag> ekranında düzeltip formu yeniden indir.
+        "Yanlış okunmuş" derseniz bilgi komisyona işaretli gider; komisyon belgenize bakarak karar verir. Sistemdeki bilgi
+        yanlışsa <Bag href={ADRESLER.formlar}>Formlar</Bag> ekranında düzeltip formu yeniden indirin.
       </p>
       {hata && <p className="hata-yazi" role="alert">{hata}</p>}
     </div>
@@ -194,7 +179,7 @@ function Sorun({ basvuru, tur, kontrol, yukle, koy, devre }: {
   const alanlar = kontrol.alanlar.filter((a) => a.belge === tur);
   const belge = basvuru.belgeler[tur];
   const dogrulama = !!belge?.dogrulama;
-  const baslik = kontrol.no === 58 ? "Yüklediğin belge güncel form değil"
+  const baslik = kontrol.no === 58 ? "Yüklediğiniz belge güncel form değil"
     : alanlar.length ? alanlar.map((a) => a.etiket).join(", ") : kontrol.aciklama;
   // Sistemde doldurulan formda bilgiler belgeden düzeltilmez; yalnızca imza ve kaşe için "formumda var" denir
   const yalnizIsaret = alanlar.length > 0 && alanlar.every((a) => belge?.isaretler?.[a.alan]);
@@ -244,7 +229,7 @@ function OkunanBilgiler({ basvuru, tur, belge, koy, devre }: {
       <dt>{a.etiket}</dt>
       <dd className={BOLUNMEZ.has(k) ? "bolunmez" : undefined}>
         {a.deger ? okunur(k, a.deger) : <span className="soluk">Boş</span>}
-        {a.duzeltildi && <span className="rozet uyari kenar">Düzelttin</span>}
+        {a.duzeltildi && <span className="rozet uyari kenar">Düzelttiniz</span>}
       </dd>
     </div>
   );
@@ -262,14 +247,14 @@ function OkunanBilgiler({ basvuru, tur, belge, koy, devre }: {
   return (
     <>
       {duzeltilen.length > 0 && (
-        <Kutu renk="uyari" baslik={belge.dogrulama ? "\"Yanlış okunmuş\" dediğin bilgiler komisyona işaretli gidecek"
-          : "Düzelttiğin bilgiler hocana işaretli gidecek"}>
+        <Kutu renk="uyari" baslik={belge.dogrulama ? "\"Yanlış okunmuş\" dediğiniz bilgiler komisyona işaretli gidecek"
+          : "Düzelttiğiniz bilgiler komisyona işaretli gidecek"}>
           <ul>
             {duzeltilen.map(([k, a]) => (
               <li key={k}>
                 {belge.dogrulama && belge.alanlar?.[k]?.itiraz
                   ? `${a.etiket}: sistemde "${a.deger ? okunur(k, a.deger) : "boş"}", belgede okunan "${a.okunan ? okunur(k, a.okunan) : "net değil"}"`
-                  : `${a.etiket}: okunan "${a.okunan || "boş"}", senin yazdığın "${a.deger === "var" ? "Formumda var" : a.deger}"`}{" "}
+                  : `${a.etiket}: okunan "${a.okunan || "boş"}", sizin yazdığınız "${a.deger === "var" ? "Formumda var" : a.deger}"`}{" "}
                 {!devre && <button type="button" className="baglanti" onClick={() => geriAl(k)}>Geri al</button>}
               </li>
             ))}
@@ -291,7 +276,9 @@ function BelgeKarti({ basvuru, tur, koy, yenile, kilitli }: {
   basvuru: Basvuru; tur: BelgeTuru; koy: (b: Basvuru) => void; yenile: () => Promise<void>; kilitli: boolean;
 }) {
   const [yukleniyor, setYukleniyor] = useState(false);
+  const [ilerleme, setIlerleme] = useState<number | null>(null);
   const [hata, setHata] = useState("");
+  const tost = useTost();
   const hal = belgeHali(basvuru, tur);
   const belge = basvuru.belgeler[tur];
   const baslikId = useId();
@@ -303,17 +290,20 @@ function BelgeKarti({ basvuru, tur, koy, yenile, kilitli }: {
   async function yukle(dosya: File) {
     setHata("");
     if (!UYGUN.test(dosya.name)) {
-      setHata("Bu dosya türü yüklenemez. Yalnızca PDF, JPG ya da PNG yükleyebilirsin.");
+      setHata("Bu dosya türü yüklenemez. Yalnızca PDF, JPG ya da PNG yükleyebilirsiniz.");
       return;
     }
     setYukleniyor(true);
+    setIlerleme(0);
     try {
-      await belgeYukle(basvuru.id, tur, dosya);
+      await belgeYukle(basvuru.id, tur, dosya, setIlerleme);
+      tost(`${tur} yüklendi; belgeniz kontrol ediliyor.`, "bilgi");
       await yenile();
     } catch (e) {
       setHata((e as Error).message);
     } finally {
       setYukleniyor(false);
+      setIlerleme(null);
     }
   }
 
@@ -325,7 +315,6 @@ function BelgeKarti({ basvuru, tur, koy, yenile, kilitli }: {
       </div>
 
       {hata && <Kutu renk="hata" baslik="Dosya yüklenemedi">{hata}</Kutu>}
-      {yukleniyor && <Kutu renk="bilgi">Dosyan gönderiliyor…</Kutu>}
 
       {hal.tur === "gerekmiyor" && <p className="soluk">{hal.aciklama}</p>}
 
@@ -333,29 +322,46 @@ function BelgeKarti({ basvuru, tur, koy, yenile, kilitli }: {
         <>
           <p className="soluk">
             {tur === "EK-2"
-              ? "EK-1'de ücret aldığını yazdığın için bu form da gerekiyor."
-              : "Formlar ekranında doldurup indirdiğin formu yazdır, işyerine imzalatıp kaşelet ve yükle. Taratılmış PDF ya da net bir fotoğraf olabilir."}
+              ? "EK-1'de ücret aldığınızı yazdığınız için bu form da gerekiyor."
+              : "Formlar ekranında doldurup indirdiğiniz formu yazdırın, işyerine imzalatıp kaşeletin ve yükleyin."}
           </p>
-          {!kilitli && formHazir && <Birakma tur={tur} yukle={yukle} devre={devre} />}
+          {!kilitli && formHazir && (
+            <DosyaYukleme
+              etiket={`${tur} dosyası seç`}
+              aciklama="İmzalı ve kaşeli form · PDF, JPG ya da PNG · taratılmış belge ya da net bir fotoğraf"
+              ilerleme={ilerleme}
+              mesgul={yukleniyor}
+              devreDisi={devre}
+              onSec={(d) => void yukle(d)}
+            />
+          )}
         </>
       )}
 
       {!kilitli && !formHazir && hal.tur !== "gerekmiyor" && (
         <Kutu renk={form?.yeniden_indirilmeli ? "uyari" : "bilgi"}
-          baslik={form?.yeniden_indirilmeli ? "Bilgiler değişti, formu yeniden indirip imzalatman gerekiyor" : `Önce ${form?.tur ?? tur} formunu doldurup indir`}
+          baslik={form?.yeniden_indirilmeli ? "Bilgiler değişti; formu yeniden indirip imzalatmanız gerekiyor" : `Önce ${form?.tur ?? tur} formunu doldurup indirin`}
           sag={<Bag className="dugme" href={ADRESLER.formlar}>{form?.indirildi ? "Formu yeniden indir" : "Formu doldur"}</Bag>}>
           <p>
             {form?.yeniden_indirilmeli
-              ? "Formdaki bilgiler indirdiğinden sonra değişti. Güncel formu indirip imzalatarak yükle."
-              : "Bilgilerini sistemde yazarsın, sistem resmi formu doldurur. İndirdiğin formu imzalatıp kaşelettikten sonra buraya yüklersin."}
+              ? "Formdaki bilgiler indirdiğinizden sonra değişti. Güncel formu indirip imzalatarak yükleyin."
+              : "Bilgilerinizi sistemde yazarsınız, sistem resmî formu doldurur. İndirdiğiniz formu imzalatıp kaşelettikten sonra buraya yüklersiniz."}
           </p>
         </Kutu>
       )}
 
       {hal.tur === "okunuyor" && (
-        <Kutu renk="bilgi" baslik="Belgen okunuyor">
-          <p>Birkaç saniye içinde sonuç burada görünecek; sayfayı yenilemene gerek yok.</p>
-        </Kutu>
+        <div className="dikey" role="status" aria-live="polite">
+          <Kutu renk="bilgi" baslik="Belgeniz kontrol ediliyor">
+            <p>Belgede yazanlar sistemdeki bilgilerinizle karşılaştırılıyor. Birkaç saniye içinde sonuç burada görünecek; sayfayı yenilemenize gerek yok.</p>
+          </Kutu>
+          <div className="iskelet-kart" aria-hidden="true">
+            <span className="iskelet iskelet-baslik" />
+            <span className="iskelet" style={{ width: "85%" }} />
+            <span className="iskelet" style={{ width: "70%" }} />
+            <span className="iskelet" style={{ width: "55%" }} />
+          </div>
+        </div>
       )}
 
       {hal.tur === "bekliyor" && (
@@ -372,7 +378,7 @@ function BelgeKarti({ basvuru, tur, koy, yenile, kilitli }: {
           ) : (
             <p>Belge okunamadı.</p>
           )}
-          <p>Formun tamamı görünecek şekilde, net ve düz bir tarama ya da fotoğraf yükle.</p>
+          <p>Formun tamamı görünecek şekilde, net ve düz bir tarama ya da fotoğraf yükleyin.</p>
         </Kutu>
       )}
 
@@ -387,7 +393,7 @@ function BelgeKarti({ basvuru, tur, koy, yenile, kilitli }: {
       {belge && (
         <div className="belge-alti">
           <span>{belge.ad ?? tur}, {gunSaat(belge.yukleme)}</span>
-          <a href={belgeAdresi(belge.id)} target="_blank" rel="noopener">Yüklediğin belgeyi aç</a>
+          <a href={belgeAdresi(belge.id)} target="_blank" rel="noopener">Yüklediğiniz belgeyi açın</a>
         </div>
       )}
 
@@ -403,13 +409,13 @@ function BelgeKarti({ basvuru, tur, koy, yenile, kilitli }: {
 export function Belgeler() {
   const { basvuru, yukleniyor, hata, yenile, koy } = useBasvuru();
   if (yukleniyor) return <Yukleniyor />;
-  if (hata) return <Kutu renk="hata" baslik="Başvurun yüklenemedi">{hata}</Kutu>;
+  if (hata) return <Kutu renk="hata" baslik="Başvurunuz yüklenemedi">{hata}</Kutu>;
   if (!basvuru) {
     return (
       <>
-        <SayfaBasi baslik="EK-1 ve EK-2 formlarını yükle" />
-        <Kutu renk="bilgi" baslik="Önce staj günlerini seç" sag={<Bag className="dugme" href={ADRESLER.gunler}>Staj günlerini seç</Bag>}>
-          <p>Belge yükleyebilmek için önce başvurunu başlatman gerekiyor.</p>
+        <SayfaBasi baslik="İmzalı formları yükleyin" ust="Adım 3 / 7" />
+        <Kutu renk="bilgi" baslik="Önce staj günlerinizi seçin" sag={<Bag className="dugme" href={ADRESLER.gunler}>Staj günlerini seç</Bag>}>
+          <p>Belge yükleyebilmek için önce başvurunuzu başlatmanız gerekiyor.</p>
         </Kutu>
       </>
     );
@@ -420,17 +426,17 @@ export function Belgeler() {
 
   return (
     <>
-      <SayfaBasi baslik="EK-1 ve EK-2 formlarını yükle">
-        Formlar ekranında doldurup indirdiğin, imzalı ve kaşeli formu yükle. Belge yüklenince sistemde yazdıklarınla
-        karşılaştırılır; tutmayan bir şey varsa burada görürsün.
+      <SayfaBasi baslik="İmzalı formları yükleyin" ust={`Adım ${Math.min(Math.max(suankiAdim(basvuru), 3), 7)} / 7`}>
+        Formlar ekranında doldurup indirdiğiniz, imzalı ve kaşeli formu yükleyin. Belge yüklenince sistemde
+        yazdıklarınızla karşılaştırılır; tutmayan bir şey varsa burada görürsünüz.
       </SayfaBasi>
       {kilitli && (
-        <Kutu renk="uyari" baslik="Başvurun kilitli">
-          <p>Başvurunu gönderdin; belgeleri artık değiştiremezsin.</p>
+        <Kutu renk="uyari" baslik="Başvurunuz kilitli">
+          <p>Başvurunuzu gönderdiniz; belgeleri artık değiştiremezsiniz.</p>
         </Kutu>
       )}
       {genel.map((k) => (
-        <Kutu key={k.no} renk="uyari" baslik="Başvurun şu an gönderilemez">
+        <Kutu key={k.no} renk="uyari" baslik="Başvurunuz şu an gönderilemez">
           <p>{k.mesaj ?? k.aciklama}</p>
         </Kutu>
       ))}
@@ -448,7 +454,12 @@ export function Belgeler() {
       )}
       <div className="alt-cubuk">
         <p className="soluk">EK-1 ve EK-2 tamamlanınca EK-3 onayı açılır.</p>
-        <Bag className="ikincil" href={ADRESLER.anaSayfa}>Ana sayfaya dön</Bag>
+        <div className="dugmeler">
+          <DugmeBag tur="ikincil" href={ADRESLER.anaSayfa} simge="geri">Ana sayfaya dön</DugmeBag>
+          {belgeHali(basvuru, "EK-1").tur === "tamam" && ["tamam", "gerekmiyor"].includes(belgeHali(basvuru, "EK-2").tur) && !kilitli && (
+            <DugmeBag href={ADRESLER.ek3} sagSimge="ileri">EK-3'e geç</DugmeBag>
+          )}
+        </div>
       </div>
     </>
   );

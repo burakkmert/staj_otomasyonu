@@ -96,7 +96,7 @@ export function StajGunleri() {
     setKayitHatasi("");
     setKaydediliyor(true);
     if (sebepGerekli && !sebep.trim()) {
-      setKayitHatasi("Staj pazartesi başlamıyor. Sebebini yazman gerekiyor; kararı komisyon verir.");
+      setKayitHatasi("Staj pazartesi başlamıyor. Sebebini yazmanız gerekiyor; kararı komisyon verir.");
       setKaydediliyor(false);
       return;
     }
@@ -114,23 +114,23 @@ export function StajGunleri() {
 
   return (
     <>
-      <SayfaBasi baslik="Staj günlerini seç">
-        Bitiş gününü sistem hesaplar. EK-1 formuna buradaki tarihleri yaz, sonra işyerine imzalat.
+      <SayfaBasi baslik="Staj günlerinizi seçin" ust="Adım 1 / 7">
+        Başlangıç gününü seçin; bitiş gününü sistem hesaplar ve formlarınıza kendisi yazar.
       </SayfaBasi>
       {donemHatasi && <Kutu renk="hata" baslik="Staj günleri seçilemiyor">{donemHatasi}</Kutu>}
       {kilitli && (
-        <Kutu renk="uyari" baslik="Başvurun kilitli">
-          <p>Başvurunu gönderdin; staj günlerini artık değiştiremezsin. Değişiklik gerekiyorsa hocanla görüş.</p>
+        <Kutu renk="uyari" baslik="Başvurunuz kilitli">
+          <p>Başvurunuzu gönderdiniz; staj günlerini artık değiştiremezsiniz. Değişiklik gerekiyorsa komisyonla görüşün.</p>
         </Kutu>
       )}
       {donem && !donem.acik && !kilitli && (
         <Kutu renk="uyari" baslik="Başvuru dönemi kapalı">
-          <p>Günlerini seçip belgelerini hazırlayabilirsin ama dönem açık değilken başvurunu gönderemezsin.</p>
+          <p>Günlerinizi seçip belgelerinizi hazırlayabilirsiniz ancak dönem açık değilken başvurunuzu gönderemezsiniz.</p>
         </Kutu>
       )}
       <div className="iki-sutun">
         <section className="kart esit" aria-labelledby="secim-baslik">
-          <h2 id="secim-baslik" className="gorunmez">Seçimlerin</h2>
+          <h2 id="secim-baslik">Staj seçimi</h2>
           <div className="secim-ikili">
             <label>
               Staj türü
@@ -143,7 +143,7 @@ export function StajGunleri() {
               </select>
             </label>
             <label>
-              Kaçıncı stajın
+              Kaçıncı stajınız
               <select value={kacinci} disabled={kilitli} onChange={(e) => setKacinci(Number(e.target.value))}>
                 {Array.from({ length: donem?.zorunlu_staj_sayisi ?? 2 }, (_, i) => (
                   <option key={i + 1} value={i + 1}>{i + 1}. staj</option>
@@ -170,13 +170,13 @@ export function StajGunleri() {
             ) : (
               <p className="ipucu">Bu dönem için seçilebilecek pazartesi bulunamadı.</p>
             )}
-            <p className="ipucu">Yaz stajı pazartesi başlar. Başka bir iş günü seçersen sebebini yazarsın; kararı komisyon verir.</p>
+            <p className="ipucu">Yaz stajı pazartesi başlar. Başka bir iş günü seçerseniz sebebini yazarsınız; kararı komisyon verir.</p>
             {!baskaGun ? (
               <button type="button" className="ikincil" onClick={() => setBaskaGun(true)}>Başka bir gün seç</button>
             ) : (
               <div className="dikey">
                 <label>
-                  İstediğin başlangıç günü
+                  İstediğiniz başlangıç günü
                   <input
                     type="date"
                     value={baslangic}
@@ -187,7 +187,7 @@ export function StajGunleri() {
                 {sebepGerekli && (
                   <>
                     <Kutu renk="uyari" baslik="Staj pazartesi başlamıyor">
-                      <p>Sebebini yazman gerekiyor. Komisyon başvurunu incelerken sebebini görür ve karar verir.</p>
+                      <p>Sebebini yazmanız gerekiyor. Komisyon başvurunuzu incelerken sebebini görür ve karar verir.</p>
                     </Kutu>
                     <label>
                       Pazartesi başlamama sebebi (zorunlu)
@@ -213,7 +213,7 @@ export function StajGunleri() {
             <input type="checkbox" checked={cumartesi} disabled={kilitli} onChange={(e) => setCumartesi(e.target.checked)} />
             <span>
               İşyerim cumartesi de çalışıyor
-              <small>İşaretlersen cumartesiler de iş günü sayılır.</small>
+              <small>İşaretlerseniz cumartesiler de iş günü sayılır.</small>
             </span>
           </label>
         </section>
@@ -234,7 +234,7 @@ export function StajGunleri() {
           ) : onizleme.gunler ? (
             <>
               <div>
-                <div id="son-gun-baslik" className="son-gun-baslik">Stajın son günü</div>
+                <div id="son-gun-baslik" className="son-gun-baslik">Stajınızın son günü</div>
                 <div className="son-gun">{gunAyHafta(onizleme.gunler.bitis)}</div>
                 <div className="soluk">{tamTarih(onizleme.gunler.baslangic)} başlangıç</div>
               </div>
@@ -245,13 +245,13 @@ export function StajGunleri() {
               </p>
             </>
           ) : (
-            <h2 id="son-gun-baslik" className="son-gun-baslik">Başlangıç günü seçince bitiş burada görünür.</h2>
+            <h2 id="son-gun-baslik" className="son-gun-baslik">Başlangıç gününü seçtiğinizde bitiş günü burada görünür.</h2>
           )}
           {gecBasvuru && onizleme.gunler && (
             <Kutu renk="uyari" baslik="Stajınız geçersiz sayılabilir">
               <p>
-                EK-1 staj başlangıcından en az {donem!.en_az_gun_once} gün önce yüklenmeli. Başvurunu yine de
-                gönderebilirsin; başvurun komisyona işaretli gider ve kararı komisyon verir.
+                EK-1 staj başlangıcından en az {donem!.en_az_gun_once} gün önce yüklenmelidir. Başvurunuzu yine de
+                gönderebilirsiniz; başvurunuz komisyona işaretli gider ve kararı komisyon verir.
               </p>
             </Kutu>
           )}

@@ -5,7 +5,7 @@ import { SayfaBasi } from "../ortak";
 export function BizeUlasin() {
   return (
     <>
-      <SayfaBasi baslik="Bize ulaşın">Staj komisyonuna e-postayla yazabilir ya da odamıza gelebilirsin.</SayfaBasi>
+      <SayfaBasi baslik="Bize ulaşın">Staj komisyonuna e-postayla yazabilir ya da odamıza gelebilirsiniz.</SayfaBasi>
       <div className="kart">
         <dl className="ozet">
           <div>

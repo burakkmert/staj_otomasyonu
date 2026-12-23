@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useId, useState, type FormEvent } from "react";
 import { sorularim, soruSor, type Kullanici, type Soru, type SoruCevabi, type SoruKaynagi } from "../api";
 import { gunSaat } from "../bicim";
+import { BosDurum } from "../bilesenler/BosDurum";
 import { Kutu, Rozet, SayfaBasi } from "../ortak";
 import { ADRESLER, Bag } from "../yonlendirme";
 
@@ -23,10 +24,10 @@ function Cevap({ s }: { s: SoruCevabi }) {
     );
   }
   return (
-    <Kutu renk="bilgi" baslik={s.mesaj ?? "Sorunuz hocaya iletildi."}>
+    <Kutu renk="bilgi" baslik={s.mesaj ?? "Sorunuz komisyona iletildi."}>
       {s.girisli
-        ? "Kaynaklarda bu sorunun cevabı yok. Komisyon başkanı cevaplayınca \"Sorularım\" bölümünde görürsün."
-        : "Kaynaklarda bu sorunun cevabı yok. Giriş yaparak sorarsan hocanın cevabını \"Sorularım\" bölümünde görürsün."}
+        ? "Kaynaklarda bu sorunun cevabı yok. Komisyon başkanı cevaplayınca \"Sorularım\" bölümünde görürsünüz."
+        : "Kaynaklarda bu sorunun cevabı yok. Giriş yaparak sorarsanız komisyonun cevabını \"Sorularım\" bölümünde görürsünüz."}
     </Kutu>
   );
 }
@@ -42,7 +43,7 @@ export function SoruKutusu({ soruldu, kisa = false }: { soruldu?: () => void; ki
   async function gonder(e: FormEvent) {
     e.preventDefault();
     if (!soru.trim()) {
-      setHata("Sorunu yaz.");
+      setHata("Sorunuzu yazın.");
       return;
     }
     setBekle(true);
@@ -61,12 +62,12 @@ export function SoruKutusu({ soruldu, kisa = false }: { soruldu?: () => void; ki
   return (
     <div className="dikey">
       <form className="dikey" onSubmit={gonder}>
-        <label htmlFor={`${kimlik}-soru`}>Sorun</label>
+        <label htmlFor={`${kimlik}-soru`}>Sorunuz</label>
         <textarea id={`${kimlik}-soru`} rows={kisa ? 3 : 4} maxLength={SORU_EN_UZUN} value={soru}
           aria-describedby={`${kimlik}-ipucu`} onChange={(e) => setSoru(e.target.value)} />
         <div className="alt-cubuk">
           <span id={`${kimlik}-ipucu`} className="ipucu">
-            {soru.length}/{SORU_EN_UZUN} karakter. TC kimlik no, telefon gibi kişisel bilgi yazma.
+            {soru.length}/{SORU_EN_UZUN} karakter. T.C. kimlik no, telefon gibi kişisel bilgi yazmayın.
           </span>
           <button type="submit" className="dugme" disabled={bekle}>{bekle ? "Cevap aranıyor…" : "Sor"}</button>
         </div>
@@ -97,8 +98,8 @@ export function SoruSor({ kullanici }: { kullanici: Kullanici | null }) {
   return (
     <>
       <SayfaBasi baslik="Soru sor">
-        Staj kurallarıyla ilgili sorunu yaz. Cevap komisyonun yayımladığı kurallardan ve duyurulardan gelir,
-        hangi bölümden geldiği yazar. Kaynakta cevap yoksa sorun komisyon başkanına iletilir.
+        Staj kurallarıyla ilgili sorunuzu yazın. Cevap komisyonun yayımladığı kurallardan ve duyurulardan gelir,
+        hangi bölümden geldiği yazar. Kaynakta cevap yoksa sorunuz komisyon başkanına iletilir.
       </SayfaBasi>
       <div className="iki-sutun">
         <section className="kart genis" aria-label="Soru sor">
@@ -108,12 +109,12 @@ export function SoruSor({ kullanici }: { kullanici: Kullanici | null }) {
           <h2 id="sorularim">Sorularım</h2>
           {!kullanici ? (
             <p className="soluk">
-              Hocanın cevapladığı sorularını görmek için <Bag href={`${ADRESLER.giris}?sonra=${ADRESLER.soruSor}`}>giriş yap</Bag>.
+              Komisyonun cevapladığı sorularınızı görmek için <Bag href={`${ADRESLER.giris}?sonra=${ADRESLER.soruSor}`}>giriş yapın</Bag>.
             </p>
           ) : benim.hata ? (
             <Kutu renk="hata">{benim.hata}</Kutu>
           ) : benim.liste && benim.liste.length === 0 ? (
-            <p className="soluk">Henüz soru sormadın.</p>
+            <BosDurum baslik="Henüz soru sormadınız.">Sorduğunuz sorular ve cevapları burada listelenir.</BosDurum>
           ) : (
             <ul className="sorular">
               {benim.liste?.map((s) => (

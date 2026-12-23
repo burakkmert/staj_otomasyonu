@@ -5,52 +5,68 @@ import { gunSaat, okunur, tamTarih, tamTarihGun } from "../bicim";
 import { OGRENCIDE } from "../durum";
 import { useBasvuru } from "../kancalar";
 import { belgeAdresi, geriCek, talepAc, type Basvuru } from "../api";
+import { ogrenciAdimlari } from "../adimlar";
+import { AdimCubugu } from "../bilesenler/AdimCubugu";
+import { Dugme, DugmeBag } from "../bilesenler/Dugme";
+import { Kart } from "../bilesenler/Kart";
+import { OnayPenceresi } from "../bilesenler/OnayPenceresi";
+import { Simge } from "../bilesenler/Simge";
+import { useTost } from "../bilesenler/Tost";
 import { Kutu, Rozet, SayfaBasi, Yukleniyor } from "../ortak";
 import { ADRESLER, Bag } from "../yonlendirme";
 
 const DURUM_ACIKLAMASI: Record<string, string> = {
-  komisyonda: "Başvurun hocanda. İnceleyip onaylayınca ya da düzeltme isteyince ana sayfanda görürsün.",
-  duzeltme_istendi: "Hocan bir düzeltme istedi. Ana sayfadan neyin düzeltileceğine bakabilirsin.",
-  onaylandi: "Başvurun onaylandı. Listen staj bürosuna gönderilecek.",
-  buroda: "Başvurun onaylandı ve staj bürosuna iletildi. Büro SGK girişini yapınca durumun \"Stajda\" olur.",
-  stajda: "SGK girişin yapıldı. İyi stajlar!",
-  reddedildi: "Başvurun reddedildi.",
+  komisyonda: "Başvurunuz komisyonda. İnceleyip onaylayınca ya da düzeltme isteyince ana sayfanızda görürsünüz.",
+  duzeltme_istendi: "Komisyon bir düzeltme istedi. Ana sayfadan neyin düzeltileceğine bakabilirsiniz.",
+  onaylandi: "Başvurunuz onaylandı. Listeniz staj bürosuna gönderilecek.",
+  buroda: "Başvurunuz onaylandı ve staj bürosuna iletildi. Büro SGK girişini yapınca durumunuz \"Stajda\" olur.",
+  stajda: "SGK girişiniz yapıldı. İyi stajlar dileriz.",
+  reddedildi: "Başvurunuz reddedildi.",
 };
 
 /** Gönderilen başvuruyu komisyon "İncelemeye aldım" diyene kadar geri çekme. */
 function GeriCek({ b, koy }: { b: Basvuru; koy: (b: Basvuru) => void }) {
   const [soruyor, setSoruyor] = useState(false);
+  const [bekle, setBekle] = useState(false);
   const [hata, setHata] = useState("");
+  const tost = useTost();
   if (b.durum !== "komisyonda") return null;
   if (!b.geri_cekilebilir) {
     return (
-      <Kutu renk="bilgi" baslik="Komisyon başvurunu inceliyor">
-        <p>Başvurun incelemeye alındı ve kilitlendi; artık geri çekemezsin.</p>
+      <Kutu renk="bilgi" baslik="Komisyon başvurunuzu inceliyor">
+        <p>Başvurunuz incelemeye alındı ve kilitlendi; artık geri çekemezsiniz.</p>
       </Kutu>
     );
   }
   async function cek() {
     setHata("");
+    setBekle(true);
     try {
       koy(await geriCek(b.id));
+      tost("Başvurunuz geri çekildi; düzeltip yeniden gönderebilirsiniz.");
+      setSoruyor(false);
     } catch (e) {
       setHata((e as Error).message);
+    } finally {
+      setBekle(false);
     }
   }
   return (
-    <section className="kart" aria-labelledby="geri-cek-baslik">
-      <h2 id="geri-cek-baslik">Başvuruyu geri çek</h2>
-      <p>Komisyon incelemeye alana kadar başvurunu geri çekip düzeltebilir, sonra yeniden gönderebilirsin.</p>
+    <Kart baslik="Başvuruyu geri çek" aciklama="Komisyon incelemeye alana kadar başvurunuzu geri çekip düzeltebilir, sonra yeniden gönderebilirsiniz.">
       {hata && <Kutu renk="hata">{hata}</Kutu>}
-      {soruyor ? (
-        <div className="dugmeler">
-          <button type="button" className="dugme kucuk" onClick={() => void cek()}>Evet, geri çek</button>
-          <button type="button" className="ikincil kucuk" onClick={() => setSoruyor(false)}>Vazgeç</button>
-        </div>
-      ) : (
-        <button type="button" className="ikincil kucuk" onClick={() => setSoruyor(true)}>Başvuruyu geri çek</button>
-      )}
-    </section>
+      <Dugme tur="ikincil" simge="geri" onClick={() => setSoruyor(true)}>Başvuruyu geri çek</Dugme>
+      <OnayPenceresi
+        acik={soruyor}
+        baslik="Başvurunuz geri çekilsin mi?"
+        onayYazisi="Evet, geri çek"
+        tehlikeli
+        yukleniyor={bekle}
+        onOnay={() => void cek()}
+        onVazgec={() => setSoruyor(false)}
+      >
+        <p>Başvurunuz komisyondan alınır ve yeniden düzenleyebilirsiniz. Göndermek için EK-3'ü yeniden onaylamanız gerekebilir.</p>
+      </OnayPenceresi>
+    </Kart>
   );
 }
 
@@ -67,7 +83,7 @@ function Talepler({ b, koy }: { b: Basvuru; koy: (b: Basvuru) => void }) {
     if (!tur) return;
     setHata("");
     if (!sebep.trim()) {
-      setHata("Sebebini yazman gerekiyor.");
+      setHata("Sebebini yazmanız gerekiyor.");
       return;
     }
     try {
@@ -89,7 +105,7 @@ function Talepler({ b, koy }: { b: Basvuru; koy: (b: Basvuru) => void }) {
             <li key={t.id}>
               <strong>{t.tur_metni}</strong>{t.yeni_baslangic && ` (yeni başlangıç ${tamTarih(t.yeni_baslangic)})`}{" "}
               <Rozet renk={t.durum === "kabul" ? "tamam" : t.durum === "ret" ? "hata" : "bilgi"}>{t.durum_metni}</Rozet>
-              <div className="ipucu">Sebebin: {t.sebep}</div>
+              <div className="ipucu">Sebebiniz: {t.sebep}</div>
               {t.karar_notu && <div className="ipucu">Komisyonun notu: {t.karar_notu}</div>}
             </li>
           ))}
@@ -116,7 +132,7 @@ function Talepler({ b, koy }: { b: Basvuru; koy: (b: Basvuru) => void }) {
           </form>
         ) : (
           <>
-            <p>Stajını iptal etmen ya da tarihini değiştirmen gerekirse sebebini yazarak komisyondan iste.</p>
+            <p>Stajınızı iptal etmeniz ya da tarihini değiştirmeniz gerekirse sebebini yazarak komisyondan isteyin.</p>
             <div className="dugmeler">
               <button type="button" className="ikincil kucuk" onClick={() => setTur("iptal")}>İptal iste</button>
               <button type="button" className="ikincil kucuk" onClick={() => setTur("tarih")}>Tarih değişikliği iste</button>
@@ -131,14 +147,15 @@ function Talepler({ b, koy }: { b: Basvuru; koy: (b: Basvuru) => void }) {
 export function Sonuc() {
   const { basvuru, yukleniyor, hata, koy } = useBasvuru();
   if (yukleniyor) return <Yukleniyor />;
-  if (hata) return <Kutu renk="hata" baslik="Başvurun yüklenemedi">{hata}</Kutu>;
+  if (hata) return <Kutu renk="hata" baslik="Başvurunuz yüklenemedi">{hata}</Kutu>;
   if (!basvuru || OGRENCIDE.has(basvuru.durum) && basvuru.durum !== "duzeltme_istendi") {
     return (
       <>
-        <SayfaBasi baslik="Başvurunu henüz göndermedin" />
+        <SayfaBasi baslik="Başvurunuzu henüz göndermediniz" ust="Adım 5 / 7" />
         <Kutu renk="bilgi" sag={<Bag className="dugme" href={basvuru ? ADRESLER.ek3 : ADRESLER.gunler}>{basvuru ? "EK-3'e git" : "Yeni başvuru"}</Bag>}>
-          <p>Belgelerini yükleyip EK-3'ü onayladıktan sonra başvurunu gönderebilirsin.</p>
+          <p>Belgelerinizi yükleyip EK-3'ü onayladıktan sonra başvurunuzu gönderebilirsiniz.</p>
         </Kutu>
+        {basvuru && <Kart etiket="Başvuru adımları"><AdimCubugu adimlar={ogrenciAdimlari(basvuru)} /></Kart>}
       </>
     );
   }
@@ -150,16 +167,23 @@ export function Sonuc() {
   };
   return (
     <>
-      <section className="siradaki" aria-labelledby="sonuc-baslik">
-        <div>
-          <h1 id="sonuc-baslik">{b.durum === "komisyonda" ? "Başvurun gönderildi" : `Başvurun: ${b.durum_metni}`}</h1>
+      <SayfaBasi baslik="Başvurunuzun durumu" ust="Başvurum" sag={<Rozet renk={b.durum === "reddedildi" ? "hata" : b.durum === "komisyonda" ? "bilgi" : "tamam"}>{b.durum_metni}</Rozet>} />
+      <section className={`siradaki${b.durum === "reddedildi" ? " hata" : ""}`} aria-labelledby="sonuc-baslik">
+        <span className="siradaki-karo" aria-hidden="true">
+          <Simge ad={b.durum === "reddedildi" ? "hata" : b.durum === "komisyonda" ? "saat" : "tamam"} boyut={26} />
+        </span>
+        <div className="siradaki-govde">
+          <h2 id="sonuc-baslik">{b.durum === "komisyonda" ? "Başvurunuz gönderildi" : `Başvurunuz: ${b.durum_metni}`}</h2>
           <p>
-            {b.gonderim_zamani && `${gunSaat(b.gonderim_zamani)} tarihinde gönderdin. `}
+            {b.gonderim_zamani && `${gunSaat(b.gonderim_zamani)} tarihinde gönderdiniz. `}
             {DURUM_ACIKLAMASI[b.durum] ?? ""}
           </p>
         </div>
-        <Bag className="dugme" href={ADRESLER.anaSayfa}>Ana sayfaya dön</Bag>
+        <div className="siradaki-sag">
+          <DugmeBag tur="ikincil" href={ADRESLER.anaSayfa} simge="ana">Ana sayfaya dön</DugmeBag>
+        </div>
       </section>
+      <Kart etiket="Başvuru adımları"><AdimCubugu adimlar={ogrenciAdimlari(b)} /></Kart>
 
       <GeriCek b={b} koy={koy} />
       <Talepler b={b} koy={koy} />
@@ -167,38 +191,38 @@ export function Sonuc() {
       {b.imzali_ek1 && (
         <Kutu renk="tamam" baslik="Komisyonun imzaladığı EK-1 hazır"
           sag={<a className="dugme ikincil" href={belgeAdresi(b.imzali_ek1.id)} target="_blank" rel="noopener">İmzalı EK-1'i aç</a>}>
-          <p>Formunu işyerine verebilirsin.</p>
+          <p>Formunuzu işyerine verebilirsiniz.</p>
         </Kutu>
       )}
 
       {b.hoca_notu && (
         <Kutu renk={b.durum === "reddedildi" ? "hata" : "uyari"}
-          baslik={b.durum === "reddedildi" ? "Hocanın ret gerekçesi" : "Hocanın düzeltme isteği"}>
+          baslik={b.durum === "reddedildi" ? "Komisyonun ret gerekçesi" : "Komisyonun düzeltme isteği"}>
           <p>{b.hoca_notu}</p>
         </Kutu>
       )}
 
       {b.hocaya_isaretli && (
-        <Kutu renk="uyari" baslik="Başvurun hocana işaretli gitti">
+        <Kutu renk="uyari" baslik="Başvurunuz komisyona işaretli gitti">
           {b.duzeltilen_bilgiler.length > 0 ? (
             <>
-              <p>Düzelttiğin bilgiler, okunan halleriyle birlikte hocana gösterilir:</p>
+              <p>Düzelttiğiniz bilgiler, okunan hâlleriyle birlikte komisyona gösterilir:</p>
               <ul>
                 {b.duzeltilen_bilgiler.map((d) => (
                   <li key={`${d.belge}-${d.alan}`}>
-                    {etiket(d.belge, d.alan)}: okunan "{d.okunan ? okunur(d.alan, d.okunan) : "boş"}", senin yazdığın "{d.duzeltilen ? okunur(d.alan, d.duzeltilen) : "boş"}"
+                    {etiket(d.belge, d.alan)}: okunan "{d.okunan ? okunur(d.alan, d.okunan) : "boş"}", sizin yazdığınız "{d.duzeltilen ? okunur(d.alan, d.duzeltilen) : "boş"}"
                   </li>
                 ))}
               </ul>
             </>
           ) : (
-            <p>Başvurunda hocanın ayrıca bakması gereken maddeler var.</p>
+            <p>Başvurunuzda komisyonun ayrıca bakması gereken maddeler var.</p>
           )}
         </Kutu>
       )}
 
       <section className="kart" aria-labelledby="ozet-baslik">
-        <h2 id="ozet-baslik">Stajın</h2>
+        <h2 id="ozet-baslik">Staj bilgileri</h2>
         <dl className="ozet">
           <div><dt>Tür</dt><dd>Yaz stajı, {b.kacinci_staj}. staj</dd></div>
           <div><dt>Başlama ve bitiş</dt><dd>{tamTarih(b.baslangic)} – {tamTarih(b.bitis)}</dd></div>
