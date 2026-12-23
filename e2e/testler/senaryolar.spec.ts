@@ -1,8 +1,9 @@
-// Öğrencinin baştan sona başvurusu, örnek formlarla (ornek_formlar/beklenen.json).
+// Öğrencinin baştan sona başvurusu, örnek formlarla (ornek_formlar/beklenen.json). Öğrenci formu önce
+// sistemde doldurup indirir (formuIndir); yüklenen örnek, girilen bilgilerle karşılaştırılır.
 import { expect, test, type Page } from "@playwright/test";
 import {
-  bildirimTuru, bugunuAyarla, gunleriSec, girisYap, hocaGirisi, kart, onaylaVeGonder, postaBekle, postalar, telegramaYaz, telegramMesajlari,
-  yatayKaydirmaYok, yukle,
+  bildirimTuru, bugunuAyarla, ek1EkrandaDoldur, ek1Girdisi, formuIndir, girilenler, gunleriSec, girisYap, hocaGirisi, kart, onaylaVeGonder, postaBekle, postalar, telegramaYaz,
+  telegramMesajlari, yatayKaydirmaYok, yukle,
 } from "./yardimci";
 
 test.describe.configure({ mode: "serial" });
@@ -16,6 +17,10 @@ test.describe("01: hatasız, ücretsiz staj (telefon genişliğinde)", () => {
     await yatayKaydirmaYok(page);
 
     await gunleriSec(page, "5 Temmuz", false);
+    // Form indirilmeden yükleme alanı açılmaz, Formlar ekranına yönlendirilir
+    await expect(kart(page, "EK-1 kabul formu").getByRole("link", { name: "Formu doldur" })).toBeVisible();
+    await formuIndir(page, "EK-1_01_hatasiz_ucretsiz.pdf");
+    await page.reload();
 
     await yukle(page, "EK-1 kabul formu", "EK-1 dosyası seç", "EK-1_01_hatasiz_ucretsiz.pdf");
     // Okuma bitince sayfa kendiliğinden yenilenir.
@@ -54,13 +59,17 @@ test.describe("01: hatasız, ücretsiz staj (telefon genişliğinde)", () => {
 test("02: ücretli staj, EK-2 isteniyor ve EK-3'te işletme bölümü çıkıyor", async ({ page }) => {
   await girisYap(page, "ogrenci2@ornek.test");
   await gunleriSec(page, "12 Temmuz", true);
+  await formuIndir(page, "EK-1_02_hatasiz_ucretli.pdf");
+  await page.reload();
 
   await yukle(page, "EK-1 kabul formu", "EK-1 dosyası seç", "EK-1_02_hatasiz_ucretli.pdf");
   await expect(kart(page, "EK-1 kabul formu").getByText("Tamam", { exact: true })).toBeVisible();
   const ek2 = kart(page, "EK-2 ücret formu");
   await expect(ek2.getByText("Yüklenmedi", { exact: true })).toBeVisible();
   await expect(ek2.getByText("EK-1'de ücret aldığını yazdığın için bu form da gerekiyor.")).toBeVisible();
-  await expect(ek2.getByRole("link", { name: "Boş formu indir" })).toHaveAttribute("href", "/api/bos-formlar/EK-2");
+  await expect(ek2.getByRole("link", { name: "Formu doldur" })).toHaveAttribute("href", "/basvurum/formlar");
+  await formuIndir(page, "EK-2_02_hatasiz_ucretli.pdf");
+  await page.reload();
 
   await yukle(page, "EK-2 ücret formu", "EK-2 dosyası seç", "EK-2_02_hatasiz_ucretli.pdf");
   await expect(ek2.getByText("Tamam", { exact: true })).toBeVisible();
@@ -73,70 +82,177 @@ test("02: ücretli staj, EK-2 isteniyor ve EK-3'te işletme bölümü çıkıyor
   await onaylaVeGonder(page);
 });
 
-test("05: bitiş tarihi yanlış okunmuş, öğrenci doğrusunu yazıp gönderiyor", async ({ page }) => {
+test("05: belgede bitiş tarihi tutmuyor; öğrenci \"yanlış okunmuş\" deyip gönderiyor, komisyona işaretli", async ({ page }) => {
   await girisYap(page, "ogrenci5@ornek.test");
   await gunleriSec(page, "5 Temmuz", false);
+  await formuIndir(page, "EK-1_05_bitis_tarihi_yanlis.pdf");
+  await page.reload();
 
   await yukle(page, "EK-1 kabul formu", "EK-1 dosyası seç", "EK-1_05_bitis_tarihi_yanlis.pdf");
   const ek1 = kart(page, "EK-1 kabul formu");
   await expect(ek1.getByText("Düzeltme gerekiyor", { exact: true })).toBeVisible();
 
-  // Hatada iki yol görünür.
+  // Tutmayan alan alan alan gösterilir: sistemde / belgede; iki yol görünür.
   const hata = ek1.getByRole("alert").filter({ hasText: "Staj bitiş tarihi" }).first();
+  await expect(hata.getByText("2 Ağustos 2027")).toBeVisible();
+  await expect(hata.getByText("30 Temmuz 2027")).toBeVisible();
   await expect(hata.getByText("Yeni belge yükle")).toBeVisible();
-  await hata.getByRole("button", { name: "Formumda doğru yazıyor, yanlış okunmuş" }).click();
-  await expect(hata.getByText("hocana işaretli gider")).toBeVisible();
-  await hata.getByLabel("Staj bitiş tarihi: formunda yazan").fill("2027-08-02");
-  await hata.getByRole("button", { name: "Kaydet" }).click();
+  await yatayKaydirmaYok(page);
+  await hata.getByRole("button", { name: "Staj bitiş tarihi: formumda doğru yazıyor, yanlış okunmuş" }).click();
 
   await expect(ek1.getByText("Tamam", { exact: true })).toBeVisible();
-  await expect(ek1.getByText("Düzelttiğin bilgiler hocana işaretli gidecek")).toBeVisible();
+  await expect(ek1.getByText("\"Yanlış okunmuş\" dediğin bilgiler komisyona işaretli gidecek")).toBeVisible();
 
   await page.goto("/basvurum/ek3");
   await expect(page.getByText("Başvurun hocana işaretli gidecek")).toBeVisible();
   await onaylaVeGonder(page);
   await expect(page.getByText("Başvurun hocana işaretli gitti")).toBeVisible();
-  await expect(page.getByText(/Staj bitiş tarihi: okunan "30 Temmuz 2027", senin yazdığın "2 Ağustos 2027"/)).toBeVisible();
 });
 
-test("15: mühendis sayısı 0, yalnızca mühendis yok uyarısı çıkıyor ve başvuru duruyor", async ({ page }) => {
+test("15: mühendis sayısı 0 form ekranında yazılınca uyarı çıkıyor, form inmiyor", async ({ page }) => {
   await girisYap(page, "ogrenci14@ornek.test");
   await gunleriSec(page, "2 Ağustos", false);
-
-  await yukle(page, "EK-1 kabul formu", "EK-1 dosyası seç", "EK-1_15_muhendis_sayisi_sifir.pdf");
-  // Belgeyle düzeltilemeyen engel sayfanın üstünde yazar.
-  const durum = page.getByRole("status").filter({ hasText: "Başvurun şu an gönderilemez" });
-  await expect(durum.getByText(/^İşyerinde mühendis yok\./)).toBeVisible();
-  // Aynı alan için kartta ikinci bir uyarı (mühendis sayısı boş ya da geçersiz) çıkmaz.
-  await expect(kart(page, "EK-1 kabul formu").getByRole("alert")).toHaveCount(0);
+  await page.goto("/basvurum/formlar");
+  await ek1EkrandaDoldur(page, girilenler("EK-1_15_muhendis_sayisi_sifir.pdf"));
+  // Mühendis yoksa staj o işyerinde yapılamaz; form indirilemez, nedeni yazar
+  await expect(page.getByText(/^İşyerinde mühendis yok\./).first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "EK-1'i indir" })).toHaveAttribute("aria-disabled", "true");
+  await expect(page.getByText(/İndirebilmek için .*düzelt ya da doldur: Mühendis sayısı/)).toBeVisible();
+  // Belgeler ekranında yükleme açılmaz, Formlar'a yönlendirir
+  await page.goto("/basvurum/belgeler");
+  await expect(kart(page, "EK-1 kabul formu").getByRole("link", { name: "Formu doldur" })).toBeVisible();
 });
 
-test("09: doğum tarihi net okunamamış, EK-3'te sarı ve doldurulmadan onaylanamıyor", async ({ page }) => {
+test("09: doğum tarihi belgede net okunamamış, EK-3'te sarı ve \"yanlış okunmuş\" denmeden onaylanamıyor", async ({ page }) => {
   await girisYap(page, "ogrenci3@ornek.test");
   await gunleriSec(page, "19 Temmuz", false);
+  await formuIndir(page, "EK-1_09_sari_alan.pdf");
+  await page.reload();
 
   // Sahte okuyucu bu formda doğum tarihini okur ama emin olmaz (beklenen.json: emin_degil_alanlar).
   await yukle(page, "EK-1 kabul formu", "EK-1 dosyası seç", "EK-1_09_sari_alan.pdf");
-  await expect(kart(page, "EK-1 kabul formu").getByText("Tamam", { exact: true })).toBeVisible();
+  await expect(kart(page, "EK-1 kabul formu").getByText("Düzeltme gerekiyor", { exact: true })).toBeVisible();
 
   await page.goto("/basvurum/ek3");
   const ogrenci = page.getByRole("region", { name: "EK-3 öğrenci bilgileri" });
   const satir = ogrenci.getByRole("row").filter({ has: page.getByRole("rowheader", { name: "Doğum tarihi" }) });
   await expect(satir).toHaveClass(/sari/);
-  await expect(satir.getByText("Bu alan net okunamadı, formuna bakıp yaz")).toBeVisible();
+  await expect(satir.getByText(/net okunamadı/)).toBeVisible();
   // Yalnızca bu satır sarı
   await expect(ogrenci.locator("tr.sari")).toHaveCount(1);
 
-  // Doldurulmadan onaylanamaz
-  await expect(page.getByText("1 sarı alan doldurulmadı")).toBeVisible();
+  // "Yanlış okunmuş" denmeden onaylanamaz
+  await expect(page.getByText("1 sarı alan belgeyle tutmuyor")).toBeVisible();
   await expect(page.getByLabel("EK-3'ü okudum, onayladım")).toBeDisabled();
   await expect(page.getByRole("button", { name: "Başvuruyu gönder" })).toBeDisabled();
 
-  await satir.getByLabel("Doğum tarihi").fill("2004-11-02");
-  await satir.getByRole("button", { name: "Kaydet" }).click();
+  await satir.getByRole("button", { name: "Doğum tarihi: formumda doğru yazıyor, yanlış okunmuş" }).click();
   await expect(satir).not.toHaveClass(/sari/);
-  await expect(page.getByText("1 sarı alan doldurulmadı")).toHaveCount(0);
+  await expect(page.getByText("1 sarı alan belgeyle tutmuyor")).toHaveCount(0);
   await onaylaVeGonder(page);
+});
+
+test.describe("sistemde doldurulan form (telefon genişliğinde)", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test("31: form ekranda doldurulur, hatalıyken inmez; eski, imzasız ve başkasının formu geçmez, imzalı form gönderilir", async ({ page }) => {
+    await girisYap(page, "ogrenci11@ornek.test");
+    await gunleriSec(page, "5 Temmuz", false);
+    await kart(page, "EK-1 kabul formu").getByRole("link", { name: "Formu doldur" }).click();
+    await expect(page).toHaveURL(/\/basvurum\/formlar$/);
+    await expect(page.getByRole("heading", { name: /EK-1 Zorunlu Staj Kabul Formu/ })).toBeVisible();
+
+    // Hesaptan ve staj günlerinden gelenler kilitli
+    const ogrenciBolumu = page.getByRole("group", { name: "Öğrencinin", exact: true });
+    await expect(ogrenciBolumu.getByRole("textbox", { name: "Adı soyadı" })).toHaveValue("Mert Örneklem");
+    await expect(ogrenciBolumu.getByRole("textbox", { name: "Adı soyadı" })).toHaveAttribute("readonly", "");
+    await expect(page.getByRole("textbox", { name: "Staj bitiş tarihi" })).toHaveValue("2 Ağustos 2027");
+    // Kaşe istisnası olan alanların yanında not
+    await expect(page.getByText("Kaşede yazıyorsa boş bırakabilirsin").first()).toBeVisible();
+
+    // Önce eski bilgiyle (faaliyet alanı) ve hatalı T.C. kimlik numarasıyla doldurulur
+    const dogru = girilenler("sistemden/EK-1_31_imzali_kaseli.pdf");
+    await ek1EkrandaDoldur(page, { ...dogru, faaliyet_alani: "Web tasarımı", tc_kimlik_no: "12345678901" });
+    await expect(page.getByText("Geçerli bir T.C. kimlik numarası değil", { exact: false })).toBeVisible();
+    const indir = page.getByRole("button", { name: "EK-1'i indir" });
+    await expect(indir).toHaveAttribute("aria-disabled", "true");
+    // Kapalı düğmeye klavyeyle basılınca neden yazar
+    await indir.focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByText(/İndirebilmek için şu alanı düzelt ya da doldur: T\.C\. kimlik no/)).toBeVisible();
+    await yatayKaydirmaYok(page);
+
+    // Düzeltince indirilir; dosya adında öğrenci numarası ve form adı var
+    await ek1Girdisi(page, "tc_kimlik_no").fill(dogru.tc_kimlik_no);
+    await ek1Girdisi(page, "tc_kimlik_no").press("Tab");
+    await expect(page.getByText("Kaydedildi. Sonra kaldığın yerden devam edebilirsin.")).toBeVisible();
+    await expect(indir).not.toHaveAttribute("aria-disabled", "true");
+    let indirme = page.waitForEvent("download");
+    await indir.click();
+    expect((await indirme).suggestedFilename()).toBe("202313709011_EK-1.pdf");
+    await expect(page.getByText("İndirildi", { exact: true })).toBeVisible();
+
+    // Bilgi değişince formun yeniden indirilmesi gerekir
+    await ek1Girdisi(page, "faaliyet_alani").fill(dogru.faaliyet_alani);
+    await ek1Girdisi(page, "faaliyet_alani").press("Tab");
+    await expect(page.getByText("Bilgiler değişti, formu yeniden indirip imzalatman gerekiyor").first()).toBeVisible();
+    indirme = page.waitForEvent("download");
+    await indir.click();
+    await indirme;
+    await expect(page.getByText("İndirildi", { exact: true })).toBeVisible();
+
+    await page.getByRole("link", { name: "İmzalı formu yükle" }).click();
+    const ek1 = kart(page, "EK-1 kabul formu");
+
+    // Eski bilgilerle indirilmiş form: güncel değil
+    await yukle(page, "EK-1 kabul formu", "EK-1 dosyası seç", "sistemden/EK-1_36_eski_bilgiler.pdf");
+    await expect(ek1.getByText("Yüklediğin belge güncel form değil")).toBeVisible();
+
+    // İmzasız form: imza ve kaşe eksik
+    await yukle(page, "EK-1 kabul formu", "Yeni belge yükle", "sistemden/EK-1_35_imzasiz.pdf");
+    await expect(ek1.getByText("Yüklediğin belge güncel form değil")).toHaveCount(0);
+    await expect(ek1.getByText("Düzeltme gerekiyor", { exact: true })).toBeVisible();
+    await expect(ek1.getByRole("alert").filter({ hasText: /imza|kaşe/i }).first()).toBeVisible();
+
+    // Başka başvurunun formu (görünmez kimlik): yüklenmez
+    await yukle(page, "EK-1 kabul formu", "Yeni belge yükle", "sistemden/EK-1_34_baska_basvurunun_formu.pdf");
+    await expect(page.getByText("Yüklediğin form başka bir başvuruya ait.", { exact: false })).toBeVisible();
+
+    // İmzalı, kaşeli form: tamam
+    await yukle(page, "EK-1 kabul formu", "Yeni belge yükle", "sistemden/EK-1_31_imzali_kaseli.pdf");
+    await expect(ek1.getByText("Tamam", { exact: true })).toBeVisible();
+    await yatayKaydirmaYok(page);
+
+    // EK-3 girilen bilgilerden dolar, sarı alan yok
+    await page.goto("/basvurum/ek3");
+    const ogrenci = page.getByRole("region", { name: "EK-3 öğrenci bilgileri" });
+    await expect(ogrenci.getByText(dogru.tc_kimlik_no)).toHaveCount(0);     // T.C. gizli gösterilir
+    await expect(ogrenci.locator("tr.sari")).toHaveCount(0);
+    await yatayKaydirmaYok(page);
+    await onaylaVeGonder(page);
+    await expect(page.getByText("hocana işaretli")).toHaveCount(0);
+  });
+});
+
+test("33: işyeri telefonu elle düzeltilmiş form komisyona işaretli düşüyor", async ({ page, browser }) => {
+  await girisYap(page, "ogrenci13@ornek.test");
+  await gunleriSec(page, "19 Temmuz", false);
+  await formuIndir(page, "sistemden/EK-1_33_elle_degistirilmis.pdf");
+  await page.reload();
+  await yukle(page, "EK-1 kabul formu", "EK-1 dosyası seç", "sistemden/EK-1_33_elle_degistirilmis.pdf");
+  await expect(kart(page, "EK-1 kabul formu").getByText("Tamam", { exact: true })).toBeVisible();
+  await page.goto("/basvurum/ek3");
+  await expect(page.getByText("Başvurun hocana işaretli gidecek")).toBeVisible();
+  await onaylaVeGonder(page);
+
+  const hoca = await browser.newPage();
+  await hocaGirisi(hoca, "baskan@ornek.test");
+  await hoca.getByRole("link", { name: "Arda Denektaş başvurusunu incele" }).first().click();
+  const tutmayan = hoca.getByRole("region", { name: "Belgede girilen bilgilerle tutmayanlar" });
+  await expect(tutmayan.getByText("Elle değiştirilmiş", { exact: true })).toBeVisible();
+  await expect(tutmayan.getByText(/EK-1: İşyeri telefonu/)).toBeVisible();
+  await expect(hoca.getByText(/elle değiştirilmiş ya da üstü çizilmiş alan: İşyeri telefonu/i).first()).toBeVisible();
+  await hoca.close();
 });
 
 test("tema düğmesi açık ve koyu tema arasında geçiyor, seçim hatırlanıyor", async ({ page }) => {
@@ -408,6 +524,9 @@ test.describe("bildirim: e-postalar posta kutusuna düşüyor, dışarı çıkm�
   test("eksikle çıkan öğrenciye tek mesaj gider, 2 gün sonra hatırlatma gelir", async ({ page, request }) => {
     await girisYap(page, OGRENCI);
     await gunleriSec(page, "26 Temmuz", false);
+    // Sistemde doğum tarihi yazılı, imzalı formda boş: belgeyle tutmuyor
+    await formuIndir(page, "EK-1_04_dogum_tarihi_bos.pdf");
+    await page.reload();
     await yukle(page, "EK-1 kabul formu", "EK-1 dosyası seç", "EK-1_04_dogum_tarihi_bos.pdf");
     await expect(kart(page, "EK-1 kabul formu").getByText("Düzeltme gerekiyor", { exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Çıkış yap" }).click();
@@ -451,6 +570,8 @@ test("Telegram: bağlanınca mesaj Telegram'dan gider, bot engellenince bağlant
 
   // Eksikle çıkınca mesaj Telegram'dan gider, e-posta gitmez
   await gunleriSec(page, "26 Temmuz", false);
+  await formuIndir(page, "EK-1_04_dogum_tarihi_bos.pdf");
+  await page.reload();
   await yukle(page, "EK-1 kabul formu", "EK-1 dosyası seç", "EK-1_04_dogum_tarihi_bos.pdf");
   await expect(kart(page, "EK-1 kabul formu").getByText("Düzeltme gerekiyor", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Çıkış yap" }).click();

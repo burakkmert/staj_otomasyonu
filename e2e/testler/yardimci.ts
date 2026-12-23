@@ -1,4 +1,5 @@
 // Senaryoların ortak adımları. Bütün hesaplar ve belgeler uydurmadır (ornek_formlar/).
+import fs from "node:fs";
 import path from "node:path";
 import { expect, type APIRequestContext, type Page } from "@playwright/test";
 
@@ -48,9 +49,111 @@ export async function gunleriSec(page: Page, baslangic: string, cumartesi: boole
 /** Belge kartı (EK-1 kabul formu, EK-2 ücret formu). */
 export const kart = (page: Page, ad: string) => page.getByRole("region", { name: ad });
 
+// --- sistemde doldurulan formlar ---------------------------------------------------------
+
+type Alan = { durum: string; deger: string | null };
+type OrnekForm = { dosya: string; belge: string; alanlar?: Record<string, Alan>; girilen?: Record<string, string | null> };
+const BEKLENEN = JSON.parse(fs.readFileSync(path.join(ORNEK_FORMLAR, "beklenen.json"), "utf-8"));
+
+/** Öğrencinin formda kendisinin yazdığı alanlar (hesaptan, staj günlerinden ve EK-1'den gelenler hariç). */
+const OGRENCI_ALANLARI: Record<string, string[]> = {
+  "EK-1": ["tc_kimlik_no", "uyruk", "dogum_tarihi", "onceki_stajlar", "telefon", "isyeri_adi", "faaliyet_alani",
+    "isyeri_telefon", "faks", "isyeri_eposta", "calisan_sayisi", "muhendis_sayisi", "muhendis_alani", "yurt_disi",
+    "ucret_aliyor_mu", "yetkili_ad", "yetkili_unvan", "yetkili_eposta", "yetkili_telefon"],
+  "EK-2": ["vergi_no", "sgk_no", "vergi_dairesi", "firma_telefon", "firma_faks", "firma_adresi", "banka_sube", "iban",
+    "ucret"],
+};
+
+export function ornekForm(dosya: string): OrnekForm {
+  const form = [...BEKLENEN.formlar, ...(BEKLENEN.sistemden ?? [])].find((f: OrnekForm) => f.dosya === dosya);
+  if (!form) throw new Error(`${dosya} beklenen.json'da yok`);
+  return form;
+}
+
+/**
+ * Örnek formdaki bilgiler, öğrencinin Formlar ekranında yazacağı biçimde. Sistemden indirilmiş
+ * örneklerde "girilen" kullanılır; eski (elle doldurulmuş) örneklerde formda yazanlardan çıkarılır.
+ * Formda boş kalan zorunlu bilgi (ör. doğum tarihi) için öğrenci sistemde bir değer yazmış sayılır:
+ * belge yüklenince o alan "belgede boş" diye tutmaz.
+ */
+export function girilenler(dosya: string, degistir: Record<string, string> = {}): Record<string, string> {
+  const form = ornekForm(dosya);
+  const tur = form.belge === "EK-2" ? "EK-2" : "EK-1";
+  const kaynak: Record<string, string> = {};
+  if (form.girilen) {
+    for (const [k, v] of Object.entries(form.girilen)) kaynak[k] = v ?? "";
+  } else {
+    for (const [k, a] of Object.entries(form.alanlar ?? {})) kaynak[k] = a.durum === "dolu" ? a.deger ?? "" : "";
+    const m = /^(\d+)\s*\((.*)\)$/.exec(kaynak.muhendis_sayisi_alani ?? "");
+    kaynak.muhendis_sayisi = m ? m[1] : kaynak.muhendis_sayisi_alani ?? "";
+    kaynak.muhendis_alani = m ? m[2] : "";
+    if (!kaynak.dogum_tarihi) kaynak.dogum_tarihi = "2005-01-01";
+  }
+  return { ...Object.fromEntries(OGRENCI_ALANLARI[tur].map((k) => [k, kaynak[k] ?? ""])), ...degistir };
+}
+
+/** EK-1'de öğrencinin yazdığı alanlar: ekrandaki bölümü ve etiketi. Evet/Hayır soruları kendi grubundadır. */
+const EK1_EKRANDA: Record<string, [string, string]> = {
+  tc_kimlik_no: ["Öğrencinin", "T.C. kimlik no"], uyruk: ["Öğrencinin", "Uyruğu"],
+  dogum_tarihi: ["Öğrencinin", "Doğum tarihi"],
+  onceki_stajlar: ["Öğrencinin", "Daha önce kabul edilen staj gün sayıları ve türleri"],
+  telefon: ["Öğrencinin", "Telefon no"], isyeri_adi: ["Staj yapılan yerin", "Adı"],
+  faaliyet_alani: ["Staj yapılan yerin", "Faaliyet alanı"], isyeri_telefon: ["Staj yapılan yerin", "Telefon no"],
+  faks: ["Staj yapılan yerin", "Faks no"], isyeri_eposta: ["Staj yapılan yerin", "E-posta adresi"],
+  calisan_sayisi: ["Staj yapılan yerin", "Çalışan sayısı"], muhendis_sayisi: ["Staj yapılan yerin", "Mühendis sayısı"],
+  muhendis_alani: ["Staj yapılan yerin", "Mühendislerin alanı"],
+  yetkili_ad: ["İşveren veya yetkilinin", "Adı soyadı"], yetkili_unvan: ["İşveren veya yetkilinin", "Görev unvanı"],
+  yetkili_eposta: ["İşveren veya yetkilinin", "E-posta adresi"], yetkili_telefon: ["İşveren veya yetkilinin", "Telefon no"],
+};
+const EH_SORULARI: Record<string, string> = { yurt_disi: "Yurt dışı stajı mı?", ucret_aliyor_mu: "Ücret alıyor mu?" };
+const kacis = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** Formlar ekranındaki bir EK-1 alanının girdisi. */
+export function ek1Girdisi(page: Page, anahtar: string) {
+  const [bolum, etiket] = EK1_EKRANDA[anahtar];
+  return page.getByRole("group", { name: bolum, exact: true })
+    .getByRole("textbox", { name: new RegExp(`^${kacis(etiket)}( \\(boş bırakılabilir\\))?$`) });
+}
+
+/** EK-1'i Formlar ekranında klavyeyle doldurur (her alan yazılıp sonrakine geçilir). */
+export async function ek1EkrandaDoldur(page: Page, degerler: Record<string, string>) {
+  for (const [anahtar, deger] of Object.entries(degerler)) {
+    if (!deger) continue;
+    if (anahtar in EH_SORULARI) {
+      await page.getByRole("group", { name: EH_SORULARI[anahtar] })
+        .getByRole("radio", { name: deger === "E" ? "Evet" : "Hayır" }).check();
+      continue;
+    }
+    const girdi = ek1Girdisi(page, anahtar);
+    await girdi.fill(deger);
+    await girdi.press("Tab");
+  }
+}
+
+/** Öğrencinin son başvurusunun numarası. */
+export async function basvuruNo(page: Page): Promise<number> {
+  const liste = await (await page.request.get("/api/basvurular")).json();
+  return liste[liste.length - 1].id;
+}
+
+/**
+ * Formu sistemde (API ile) doldurup indirir: yüklenecek belge bu sürüme bağlanır. Formlar ekranının
+ * kendisi "sistemden" senaryosunda elle doldurulur; diğer senaryolarda bu kestirme kullanılır.
+ */
+export async function formuIndir(page: Page, dosya: string, degistir: Record<string, string> = {}) {
+  const id = await basvuruNo(page);
+  const tur = ornekForm(dosya).belge === "EK-2" ? "EK-2" : "EK-1";
+  const kayit = await page.request.put(`/api/basvurular/${id}/formlar/${tur}`, { data: { degerler: girilenler(dosya, degistir) } });
+  expect(kayit.ok(), await kayit.text()).toBe(true);
+  const ekran = await (await page.request.get(`/api/basvurular/${id}/formlar/${tur}`)).json();
+  expect(ekran.hatalar, `${dosya}: formda hatalı alan olmamalı`).toEqual({});
+  const pdf = await page.request.get(`/api/basvurular/${id}/formlar/${tur}/pdf`);
+  expect(pdf.ok(), await pdf.text()).toBe(true);
+}
+
 /** Kartın dosya seçme düğmesiyle belge yükler. */
 export async function yukle(page: Page, kartAdi: string, dugme: string, dosya: string) {
-  await kart(page, kartAdi).getByLabel(dugme).setInputFiles(ornek(dosya));
+  await kart(page, kartAdi).getByLabel(dugme).first().setInputFiles(ornek(dosya));
 }
 
 /** EK-3'ü onaylayıp başvuruyu gönderir; sonuç ekranına gelir. */
