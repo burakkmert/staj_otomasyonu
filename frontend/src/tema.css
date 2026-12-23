@@ -23,46 +23,59 @@
 }
 
 :root {
-  /* Açık tema (varsayılan). Ana renk: BAÜN logosunun turkuazı, açık temada koyu tonu.
-     Kontrast değerleri docs/durum.md'de. */
+  /* Açık tema (varsayılan). Ana renk: BAÜN logosunun turkuazı. Kurumsal ve sade: gri zemin,
+     beyaz kartlar, koyu turkuaz sol menü. Kontrast değerleri docs/durum.md'de. */
   color-scheme: light;
-  --ana: #0f766e;               /* düğme, seçili menü, bağlantı, odak */
-  --ana-koyu: #115e59;          /* üzerine gelince; açık zemin üstündeki ana renkli yazı */
-  --ana-acik: #e7f6f4;          /* seçili menü ve ana renkli kutu zemini */
+  --ana: #0f766e;               /* düğme, seçili öğe, bağlantı, odak */
+  --ana-koyu: #0b5a54;          /* üzerine gelince; açık zemin üstündeki ana renkli yazı */
+  --ana-acik: #e6f2f1;          /* ana renkli karo ve kutu zemini */
   --ana-ustu: #ffffff;          /* ana renk zemin üstündeki yazı */
-  --metin: #18181b;
-  --soluk: #52525b;
-  --zemin: #f4f4f5;
+  --metin: #16202b;
+  --soluk: #56616e;
+  --zemin: #f6f7f8;
   --yuzey: #ffffff;
-  --cizgi: #e4e4e7;
-  --kenar-girdi: #71717a;
-  --pasif: #e4e4e7;
-  --pasif-metin: #52525b;
-  --tamam: #166534;
-  --tamam-acik: #dcfce7;
-  --uyari: #854d0e;
-  --uyari-acik: #fef3c7;
-  --hata: #b91c1c;
-  --hata-acik: #feecec;
-  --bilgi: #115e59;
-  --bilgi-acik: #e7f6f4;
+  --yuzey-2: #f9fafb;           /* kart içindeki ikinci katman (tablo başlığı, satır vurgusu) */
+  --cizgi: #e3e7eb;
+  --kenar-girdi: #8b96a2;       /* girdi kenarı: beyaz üstünde 3:1'in üstünde */
+  --pasif: #e9ecef;
+  --pasif-metin: #56616e;
+  --tamam: #15803d;
+  --tamam-acik: #eaf6ee;
+  --uyari: #8a5a00;             /* durum rengi (sarı alan), vurgu rengi değil */
+  --uyari-acik: #fdf6e3;
+  --uyari-kenar: #e7cf8f;
+  --hata: #b42318;
+  --hata-acik: #fef3f2;
+  --hata-kenar: #f3c3bd;
+  --bilgi: #0b5a54;
+  --bilgi-acik: #e6f2f1;
   --odak: #0f766e;
-  --perde: rgb(24 24 27 / 0.4); /* telefonda menü açıkken arkadaki örtü */
-  --golge: 0 1px 2px rgb(24 24 27 / 0.06);
+  --perde: rgb(22 32 43 / 0.45);
+  --golge: 0 1px 2px rgb(16 24 40 / 0.05);
+  --golge-yuksek: 0 12px 32px rgb(16 24 40 / 0.16);
+
+  /* Sol menü (iki temada da koyu turkuaz) */
+  --panel: #0b3f3b;
+  --panel-metin: #e6f2f1;
+  --panel-soluk: #a9cfca;
+  --panel-vurgu: #7fd6cc;
+  --panel-secili: rgb(255 255 255 / 0.12);
+  --panel-ustu: rgb(255 255 255 / 0.07);
+  --panel-cizgi: rgb(255 255 255 / 0.12);
 
   /* Yazı */
   --yazi: "Figtree", "Segoe UI", system-ui, sans-serif;
   --yazi-boyu: 16px;
 
   /* Köşe yuvarlaklığı */
-  --kose-kart: 14px;
+  --kose-kart: 12px;
   --kose-dugme: 10px;
   --kose-kucuk: 6px;
 
   /* Ölçüler ve hareket */
   --ust-yukseklik: 64px;
   --yan-genislik: 264px;
-  --gecis: 200ms ease;
+  --gecis: 180ms ease;
 }
 
 /* Koyu tema. index.html açılışta <html data-tema="..."> değerini sistem temasından ya da
@@ -71,25 +84,37 @@
   color-scheme: dark;
   --ana: #2dd4bf;
   --ana-koyu: #5eead4;
-  --ana-acik: #0d2f2c;
-  --ana-ustu: #042f2e;
-  --metin: #fafafa;
-  --soluk: #a1a1aa;
-  --zemin: #09090b;
-  --yuzey: #18181b;
-  --cizgi: #303036;
-  --kenar-girdi: #71717a;
-  --pasif: #27272a;
-  --pasif-metin: #a1a1aa;
+  --ana-acik: #12302d;
+  --ana-ustu: #05201d;
+  --metin: #e6ebef;
+  --soluk: #9aa6b2;
+  --zemin: #0f1418;
+  --yuzey: #161d23;
+  --yuzey-2: #1b232a;
+  --cizgi: #26313a;
+  --kenar-girdi: #6b7885;
+  --pasif: #222b33;
+  --pasif-metin: #9aa6b2;
   --tamam: #4ade80;
-  --tamam-acik: #0e2a1a;
-  --uyari: #facc15;
-  --uyari-acik: #2b230a;
-  --hata: #f87171;
-  --hata-acik: #2d1414;
+  --tamam-acik: #10261a;
+  --uyari: #f2c94c;
+  --uyari-acik: #2a2310;
+  --uyari-kenar: #5c4a17;
+  --hata: #f97066;
+  --hata-acik: #2c1614;
+  --hata-kenar: #5e2620;
   --bilgi: #5eead4;
-  --bilgi-acik: #0d2f2c;
+  --bilgi-acik: #12302d;
   --odak: #2dd4bf;
   --perde: rgb(0 0 0 / 0.6);
   --golge: none;
+  --golge-yuksek: 0 12px 32px rgb(0 0 0 / 0.5);
+
+  --panel: #0a2826;
+  --panel-metin: #e6f2f1;
+  --panel-soluk: #9cc3be;
+  --panel-vurgu: #7fd6cc;
+  --panel-secili: rgb(255 255 255 / 0.10);
+  --panel-ustu: rgb(255 255 255 / 0.06);
+  --panel-cizgi: rgb(255 255 255 / 0.10);
 }
