@@ -34,10 +34,11 @@ KAYNAK_ADLARI = {
 
 # Dosyanın başındaki not (ilk "## " başlığına kadar olan her şey) de kaynağa girmez.
 DISARIDA_KALAN_BOLUMLER = (
-    "9. Yapay zeka",
-    "12. Yönetim paneli",
-    "13. Kontrol listesi",
-    "15. Açık kalanlar",
+    "12. Yapay zeka",
+    "15. Yönetim paneli",
+    "16. Kontrol listesi",
+    "19. Açık kalanlar",
+    "Kalkan eski kurallar (5. sürüm)",
 )
 
 # Bir parçanın en uzun hali (karakter). Daha uzun bölüm paragraf ya da tablo sınırından bölünür;

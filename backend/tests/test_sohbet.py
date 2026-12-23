@@ -1,6 +1,6 @@
 """Chatbot (app.sohbet, app.sohbet_api).
 
-- Kaynak: docs/güncel_ayarlar.md; baştaki not ve 9, 12, 13, 15. bölümler kaynakta yok.
+- Kaynak: docs/güncel_ayarlar.md; baştaki not, 12, 15, 16, 19. bölümler ve kalkan eski kurallar kaynakta yok.
 - 15 soruluk deneme seti (app/sohbet/deneme_seti.json): sahte sağlayıcıyla uydurma cevap çıkmıyor,
   staj soruları doğru bölümden ve beklenen değerle cevaplanıyor, alakasız sorular hocaya düşüyor.
 - Kod kapıları: kaynak yoksa modele gidilmez; model cevap vermezse, kaynak göstermezse ya da verilmeyen
@@ -88,10 +88,10 @@ def test_disarida_kalan_bolumler_dosyada_var_ve_kaynakta_yok():
         assert b in basliklar, f"{b} dosyada bulunamadı; liste güncellenmeli"
     kaynak_bolumleri = {b for b, _ in parcalar.ayar_parcalari(md)}
     assert not kaynak_bolumleri & set(parcalar.DISARIDA_KALAN_BOLUMLER)
-    assert "Kaynaklar" in kaynak_bolumleri and "3. Başvuru dönemi" in kaynak_bolumleri
+    assert "Kaynaklar" in kaynak_bolumleri and "3. Başvuru zamanı" in kaynak_bolumleri
     # Baştaki not kaynağa girmez
     ilk = md.split("\n## ", 1)[0]
-    not_cumlesi = next(s for s in ilk.splitlines() if s.startswith("**18 Aralık"))
+    not_cumlesi = next(s for s in ilk.splitlines() if s.startswith("**Kurallar çelişirse"))
     assert all(not_cumlesi not in m for _, m in parcalar.ayar_parcalari(md))
 
 
@@ -104,7 +104,7 @@ def test_uzun_bolum_bolunur_tablo_bolunmez():
 
 def test_dosya_degisince_parcalar_yenilenir(db, tmp_path, monkeypatch):
     dosya = tmp_path / "ayarlar.md"
-    dosya.write_text("Not\n## 1. Bir\nStaj kırk gündür.\n## 9. Yapay zeka\nGizli.\n", encoding="utf-8")
+    dosya.write_text("Not\n## 1. Bir\nStaj kırk gündür.\n## 12. Yapay zeka\nGizli.\n", encoding="utf-8")
     monkeypatch.setattr(yapilandirma(), "sohbet_kaynak_dosyasi", str(dosya))
     parcalar.ayarlari_guncelle(db)
     assert [p.bolum for p in db.scalars(select(KaynakParcasi))] == ["1. Bir"]
@@ -194,7 +194,7 @@ def test_kod_kapilari_cevabi_gostermez_soru_hocaya_duser(db, saglayici, neden):
 def test_gecerli_cevap_kaynagiyla_kaydedilir(db):
     kayit = _sor(db, "2027 yaz stajı başvurusu ne zaman?", Sabit(cevap="24 Mayıs - 14 Haziran.", nolar=(1, 1)))
     assert kayit.durum == "cevaplandi" and kayit.cevap == "24 Mayıs - 14 Haziran."
-    assert [k["bolum"] for k in kayit.kaynaklar] == ["3. Başvuru dönemi"]
+    assert [k["bolum"] for k in kayit.kaynaklar] == ["3. Başvuru zamanı"]
     assert kayit.kaynaklar[0]["kaynak_adi"] == "Güncel ayarlar"
 
 
