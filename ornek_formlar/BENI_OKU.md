@@ -40,3 +40,29 @@ karşılaştırılır. Bir değeri değiştirmek için önce `beklenen.json`'u d
     docker compose -f docker-compose.araclar.yml run --rm --build form-uretici
 
 Okuma servisine belge gönderilirken bu dosya, `beklenen.json` ve dosya adı gönderilmez; adlar cevabı ele verir.
+
+## Sistemde doldurulup indirilen formlar (`sistemden/`)
+
+Başvuru akışında öğrenci formu sistemde doldurur, sistem resmi şablonu doldurup PDF indirtir; öğrenci
+imzalatıp kaşeletip taratarak yükler. Bu klasördeki formlar böyle indirilmiş, sonra imzalanıp taranmış
+sayılır. Kaynakları `beklenen.json` içindeki `sistemden` kayıtlarıdır: `girilen`, formdaki bütün bilgiler
+(öğrencinin yazdıkları, hesaptan ve staj günlerinden gelenler). Formda basılı yazanlar uygulamanın kendi
+kodu ile bundan çıkarılır; sahte okuyucu da aynı yolu kullanır.
+
+| Dosya | Durum |
+|---|---|
+| EK-1_31_imzali_kaseli.pdf | İmzalı, kaşeli; girilen bilgilerle tutar. Başvuru gönderilebilir. |
+| EK-1_32_ucretli_imzali.pdf, EK-2_32_ucretli_imzali.pdf | Ücretli staj; ikisi de tutar. |
+| EK-1_33_elle_degistirilmis.pdf | İşyeri telefonunun üstü çizilip elle yeniden yazılmış; komisyona işaretli düşer (madde 57). |
+| EK-1_34_baska_basvurunun_formu.pdf | Başka başvurunun formu (PDF'te görünmez kimlik); yüklenmez. |
+| EK-1_35_imzasiz.pdf | İmza ve kaşe yok. |
+| EK-1_36_eski_bilgiler.pdf | Faaliyet alanı eski bilgiyle basılı; güncel form değil (madde 58). |
+
+Yeniden üretmek (internete çıkmadan, uygulamanın şablon kodu ile):
+
+```powershell
+docker compose -f docker-compose.araclar.yml run --rm --build sistemden-uretici
+```
+
+Eski (elle doldurulmuş) örnekler de yeni akışta kullanılır: öğrenci aynı bilgileri sistemde yazıp formu
+indirir, taranmış örnek girilen bilgilerle karşılaştırılır.

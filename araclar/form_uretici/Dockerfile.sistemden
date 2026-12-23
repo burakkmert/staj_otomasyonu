@@ -1,0 +1,17 @@
+# Sistemden indirilmiş sayılan örnek formları üreten araç (sistemden.py). Formu uygulamanın kendi
+# kodu doldurur: backend'in bağımlılıkları kurulur, kodu çalışırken /backend'e bağlanır.
+FROM python:3.12-slim-bookworm
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        libreoffice-writer-nogui poppler-utils fonts-liberation2 fonts-breip \
+    && rm -rf /var/lib/apt/lists/*
+
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 HOME=/tmp PYTHONPATH=/backend:/arac
+
+COPY backend/requirements.txt /tmp/backend-requirements.txt
+COPY araclar/form_uretici/requirements.txt /tmp/arac-requirements.txt
+RUN pip install --no-cache-dir -r /tmp/backend-requirements.txt -r /tmp/arac-requirements.txt
+
+# Uygulamanın kodu bağlı klasörden okunur; sablon_yolu ../bos_formlar'a göre çalışır
+WORKDIR /backend
+ENTRYPOINT ["python", "/arac/sistemden.py"]

@@ -4,6 +4,8 @@
 #   docker compose -f docker-compose.araclar.yml run --rm --build form-uretici
 # Yalnızca bir vaka:
 #   docker compose -f docker-compose.araclar.yml run --rm form-uretici --vaka 21
+# Sistemde doldurulup indirilmiş sayılan formlar (ornek_formlar/sistemden/, beklenen.json "sistemden"):
+#   docker compose -f docker-compose.araclar.yml run --rm --build sistemden-uretici
 name: staj_araclar
 
 services:
@@ -12,5 +14,21 @@ services:
     build: ./araclar/form_uretici
     network_mode: none
     volumes:
+      - ./bos_formlar:/bos_formlar:ro
+      - ./ornek_formlar:/ornek_formlar
+
+  sistemden-uretici:
+    profiles: ["araclar"]
+    build:
+      context: .
+      dockerfile: araclar/form_uretici/Dockerfile.sistemden
+    network_mode: none
+    environment:
+      # Uygulamanın ayarları yüklenirken istenir; veritabanına bağlanılmaz
+      JWT_GIZLI_ANAHTAR: yalnizca-ornek-uretici
+      DATABASE_URL: postgresql+psycopg://yok:yok@yok/yok
+    volumes:
+      - ./backend:/backend:ro
+      - ./araclar/form_uretici:/arac:ro
       - ./bos_formlar:/bos_formlar:ro
       - ./ornek_formlar:/ornek_formlar
