@@ -1,9 +1,12 @@
 // Hoca: başvuru inceleme (taslak 6). Solda belge, sağda okunan bilgiler ve kontrol sonuçları.
-// Telefonda belge ve bilgiler alt alta. Karar (onayla / düzeltme iste / reddet) yalnızca komisyon başkanında;
-// düzeltme ve ret için gerekçe zorunlu. Her durum geçişi kim, ne zaman, neden bilgisiyle altta listelenir.
+// Telefonda belge ve bilgiler alt alta. Karar (onayla / düzeltme iste / reddet) komisyonda (başkan ya da
+// üye; birinin kararı yeterli); düzeltme ve ret için gerekçe zorunlu. "İncelemeye aldım" başvuruyu kilitler
+// (öğrenci geri çekemez). İptal ve tarih değişikliği taleplerine komisyon karar verir; danışman tamamlanan
+// stajı "OBS'ye işlendi" diye işaretler. Her geçiş kim, ne zaman, neden bilgisiyle altta listelenir.
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import {
-  basvuruIncele, belgeAdresi, gecIstisnaTani, kararVer, type DenetimMaddesi, type Inceleme as IncelemeVerisi, type Karar, type Kontrol,
+  basvuruIncele, belgeAdresi, gecIstisnaTani, incelemeyeAl, kararVer, obsIsaretle, talepKarari,
+  type DenetimMaddesi, type Inceleme as IncelemeVerisi, type Karar, type Kontrol, type Talep,
 } from "../../api";
 import { gunAy, gunSaat, okunur, tamTarih } from "../../bicim";
 import { BELGE_ADI, type BelgeTuru, type Renk } from "../../durum";
@@ -135,6 +138,117 @@ function KararFormu({ veri, karar, vazgec, bitti }: {
   );
 }
 
+/** Komisyon "İncelemeye aldım" der: başvuru kilitlenir, öğrenci geri çekemez. */
+function IncelemeKilidi({ veri, degisti }: { veri: IncelemeVerisi; degisti: (v: IncelemeVerisi) => void }) {
+  const [hata, setHata] = useState("");
+  if (veri.inceleme_kilidi) {
+    return (
+      <p className="soluk">
+        İncelemeye alındı: {veri.inceleme_kilidi.kim} · {gunSaat(veri.inceleme_kilidi.zaman)}. Öğrenci artık geri çekemez.
+      </p>
+    );
+  }
+  if (!veri.incelemeye_alinabilir) return null;
+  async function al() {
+    setHata("");
+    try {
+      degisti(await incelemeyeAl(veri.id));
+    } catch (e) {
+      setHata((e as Error).message);
+    }
+  }
+  return (
+    <div>
+      <p className="soluk">Öğrenci, sen incelemeye alana kadar başvurusunu geri çekebilir.</p>
+      {hata && <Kutu renk="hata">{hata}</Kutu>}
+      <button type="button" className="ikincil kucuk" onClick={() => void al()}>İncelemeye aldım</button>
+    </div>
+  );
+}
+
+function TalepSatiri({ t, veri, degisti }: { t: Talep; veri: IncelemeVerisi; degisti: (v: IncelemeVerisi) => void }) {
+  const [not, setNot] = useState("");
+  const [hata, setHata] = useState("");
+  async function karar(k: "kabul" | "ret") {
+    setHata("");
+    try {
+      degisti(await talepKarari(t.id, k, not.trim() || null));
+    } catch (e) {
+      setHata((e as Error).message);
+    }
+  }
+  return (
+    <li>
+      <div className="soluk kucuk-yazi">{gunSaat(t.olusturma)}</div>
+      <div>
+        <b>{t.tur_metni}</b>
+        {t.yeni_baslangic && ` · yeni başlangıç ${tamTarih(t.yeni_baslangic)}`}{" "}
+        <Rozet renk={t.durum === "kabul" ? "tamam" : t.durum === "ret" ? "hata" : "uyari"}>{t.durum_metni}</Rozet>
+      </div>
+      <div>Öğrencinin sebebi: “{t.sebep}”</div>
+      {t.karar_notu && <div className="soluk">Not: {t.karar_notu}</div>}
+      {t.karar_veren && <div className="soluk kucuk-yazi">{t.karar_veren}{t.karar_zamani && ` · ${gunSaat(t.karar_zamani)}`}</div>}
+      {t.durum === "bekliyor" && veri.talep_karari_verebilir && (
+        <div className="dikey">
+          <label>
+            Not (ret için zorunlu, öğrenci görür)
+            <textarea rows={2} maxLength={1000} value={not} onChange={(e) => setNot(e.target.value)} />
+          </label>
+          {hata && <Kutu renk="hata">{hata}</Kutu>}
+          <div className="dugmeler">
+            <button type="button" className="dugme kucuk" onClick={() => void karar("kabul")}>Talebi kabul et</button>
+            <button type="button" className="ikincil kucuk" onClick={() => void karar("ret")}>Talebi reddet</button>
+          </div>
+        </div>
+      )}
+    </li>
+  );
+}
+
+function Talepler({ veri, degisti }: { veri: IncelemeVerisi; degisti: (v: IncelemeVerisi) => void }) {
+  if (veri.talepler.length === 0) return null;
+  return (
+    <section className="kart" aria-labelledby="talepler-baslik">
+      <h2 id="talepler-baslik">İptal ve tarih değişikliği talepleri</h2>
+      <ol className="gecmis">
+        {[...veri.talepler].reverse().map((t) => <TalepSatiri key={t.id} t={t} veri={veri} degisti={degisti} />)}
+      </ol>
+    </section>
+  );
+}
+
+/** Danışman: tamamlanan staj OBS'ye işlendi mi. */
+function Obs({ veri, degisti }: { veri: IncelemeVerisi; degisti: (v: IncelemeVerisi) => void }) {
+  const [hata, setHata] = useState("");
+  if (!veri.obs && !veri.obs_isaretlenebilir) return null;
+  async function isaretle() {
+    setHata("");
+    try {
+      degisti(await obsIsaretle(veri.id));
+    } catch (e) {
+      setHata((e as Error).message);
+    }
+  }
+  return (
+    <section className="kart" aria-labelledby="obs-baslik">
+      <h2 id="obs-baslik">OBS</h2>
+      {veri.obs ? (
+        <p>OBS'ye işlendi: {veri.obs.kim} · {gunSaat(veri.obs.zaman)}</p>
+      ) : (
+        <>
+          {hata && <Kutu renk="hata">{hata}</Kutu>}
+          <button type="button" className="dugme kucuk" onClick={() => void isaretle()}>OBS'ye işlendi</button>
+        </>
+      )}
+    </section>
+  );
+}
+
+const GECMIS_ADLARI: Record<string, string> = {
+  gec_istisna: "Geç başvuruya istisna", incelemeye_alindi: "İncelemeye alındı", geri_cekildi: "Öğrenci geri çekti",
+  talep: "Öğrencinin talebi", talep_karari: "Talep kararı", obs_islendi: "OBS'ye işlendi",
+};
+
 function KararBolumu({ veri, degisti }: { veri: IncelemeVerisi; degisti: (v: IncelemeVerisi) => void }) {
   const [form, setForm] = useState<Exclude<Karar, "onayla"> | null>(null);
   const [hata, setHata] = useState("");
@@ -166,6 +280,7 @@ function KararBolumu({ veri, degisti }: { veri: IncelemeVerisi; degisti: (v: Inc
       <h2 id="karar-baslik" ref={baslik} tabIndex={-1}>Kararın</h2>
       {sonuc && <Kutu renk="tamam">{sonuc}</Kutu>}
       {hata && <Kutu renk="hata">{hata}</Kutu>}
+      <IncelemeKilidi veri={veri} degisti={degisti} />
       {veri.karar_verebilir && !form && (
         <div className="dugmeler">
           <button type="button" className="dugme" disabled={bekle} onClick={onayla}>Onayla</button>
@@ -181,7 +296,7 @@ function KararBolumu({ veri, degisti }: { veri: IncelemeVerisi; degisti: (v: Inc
         <p className="soluk">
           {veri.belge_acabilir
             ? `Bu başvuru "${veri.durum_metni}" durumunda; yalnızca komisyondaki başvuruya karar verilir.`
-            : "Kararı komisyon başkanı verir."}
+            : "Kararı komisyon verir."}
         </p>
       )}
     </section>
@@ -325,7 +440,7 @@ function Gecmis({ veri }: { veri: IncelemeVerisi }) {
         {veri.gecmis.map((g, i) => (
           <li key={i}>
             <div className="soluk kucuk-yazi">{gunSaat(g.zaman)} · {g.kim}{g.rol ? ` (${g.rol})` : ""}</div>
-            <div>{g.islem === "durum" ? <>{g.eski ? `${g.eski} → ` : ""}<b>{g.yeni}</b></> : <b>İzin cevabı</b>}</div>
+            <div>{g.islem === "durum" ? <>{g.eski ? `${g.eski} → ` : ""}<b>{g.yeni}</b></> : <b>{GECMIS_ADLARI[g.islem] ?? g.islem}</b>}</div>
             {g.neden && <div className="soluk">{g.neden}</div>}
           </li>
         ))}
@@ -395,6 +510,8 @@ export function Inceleme({ id }: { id: number }) {
           <Maddeler baslik="Öğrencide kalan sorunlar" kontroller={ogrencide} renk="hata" />
           <GecBasvuru veri={veri} degisti={setVeri} />
           <KararBolumu veri={veri} degisti={setVeri} />
+          <Talepler veri={veri} degisti={setVeri} />
+          <Obs veri={veri} degisti={setVeri} />
           <Bilgiler veri={veri} />
           <section className="kart" aria-labelledby="kontrol-baslik">
             <details>

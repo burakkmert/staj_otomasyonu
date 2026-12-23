@@ -3,6 +3,7 @@
 from datetime import date, timedelta
 
 import pytest
+from pydantic import SecretStr
 from sqlalchemy import select
 
 from app import giris, saat
@@ -327,3 +328,136 @@ def test_e2e_kodu_uretimde_yok_sayilir(istemci, e2e_kodu, monkeypatch):
     e2e_kodu("uretim")
     monkeypatch.setattr(giris.secrets, "randbelow", lambda _: 135791)
     assert _giris(istemci, OGRENCI, "246810").status_code == 400
+
+
+# --- öğrenci numarasıyla giriş (23 Aralık 2026) ----------------------------------------------------
+
+YENI_NO = "202313709099"
+
+
+def _numarayla(istemci, numara, kod):
+    cevap = istemci.post("/api/giris/kod-iste", json={"ogrenci_no": numara})
+    assert cevap.status_code == 200, cevap.text
+    return cevap, istemci.post("/api/giris/kod-gir", json={"ogrenci_no": numara, "kod": kod})
+
+
+def test_numarayla_hesap_acilir_kod_numara_adresine_gider(istemci, sabit_kod, db):
+    istek, giris_ = _numarayla(istemci, YENI_NO, sabit_kod)
+    # Kod bekleme ekranının bilgileri
+    assert istek.json()["adres"] == f"{YENI_NO}@ogr.balikesir.edu.tr"
+    assert istek.json()["gecerlilik_dk"] == 10 and istek.json()["tekrar_sn"] == 60
+    assert db.scalar(select(GirisKodu)).eposta == f"{YENI_NO}@ogr.balikesir.edu.tr"
+    assert giris_.status_code == 200 and giris_.json()["rol"] == "ogrenci"
+    ben = istemci.get("/api/ben").json()
+    assert ben["ogrenci_no"] == YENI_NO and ben["eposta"] == f"{YENI_NO}@ogr.balikesir.edu.tr"
+    assert ben["profil_eksik"] is True
+
+
+def test_numarasi_kayitli_ogrenci_kayitli_adresiyle_girer(istemci, sabit_kod):
+    istek, giris_ = _numarayla(istemci, "202313709001", sabit_kod)       # ogrenci1@ornek.test
+    assert istek.json()["adres"] == "og•••@ornek.test"                   # kayıtlı adres gizlenir
+    assert giris_.status_code == 200
+    assert istemci.get("/api/ben").json()["eposta"] == OGRENCI
+
+
+@pytest.mark.parametrize("numara", ["2023137090", "20231370900a", "2023137090011"])
+def test_numara_12_haneli_olmali(istemci, numara):
+    cevap = istemci.post("/api/giris/kod-iste", json={"ogrenci_no": numara})
+    assert cevap.status_code == 400 and "12 haneli" in cevap.json()["detail"]
+
+
+def test_tekrar_gonderme_geri_sayimi(istemci, saat_kontrol):
+    istemci.post("/api/giris/kod-iste", json={"ogrenci_no": YENI_NO})
+    saat_kontrol(seconds=15)
+    cevap = istemci.post("/api/giris/kod-iste", json={"ogrenci_no": YENI_NO})
+    assert cevap.status_code == 429 and cevap.json()["detail"]["tekrar_sn"] == 45
+    # Ekran bekleme kutusunu açabilsin diye adres ve geçerlilik de gelir
+    assert cevap.json()["detail"]["adres"] == f"{YENI_NO}@ogr.balikesir.edu.tr"
+    assert cevap.json()["detail"]["gecerlilik_dk"] == 10
+
+
+def test_kullanilan_koddan_sonra_beklemeden_yeni_kod_istenir(istemci, sabit_kod):
+    _numarayla(istemci, YENI_NO, sabit_kod)
+    istemci.post("/api/giris/cikis")
+    assert istemci.post("/api/giris/kod-iste", json={"ogrenci_no": YENI_NO}).status_code == 200
+
+
+def test_numarayla_acilan_hesapta_numara_degistirilemez(istemci, sabit_kod):
+    _numarayla(istemci, YENI_NO, sabit_kod)
+    profil = {"ad_soyad": "Yeni Uydurma", "ogrenci_no": "202313709098", "telefon": "0555 000 00 99"}
+    assert istemci.put("/api/ben/profil", json=profil).status_code == 422
+    profil["ogrenci_no"] = YENI_NO
+    assert istemci.put("/api/ben/profil", json=profil).status_code == 200
+
+
+def test_komisyon_e_postayla_girer(istemci, sabit_kod):
+    assert _giris(istemci, "uye@ornek.test", sabit_kod).json()["rol"] == "uye"
+
+
+# --- Microsoft ile giriş (OIDC) --------------------------------------------------------------------
+
+
+@pytest.fixture
+def microsoft(monkeypatch):
+    from app import microsoft_giris
+    from app.yapilandirma import yapilandirma
+
+    y = yapilandirma()
+    monkeypatch.setattr(y, "ms_giris_kiraci", "ornek-kiraci")
+    monkeypatch.setattr(y, "ms_giris_istemci_id", "istemci-123")
+    monkeypatch.setattr(y, "ms_giris_istemci_sirri", SecretStr("uydurma-sir"))
+    durum = {"icerik": {}}
+    monkeypatch.setattr(microsoft_giris, "kodu_token_yap", lambda kod: f"token-{kod}")
+
+    def dogrula(token, nonce):
+        assert token == "token-abc"
+        return {**durum["icerik"], "nonce": nonce}
+
+    monkeypatch.setattr(microsoft_giris, "id_token_dogrula", dogrula)
+    return durum
+
+
+def test_microsoft_ayari_yoksa_dugme_gorunmez(istemci):
+    assert istemci.get("/api/giris/secenekler").json() == {"microsoft": False}
+    assert istemci.get("/api/giris/microsoft", follow_redirects=False).status_code == 404
+
+
+def _microsoft_giris(istemci):
+    bas = istemci.get("/api/giris/microsoft", follow_redirects=False)
+    assert bas.status_code == 303
+    adres = bas.headers["location"]
+    assert adres.startswith("https://login.microsoftonline.com/ornek-kiraci/oauth2/v2.0/authorize?")
+    assert "client_id=istemci-123" in adres and "uydurma-sir" not in adres
+    durum = adres.split("state=")[1].split("&")[0]
+    return istemci.get(f"/api/giris/microsoft/donus?code=abc&state={durum}", follow_redirects=False)
+
+
+def test_microsoft_ile_ogrenci_hesabi_acilir(istemci, microsoft):
+    assert istemci.get("/api/giris/secenekler").json() == {"microsoft": True}
+    microsoft["icerik"] = {"preferred_username": f"{YENI_NO}@ogr.balikesir.edu.tr"}
+    donus = _microsoft_giris(istemci)
+    assert donus.status_code == 303 and donus.headers["location"] == "/basvurum"
+    ben = istemci.get("/api/ben").json()
+    assert ben["rol"] == "ogrenci" and ben["ogrenci_no"] == YENI_NO
+
+
+def test_microsoft_ile_komisyon_girer(istemci, microsoft):
+    microsoft["icerik"] = {"email": "BASKAN@ornek.test"}
+    donus = _microsoft_giris(istemci)
+    assert donus.headers["location"] == "/hoca/basvurular"
+    assert istemci.get("/api/ben").json()["rol"] == "baskan"
+
+
+def test_microsoft_kayitsiz_personel_giremez(istemci, microsoft):
+    microsoft["icerik"] = {"email": "yeni.hoca@balikesir.edu.tr"}
+    donus = _microsoft_giris(istemci)
+    assert donus.headers["location"].startswith("/giris?hata=")
+    assert istemci.get("/api/ben").status_code == 401
+
+
+def test_microsoft_state_uyusmazsa_reddedilir(istemci, microsoft):
+    microsoft["icerik"] = {"email": OGRENCI}
+    istemci.get("/api/giris/microsoft", follow_redirects=False)
+    donus = istemci.get("/api/giris/microsoft/donus?code=abc&state=baska", follow_redirects=False)
+    assert donus.headers["location"] == "/giris?hata=microsoft_durum"
+    assert istemci.get("/api/ben").status_code == 401

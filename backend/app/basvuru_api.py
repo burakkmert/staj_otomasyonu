@@ -13,8 +13,8 @@ Ekranlar ve kullandıkları uçlar (docs/taslaklar):
 Boş EK-1 ve EK-2: GET /api/bos-formlar/{tur}
 Başvuru özetindeki son_teslim: defter ve vlogun son teslim günü.
 
-Öğrenci yalnızca kendi başvurusunu ve belgesini görür; belgeyi sahibi ve komisyon başkanı açabilir.
-Sicil fişini, içeriğini ve 34-37 numaralı kontrolleri yalnızca komisyon başkanı görür.
+Öğrenci yalnızca kendi başvurusunu ve belgesini görür; belgeyi sahibi ve komisyon (başkan ve üye) açabilir.
+Sicil fişini, içeriğini ve 34-37 numaralı kontrolleri yalnızca komisyon görür.
 """
 
 from datetime import date, timedelta
@@ -27,21 +27,23 @@ from sqlalchemy.orm import Session
 
 from pathlib import Path
 
-from app import ayarlar, basvuru_islemleri as bi, belge_dosyasi, okuma_isi, pdf_inceleme, saat, staj_sonu
+from app import ayarlar, basvuru_islemleri as bi, belge_dosyasi, okuma_isi, pdf_inceleme, saat, staj_sonu, talepler
 from app.sifreleme import gizle, hassas_mi
 from app.kontroller import etiket
 from app.yapilandirma import yapilandirma
 from app.giris import gecerli_kullanici, rol_gerekli
 from app.kontrol_listesi import donem_maddeleri
-from app.modeller import OGRENCIDE_DURUMLAR, Basvuru, BasvuruDurumu, Belge, KontrolSonucuKaydi, Kullanici, Rol, Tatil
+from app.modeller import (
+    KOMISYON_ROLLERI, OGRENCIDE_DURUMLAR, Basvuru, BasvuruDurumu, Belge, KontrolSonucuKaydi, Kullanici, Rol, Tatil,
+)
 from app.takvim import bahar_butunlemesi_son_gun, takvimi_yukle
 from app.tarih import PAZARTESI, TakvimEksikHatasi, basvuru_acik_mi, en_erken_baslangic, sayilir_mi
 from app.veritabani import db_oturumu
 
 router = APIRouter(prefix="/api")
 
-# Belgeyi sahibinden başka yalnızca komisyon başkanı açabilir; danışman ve büro açamaz.
-BELGE_ACABILEN = (Rol.baskan,)
+# Belgeyi sahibinden başka yalnızca komisyon (başkan ve üye) açabilir; danışman ve büro açamaz.
+BELGE_ACABILEN = KOMISYON_ROLLERI
 OGRENCI = rol_gerekli(Rol.ogrenci)
 
 SIRADAKI_ADIM = {
@@ -174,6 +176,9 @@ def _ozet(db: Session, basvuru: Basvuru) -> dict:
         "belgeler": {t: bi.belge_bilgisi(belgeler.get(t)) for t in bi.BELGE_TURLERI},
         "eksik_sayisi": sum(s.sonuc in ("ogrenci_duzeltmeli", "durur") for s in sonuclar),
         "gonderim_zamani": basvuru.gonderim_zamani,
+        # Komisyon "İncelemeye aldım" diyene kadar öğrenci geri çekebilir
+        "geri_cekilebilir": bi.geri_cekilebilir_mi(basvuru),
+        "incelemede": basvuru.incelemeye_alinma is not None,
         "hoca_notu": bi.hoca_notu(db, basvuru),
     }
 
@@ -212,7 +217,7 @@ def gunler(basvuru_id: int, istek: GunlerIstegi, kullanici: Kullanici = Depends(
 
 
 def basvuru_detay(db: Session, basvuru: Basvuru, sicil_gorunur: bool = False) -> dict:
-    """sicil_gorunur: sicil fişi kontrolleri (34-37) listeye girsin mi; yalnızca komisyon başkanında True."""
+    """sicil_gorunur: sicil fişi kontrolleri (34-37) listeye girsin mi; yalnızca komisyonda True."""
     durum = bi.durum_hesapla(db, basvuru)
     maddeler = donem_maddeleri(db, basvuru.donem_id)
     kayitli = db.scalars(select(KontrolSonucuKaydi).where(KontrolSonucuKaydi.basvuru_id == basvuru.id)
@@ -257,6 +262,8 @@ def basvuru_detay(db: Session, basvuru: Basvuru, sicil_gorunur: bool = False) ->
         "hocaya_isaretli": bi.hocaya_isaretli(durum),
         "duzeltilen_bilgiler": gizli_duzeltmeler(bi.duzeltilen_bilgiler(durum)),
         "staj_sonu": staj_sonu.bilgi(db, basvuru),
+        "talep_edilebilir": talepler.talep_edilebilir_mi(basvuru) and talepler.bekleyen(db, basvuru) is None,
+        "talepler": [talepler.bilgi(db, t) for t in talepler.liste(db, basvuru)],
     }
 
 
@@ -278,6 +285,40 @@ def gizli_ek3(ek3: dict) -> dict:
 @router.get("/basvurular/{basvuru_id}")
 def basvuru(basvuru_id: int, kullanici: Kullanici = Depends(OGRENCI), db: Session = Depends(db_oturumu)) -> dict:
     return basvuru_detay(db, _kendi_basvurusu(db, basvuru_id, kullanici))
+
+
+@router.post("/basvurular/{basvuru_id}/geri-cek")
+def geri_cek(basvuru_id: int, kullanici: Kullanici = Depends(OGRENCI), db: Session = Depends(db_oturumu)) -> dict:
+    """Gönderilen başvuruyu komisyon incelemeye almadan geri çeker; öğrenci düzeltip yeniden gönderir."""
+    basvuru = _kendi_basvurusu(db, basvuru_id, kullanici)
+    try:
+        bi.geri_cek(db, basvuru, kullanici)
+    except bi.IsKuraliHatasi as e:
+        db.rollback()
+        raise _hata(e)
+    db.commit()
+    return basvuru_detay(db, basvuru)
+
+
+class TalepIstegi(BaseModel):
+    tur: str
+    sebep: str = Field(max_length=1000)
+    yeni_baslangic: date | None = None
+    cumartesi: bool | None = None
+
+
+@router.post("/basvurular/{basvuru_id}/talepler", status_code=201)
+def talep_ac(basvuru_id: int, istek: TalepIstegi, kullanici: Kullanici = Depends(OGRENCI),
+             db: Session = Depends(db_oturumu)) -> dict:
+    """Onaylanmış başvuruda iptal ya da tarih değişikliği talebi; kararı komisyon verir."""
+    basvuru = _kendi_basvurusu(db, basvuru_id, kullanici)
+    try:
+        talepler.olustur(db, basvuru, kullanici, istek.tur, istek.sebep, istek.yeni_baslangic, istek.cumartesi)
+    except bi.IsKuraliHatasi as e:
+        db.rollback()
+        raise _hata(e)
+    db.commit()
+    return basvuru_detay(db, basvuru)
 
 
 # --- belgeler ----------------------------------------------------------------------
@@ -375,9 +416,9 @@ def _gorebilir_mi(db: Session, belge: Belge, kullanici: Kullanici) -> bool:
     if kullanici.rol != Rol.ogrenci:
         # Danışman ve staj bürosu komisyondan belge açamaz; denemesi de kaydedilir.
         bi.islem_yaz(db, "belge_acma_reddedildi", kullanici_id=kullanici.id, basvuru_id=belge.basvuru_id,
-                     belge_id=belge.id, neden="Belgeyi yalnızca komisyon başkanı açabilir.")
+                     belge_id=belge.id, neden="Belgeyi yalnızca komisyon açabilir.")
         db.commit()
-        raise HTTPException(403, "Belgeyi yalnızca komisyon başkanı açabilir.")
+        raise HTTPException(403, "Belgeyi yalnızca komisyon açabilir.")
     if belge.tur == staj_sonu.SICIL:
         return False            # gizli: öğrenciye "bulunamadı" denir, varlığı da söylenmez
     return db.get(Basvuru, belge.basvuru_id).ogrenci_id == kullanici.id

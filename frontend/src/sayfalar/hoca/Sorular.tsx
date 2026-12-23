@@ -2,7 +2,7 @@
 // Yalnızca başkan cevaplar; "Kaynak olsun" işaretlenirse soru ve cevap chatbot'un kaynağı olur.
 // Danışman ve staj bürosu listeyi salt okunur görür (19 Aralık 2026 kararı).
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { hocaSorulari, soruCevapla, type HocaSorusu, type Kullanici } from "../../api";
+import { KOMISYON_ROLLERI, hocaSorulari, soruCevapla, type HocaSorusu, type Kullanici } from "../../api";
 import { gunSaat } from "../../bicim";
 import { Kutu, Rozet, SayfaBasi, Yukleniyor } from "../../ortak";
 
@@ -91,7 +91,8 @@ function SoruKarti({ s, baskan, bitti }: { s: HocaSorusu; baskan: boolean; bitti
 }
 
 export function HocaSorular({ kullanici }: { kullanici: Kullanici }) {
-  const baskan = kullanici.rol === "baskan";
+  // Soruları komisyonun iki üyesi de cevaplayabilir
+  const baskan = KOMISYON_ROLLERI.includes(kullanici.rol);
   const [sekme, setSekme] = useState("hocada");
   const [veri, setVeri] = useState<{ sorular: HocaSorusu[]; bekleyen: number } | null>(null);
   const [hata, setHata] = useState("");
@@ -117,7 +118,7 @@ export function HocaSorular({ kullanici }: { kullanici: Kullanici }) {
     <>
       <SayfaBasi baslik="Sorular">
         Chatbot'un kaynakta cevabını bulamadığı sorular buraya düşer.
-        {!baskan && " Soruları komisyon başkanı cevaplar."}
+        {!baskan && " Soruları komisyon cevaplar."}
       </SayfaBasi>
       <div className="sekmeler" role="group" aria-label="Soru durumu">
         {SEKMELER.map((s) => (

@@ -86,28 +86,31 @@ KONTROL_LISTESI: list[tuple[int, str, str, str, str, bool]] = [
     (41, "Vlog", "En az 10 dakika; ilk, orta ve son günden bölümler var", "Hoca", HOCAYA, False),
     (42, "Banka dekontu", "EK-2 veren öğrenci banka dekontunu yüklemiş", "Kod", MESAJ, False),
     (43, "Genel", "Defter ve sicil fişi süresinde (30 gün) teslim edilmiş", "Kod", HOCAYA, False),
-    # EK-1 denetim kuralları (docs/denetim_kurallari.html), 18 Aralık 2026
-    (44, "EK-1", "Öğrenci no 12 hane, YYYY13709NNN, yıl 2015 ile bu yıl arası", "Kod", MESAJ, False),
-    (45, "EK-1", "Ad soyad yalnızca harf ve boşluk, en az iki sözcük, her sözcük en az iki harf", "Kod", MESAJ, False),
-    (46, "EK-1", "TC 99 ile başlıyorsa uyruk yazılmış", "Kod", MESAJ, False),
-    (47, "EK-1", "Öğrenci telefonu cep telefonu (5 ile başlayan 10 hane)", "Kod", MESAJ, False),
-    (48, "EK-1", "Firma ve yetkili telefonu biçime uyuyor; kısa ve dahili numara yanlış, yetkilide firma "
+    # EK-1 denetim kuralları (docs/denetim_kurallari.html), 18 Aralık 2026; 23 Aralık 2026'dan beri
+    # EK-1A'ya da uygulanır (EK-1A'nın alanları EK-1 ile aynı, ek olarak haftanın staj günleri)
+    (44, "EK-1, EK-1A", "Öğrenci no 12 hane, YYYY13709NNN, yıl 2015 ile bu yıl arası", "Kod", MESAJ, False),
+    (45, "EK-1, EK-1A", "Ad soyad yalnızca harf ve boşluk, en az iki sözcük, her sözcük en az iki harf", "Kod", MESAJ, False),
+    (46, "EK-1, EK-1A", "TC 99 ile başlıyorsa uyruk yazılmış", "Kod", MESAJ, False),
+    (47, "EK-1, EK-1A", "Öğrenci telefonu cep telefonu (5 ile başlayan 10 hane)", "Kod", MESAJ, False),
+    (48, "EK-1, EK-1A", "Firma ve yetkili telefonu biçime uyuyor; kısa ve dahili numara yanlış, yetkilide firma "
                  "numarası yazılıysa dahili kabul; kaşe istisnası", "Kod", MESAJ, False),
-    (49, "EK-1", "Firma ve yetkili e-postası biçime uyuyor; kaşe istisnası", "Kod", MESAJ, False),
-    (50, "EK-1", "Çalışan sayısı sıfırdan büyük (yazıyla da olabilir)", "Yapay zeka", MESAJ, False),
-    (51, "EK-1", "Mühendis sayısı sıfırdan büyük ve alanı yazılmış", "Yapay zeka", MESAJ, False),
-    (52, "EK-1", "Yurt dışı, cumartesi ve ücret alanları E, H, Evet ya da Hayır", "Kod", MESAJ, False),
-    (53, "EK-1", "Yetkili adı harflerden oluşuyor (unvan ve noktalı baş harf kabul), görev unvanı dolu",
+    (49, "EK-1, EK-1A", "Firma ve yetkili e-postası biçime uyuyor; kaşe istisnası", "Kod", MESAJ, False),
+    (50, "EK-1, EK-1A", "Çalışan sayısı sıfırdan büyük (yazıyla da olabilir)", "Yapay zeka", MESAJ, False),
+    (51, "EK-1, EK-1A", "Mühendis sayısı sıfırdan büyük ve alanı yazılmış", "Yapay zeka", MESAJ, False),
+    (52, "EK-1, EK-1A", "Yurt dışı, cumartesi ve ücret alanları E, H, Evet ya da Hayır", "Kod", MESAJ, False),
+    (53, "EK-1, EK-1A", "Yetkili adı harflerden oluşuyor (unvan ve noktalı baş harf kabul), görev unvanı dolu",
      "Kod", MESAJ, False),
-    (54, "EK-1", "Onay tarihi yazılmış, yükleme tarihinden sonra değil; yükleme staj başlangıcından en az "
+    (54, "EK-1, EK-1A", "Onay tarihi yazılmış, yükleme tarihinden sonra değil; yükleme staj başlangıcından en az "
                  "10 gün önce, değilse geç başvuru uyarısı ve komisyona işaretli", "Kod", MESAJ, False),
-    (55, "EK-1", "\"Yapacağı Staj Türü ve Gün Sayısı\" alanında 20 gün yazıyor", "Kod", MESAJ, False),
+    (55, "EK-1, EK-1A", "\"Yapacağı Staj Türü ve Gün Sayısı\" alanında 20 gün yazıyor", "Kod", MESAJ, False),
 ]
 
 # 18 Aralık 2026'da değişen maddeler (göç bunları var olan dönemlerde de günceller)
 DEGISEN_MADDELER = (1, 20, 24, 25)
 # 23 Aralık 2026 kararlarıyla değişen maddeler
 DEGISEN_MADDELER_23_ARALIK = (15, 18, 43, 54)
+# 23 Aralık 2026: EK-1 denetim kuralları EK-1A'ya da uygulanır (göç belge sütununu günceller)
+EK1A_EKLENEN_MADDELER = tuple(range(44, 56))
 
 
 def maddeleri_yaz(db: Session, donem: Donem) -> None:

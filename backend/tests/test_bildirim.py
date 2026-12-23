@@ -21,7 +21,7 @@ from app.modeller import Basvuru, Bildirim
 from tests.test_basvuru import (  # noqa: F401
     FORMLAR, _hazirlik, detay, guz_ekle, istemci_ac, okuyucu, onayla_gonder, ornek_basvuru,
 )
-from tests.test_hoca import baskan, danisman, gonderilmis
+from tests.test_hoca import baskan, gonderilmis, uye
 from tests.test_panel import kaydet, onizle
 from tests.test_telegram import telegram_bagla
 
@@ -535,7 +535,7 @@ def test_hicbir_mesajda_tc_iban_telefon_yok(okuyucu, db):
 def test_incelemede_giden_bildirimler(okuyucu, db):
     c, bid = ornek_basvuru("04", okuyucu)
     cikis(c, db)
-    for h in (baskan(), danisman()):
+    for h in (baskan(), uye()):                       # komisyonun iki üyesi de görür
         liste = h.get(f"/api/hoca/basvurular/{bid}").json()["bildirimler"]
         assert len(liste) == 1
         assert liste[0]["tur_metni"] == "Eksik mesajı" and liste[0]["kanal_metni"] == "E-posta"

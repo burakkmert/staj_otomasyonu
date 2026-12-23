@@ -4,6 +4,10 @@ sistemin kararı ve gerekçesi.
 Karar: "doğru", "yanlış", "hocaya kaldı" (sistem karar veremedi; 18 Aralık kararı) ya da
 "değerlendirilemedi" (EK-1 okunmadı ya da maddenin kontrolleri kapalı).
 
+EK-1A (dönem içi stajı, 23 Aralık 2026): maddeler EK-1A'nın alanlarına uyarlanır (esleme). Alanlar EK-1
+ile aynıdır, ek olarak haftanın staj günleri vardır; yaza özgü kontroller (19 bütünleme, 20 güz dersleri)
+yerine haftalık gün kontrolleri (21, 22) sayılır, cumartesi maddesine işaretli günler de bakar.
+
 ESLEME, 55 kontrolü hocanın maddelerine bağlayan tek tablodur. Bir kontrol birden çok maddeye
 bakıyorsa (ör. 4: zorunlu alanlar boş değil), yalnızca o maddenin alanlarındaki bulgu sayılır.
 Kararlar son kontrol sonuçlarından (kontrol_sonuclari) okunur; rapor kontrol çalıştırmaz.
@@ -84,13 +88,34 @@ ESLEME: tuple[HocaMaddesi, ...] = (
                 ("staj_turu_gun_sayisi",)),
 )
 
+# EK-1A'ya uyarlanan maddeler: (madde no) -> (kontroller, gerekçede gösterilen alanlar)
+EK1A_UYARLAMASI: dict[int, tuple[tuple[tuple[int, frozenset[str] | None], ...], tuple[str, ...]]] = {
+    13: ((_k(52, "cumartesi"), _k(4, "cumartesi"), _k(22)), ("cumartesi", "staj_gunleri")),
+    26: ((_k(55), _k(16), _k(17), _k(21), _k(22)), ("staj_turu_gun_sayisi", "staj_gunleri")),
+}
+
+FORM_BELGELERI = {"EK-1", "EK-1A"}
 _YANLIS_SONUCLAR = {"ogrenci_duzeltmeli", "durur"}
+
+
+def esleme(staj_turu: str = "yaz") -> tuple[HocaMaddesi, ...]:
+    """Staj türüne göre maddeler: yaz stajı EK-1, dönem içi EK-1A."""
+    if staj_turu != "donem_ici":
+        return ESLEME
+    return tuple(
+        HocaMaddesi(m.no, m.baslik, m.yontem, *EK1A_UYARLAMASI[m.no]) if m.no in EK1A_UYARLAMASI else m
+        for m in ESLEME
+    )
+
+
+def form_adi(staj_turu: str) -> str:
+    return "EK-1A" if staj_turu == "donem_ici" else "EK-1"
 
 
 def _bulgu_bu_maddenin_mi(sonuc: KontrolSonucuKaydi, alanlar: frozenset[str] | None) -> bool:
     if alanlar is None:
         return True
-    return any(a.get("belge") == "EK-1" and a.get("alan") in alanlar for a in sonuc.alanlar or [])
+    return any(a.get("belge") in FORM_BELGELERI and a.get("alan") in alanlar for a in sonuc.alanlar or [])
 
 
 def _okunan_metni(ek1, alanlar: tuple[str, ...]) -> str:
@@ -113,17 +138,18 @@ def basvuru_raporu(db: Session, basvuru: Basvuru) -> list[dict]:
     sonuclar = {s.madde_no: s for s in db.scalars(
         select(KontrolSonucuKaydi).where(KontrolSonucuKaydi.basvuru_id == basvuru.id))}
     ek1 = None
-    if "EK-1" in gecerli_belgeler(basvuru):
+    if FORM_BELGELERI & set(gecerli_belgeler(basvuru)):
         ek1 = durum_hesapla(db, basvuru).ek1
     okundu = ek1 is not None and ek1.kullanilabilir
+    form = form_adi(basvuru.staj_turu)
     rapor = []
-    for m in ESLEME:
+    for m in esleme(basvuru.staj_turu):
         calisan = [(no, alanlar) for no, alanlar in m.kontroller if no in sonuclar]
         bulgular = [sonuclar[no] for no, alanlar in calisan
                     if sonuclar[no].sonuc != "gecti" and _bulgu_bu_maddenin_mi(sonuclar[no], alanlar)]
         okunan = _okunan_metni(ek1, m.alanlar) if okundu else ""
         if not okundu:
-            karar, gerekce = DEGERLENDIRILEMEDI, "EK-1 okunmadı ya da okunamadı."
+            karar, gerekce = DEGERLENDIRILEMEDI, f"{form} okunmadı ya da okunamadı."
         elif any(b.sonuc in _YANLIS_SONUCLAR for b in bulgular):
             karar = YANLIS
             gerekce = " ".join(b.mesaj for b in bulgular if b.sonuc in _YANLIS_SONUCLAR and b.mesaj)
@@ -145,12 +171,14 @@ def basvuru_raporu(db: Session, basvuru: Basvuru) -> list[dict]:
 
 def esleme_tablosu(db: Session, donem_id: int) -> list[dict]:
     maddeler = donem_maddeleri(db, donem_id)
+    donem = db.get(Donem, donem_id)
+    staj_turu = donem.staj_turu.value if donem else "yaz"
     return [{
         "no": m.no, "baslik": m.baslik, "yontem": m.yontem,
         "kontroller": [{"no": no, "aciklama": maddeler[no].aciklama if no in maddeler else "",
                         "alanlar": sorted(etiket(a) for a in alanlar) if alanlar else []}
                        for no, alanlar in m.kontroller],
-    } for m in ESLEME]
+    } for m in esleme(staj_turu)]
 
 
 def donem_excel(db: Session, donem: Donem) -> bytes:
@@ -162,7 +190,8 @@ def donem_excel(db: Session, donem: Donem) -> bytes:
 
     kararlar = kitap.active
     kararlar.title = "Kararlar"
-    kararlar.append(["Başvuru", "Öğrenci no", "Ad soyad", "Durum"] + [f"{m.no}. {m.baslik}" for m in ESLEME])
+    kararlar.append(["Başvuru", "Öğrenci no", "Ad soyad", "Durum"]
+                    + [f"{m.no}. {m.baslik}" for m in esleme(donem.staj_turu.value)])
     gerekceler = kitap.create_sheet("Gerekçeler")
     gerekceler.append(["Başvuru", "Öğrenci no", "Ad soyad", "Madde", "Madde adı", "Karar yöntemi", "Karar",
                        "Gerekçe", "Sistemin kontrolleri"])
@@ -174,11 +203,11 @@ def donem_excel(db: Session, donem: Donem) -> bytes:
             gerekceler.append(kimlik + [r["no"], r["baslik"], r["yontem"], r["karar"], r["gerekce"],
                                         ", ".join(str(n) for n in r["kontroller"])])
 
-    esleme = kitap.create_sheet("Eşleme")
-    esleme.append(["Hocanın maddesi", "Madde adı", "Karar yöntemi", "Sistemin kontrolü", "Kontrol", "Bakılan alanlar"])
+    esleme_sayfasi = kitap.create_sheet("Eşleme")
+    esleme_sayfasi.append(["Hocanın maddesi", "Madde adı", "Karar yöntemi", "Sistemin kontrolü", "Kontrol", "Bakılan alanlar"])
     for m in esleme_tablosu(db, donem.id):
         for k in m["kontroller"]:
-            esleme.append([m["no"], m["baslik"], m["yontem"], k["no"], k["aciklama"], ", ".join(k["alanlar"])])
+            esleme_sayfasi.append([m["no"], m["baslik"], m["yontem"], k["no"], k["aciklama"], ", ".join(k["alanlar"])])
 
     for sayfa in kitap.worksheets:
         for hucre in sayfa[1]:
@@ -186,7 +215,7 @@ def donem_excel(db: Session, donem: Donem) -> bytes:
             hucre.alignment = Alignment(wrap_text=True, vertical="top")
         sayfa.freeze_panes = "A2"
     gerekceler.column_dimensions["H"].width = 80
-    esleme.column_dimensions["E"].width = 60
+    esleme_sayfasi.column_dimensions["E"].width = 60
     cikti = io.BytesIO()
     kitap.save(cikti)
     return cikti.getvalue()

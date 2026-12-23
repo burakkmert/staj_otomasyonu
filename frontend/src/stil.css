@@ -583,3 +583,22 @@ main { padding-bottom: 88px; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }
 }
+
+/* Giriş: kod gönderildikten sonraki sakin bilgi kutusu (hata kırmızısı değil, nötr) */
+.kod-bilgi {
+  border: 1px solid var(--cizgi); border-left: 4px solid var(--soluk); background: var(--zemin);
+  border-radius: var(--kose-dugme); padding: 12px 14px; display: flex; flex-direction: column; gap: 6px;
+  animation: kod-bilgi-gel 200ms ease-out;
+}
+.kod-bilgi p { margin: 0; }
+.kod-bilgi-baslik { font-weight: 700; overflow-wrap: anywhere; }
+.kod-dugmeleri { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.kod-dugmeleri .ikincil { font-variant-numeric: tabular-nums; }
+.ms-giris { text-align: center; }
+@keyframes kod-bilgi-gel { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .kod-bilgi { animation: none; }
+}
+@media (max-width: 480px) {
+  .kod-dugmeleri { flex-direction: column; align-items: stretch; }
+}

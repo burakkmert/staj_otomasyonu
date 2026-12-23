@@ -1,38 +1,34 @@
-"""Toplu işlem (taslak 7): EK-3 Excel listesi, imzalanacak EK-1'lerin tek PDF'i, imzalı taramanın
-öğrencilere dağıtılması ve staj bürosunun SGK işareti.
+"""Toplu işlem (taslak 7): EK-3 Excel listesi, ıslak imzalı EK-1 teslim işareti ve staj bürosunun
+SGK işareti.
 
 Akış:
-1. Başkan EK-3 Excel'ini indirir. Dosyadaki "Onaylandı" başvurular "Büroda" olur (18 Aralık kararı).
-   Staj bürosu da aynı listeyi indirebilir; onun indirmesi durumu değiştirmez.
-2. Başkan imzalanacak EK-1'leri tek PDF olarak indirir. Sıra Excel'deki sırayla aynıdır (öğrenci
-   numarasına göre). Her yazdırma işlem kaydına sırayla ve her formun sayfa sayısıyla yazılır.
-3. Başkan imzaladığı formları aynı sırayla tek PDF olarak tarar ve yükler. Sistem son yazdırmadaki
-   sayfa sayılarına göre böler; toplam sayfa tutmazsa hiçbirini dağıtmaz. Tutarsa önce dağılımı
-   gösterir, başkan "Öğrencilere dağıt" deyince her öğrencinin başvurusuna imzalı EK-1 eklenir.
-4. Staj bürosu SGK girişini yaptığı başvuruyu işaretler: "Büroda" -> "Stajda".
+1. Komisyon (başkan ya da üye) EK-3 Excel'ini indirir (bölümün güncel EK-3 şablonu). Dosyadaki
+   "Onaylandı" başvurular "Büroda" olur. Staj bürosu da aynı listeyi indirebilir; onun indirmesi
+   durumu değiştirmez.
+2. Komisyon, öğrencinin getirdiği ıslak imzalı EK-1'i teslim alınca işaretler. EK-1'leri toplu
+   imzalayıp tarayıp dağıtma akışı 23 Aralık 2026'da kalktı; eski kayıtlardaki imzalı EK-1'ler
+   (IMZALI_EK1) öğrenciye görünmeye devam eder.
+3. Staj bürosu SGK girişini yaptığı başvuruyu işaretler: "Büroda" -> "Stajda".
 """
 
 from __future__ import annotations
 
 import io
 from copy import copy
-from dataclasses import dataclass
 from pathlib import Path
 
 from openpyxl import load_workbook
-from PIL import Image
-from pypdf import PdfReader, PdfWriter
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import belge_dosyasi, saat
+from app import saat
 from app.basvuru_islemleri import (
     EK3_ISLETME, EK3_OGRENCI, IsKuraliHatasi, durum_degistir, durum_hesapla, ek3_olustur, gecerli_belgeler, gecerli_onay,
     islem_yaz,
 )
 from app.ek1_bicim import eh_coz, tarih_bicimi_coz
 from app.gecerli import gun_sayisi_coz
-from app.modeller import Basvuru, BasvuruDurumu, Belge, IslemKaydi, Kullanici, OkumaDurumu
+from app.modeller import Basvuru, BasvuruDurumu, Belge, Kullanici
 from app.yapilandirma import yapilandirma
 
 # Hocanın imzaladığı ve öğrenciye dağıtılan EK-1 (belgeler.tur en çok 10 karakter)
@@ -129,151 +125,25 @@ def ek3_indirildi(db: Session, basvurular: list[Basvuru], kullanici: Kullanici) 
     return degisen
 
 
-# --- 2. yazdırma PDF'i ---------------------------------------------------------------
+# --- 2. ıslak imzalı EK-1 (23 Aralık 2026) ---------------------------------------------------------
 
 
-def _pdf_sayfalari(belge: Belge) -> PdfReader:
-    yol = belge_dosyasi.yol(belge.dosya_adi)
-    if belge.mime_turu == "application/pdf":
-        return PdfReader(yol)
-    # Fotoğraf (JPG, PNG): tek sayfalık PDF'e çevrilir
-    tampon = io.BytesIO()
-    with Image.open(yol) as resim:
-        resim.convert("RGB").save(tampon, "PDF", resolution=150)
-    tampon.seek(0)
-    return PdfReader(tampon)
+def islak_ek1_isaretle(db: Session, basvuru: Basvuru, kullanici: Kullanici, teslim: bool) -> None:
+    """Komisyon, öğrencinin ıslak imzalı EK-1'ini teslim aldığını işaretler (ya da işareti kaldırır).
+    EK-1'leri toplu imzalayıp tarayıp dağıtma akışının yerine geçer."""
+    if basvuru.durum not in BURO_DURUMLARI:
+        raise IsKuraliHatasi(409, "Islak imzalı EK-1 yalnızca onaylanmış başvuruda işaretlenir.")
+    if teslim == (basvuru.islak_ek1_teslim is not None):
+        raise IsKuraliHatasi(409, "Islak imzalı EK-1 zaten teslim alındı." if teslim
+                             else "Islak imzalı EK-1 işareti zaten yok.")
+    basvuru.islak_ek1_teslim = saat.simdi() if teslim else None
+    basvuru.islak_ek1_alan_id = kullanici.id if teslim else None
+    islem_yaz(db, "islak_ek1", kullanici_id=kullanici.id, basvuru_id=basvuru.id,
+              yeni="teslim" if teslim else "kaldirildi",
+              neden="Islak imzalı EK-1 teslim alındı." if teslim else "Islak imzalı EK-1 işareti kaldırıldı.")
 
 
-def imzalanacaklar(db: Session, donem_id: int) -> list[Basvuru]:
-    """Listede olup imzalı EK-1'i henüz dağıtılmamış başvurular."""
-    return [b for b in liste(db, donem_id) if imzali_ek1(b) is None and "EK-1" in gecerli_belgeler(b)]
-
-
-def yazdirma_pdf(db: Session, donem_id: int, kullanici: Kullanici) -> tuple[bytes, int]:
-    """İmzalanacak EK-1'leri sırayla tek PDF yapar; sırayı ve sayfa sayılarını kaydeder."""
-    basvurular = imzalanacaklar(db, donem_id)
-    if not basvurular:
-        raise IsKuraliHatasi(409, "İmzalanacak EK-1 yok: onaylanan bütün başvuruların imzalı formu dağıtıldı.")
-    yazici = PdfWriter()
-    sira = []
-    for b in basvurular:
-        belge = gecerli_belgeler(b)["EK-1"]
-        okuyucu = _pdf_sayfalari(belge)
-        for s in okuyucu.pages:
-            yazici.add_page(s)
-        sira.append({"basvuru_id": b.id, "belge_id": belge.id, "sayfa": len(okuyucu.pages)})
-        islem_yaz(db, "belge_acildi", kullanici_id=kullanici.id, basvuru_id=b.id, belge_id=belge.id,
-                  neden="İmzalamak için toplu yazdırma PDF'ine eklendi.")
-    islem_yaz(db, "ek1_yazdirma", kullanici_id=kullanici.id, yeni=str(len(sira)),
-              ayrinti={"donem_id": donem_id, "sira": sira})
-    cikti = io.BytesIO()
-    yazici.write(cikti)
-    return cikti.getvalue(), sum(s["sayfa"] for s in sira)
-
-
-def son_yazdirma(db: Session, donem_id: int) -> IslemKaydi | None:
-    kayitlar = db.scalars(select(IslemKaydi).where(IslemKaydi.islem == "ek1_yazdirma")
-                          .order_by(IslemKaydi.id.desc())).all()
-    return next((k for k in kayitlar if (k.ayrinti or {}).get("donem_id") == donem_id), None)
-
-
-# --- 3. imzalı taramayı bölme ve dağıtma ------------------------------------------------------
-
-
-@dataclass
-class Dagilim:
-    kayit_id: int
-    satirlar: list[dict]
-    toplam_sayfa: int
-
-
-def _dagilim_satirlari(db: Session, sira: list[dict]) -> list[dict]:
-    satirlar, ilk = [], 1
-    for s in sira:
-        b = db.get(Basvuru, s["basvuru_id"])
-        son = ilk + s["sayfa"] - 1
-        satirlar.append({
-            "basvuru_id": b.id, "ad_soyad": b.ogrenci.ad_soyad, "ogrenci_no": b.ogrenci.ogrenci_no,
-            "ilk_sayfa": ilk, "son_sayfa": son,
-        })
-        ilk = son + 1
-    return satirlar
-
-
-def tarama_yukle(db: Session, donem_id: int, icerik: bytes, kullanici: Kullanici) -> Dagilim:
-    """Taramayı saklar ve son yazdırmaya göre dağılımı hazırlar; henüz dağıtmaz."""
-    yazdirma = son_yazdirma(db, donem_id)
-    if yazdirma is None:
-        raise IsKuraliHatasi(409, "Önce imzalanacak EK-1'leri indir; tarama o dosyadaki sıraya göre bölünür.")
-    mime, uzanti = belge_dosyasi.tur_bul(icerik)
-    if mime != "application/pdf":
-        raise IsKuraliHatasi(415, "İmzalı formları tek bir PDF olarak tarayıp yükle.")
-    try:
-        sayfa_sayisi = len(PdfReader(io.BytesIO(icerik)).pages)
-    except Exception:
-        raise IsKuraliHatasi(422, "PDF açılamadı; dosyayı yeniden tarayıp yükle.") from None
-    sira = yazdirma.ayrinti["sira"]
-    beklenen = sum(s["sayfa"] for s in sira)
-    if sayfa_sayisi != beklenen:
-        islem_yaz(db, "imzali_tarama_reddedildi", kullanici_id=kullanici.id,
-                  neden=f"Sayfa sayısı tutmadı: taramada {sayfa_sayisi}, beklenen {beklenen}.")
-        raise IsKuraliHatasi(422, (
-            f"Taramada {sayfa_sayisi} sayfa var, yazdırılan dosyada {beklenen} sayfa vardı. Hiçbir form "
-            "dağıtılmadı. Bütün sayfaları aynı sırayla tarayıp yeniden yükle."
-        ), {"taramadaki": sayfa_sayisi, "beklenen": beklenen})
-    dosya_adi = belge_dosyasi.kaydet(icerik, uzanti)
-    kayit = IslemKaydi(
-        kullanici_id=kullanici.id, islem="imzali_tarama_yuklendi", yeni=str(sayfa_sayisi),
-        ayrinti={"donem_id": donem_id, "dosya": dosya_adi, "yazdirma_id": yazdirma.id, "dagitildi": False,
-                 "ozet": belge_dosyasi.ozet(icerik)},
-        zaman=saat.simdi(),
-    )
-    db.add(kayit)
-    db.flush()
-    return Dagilim(kayit.id, _dagilim_satirlari(db, sira), sayfa_sayisi)
-
-
-def dagit(db: Session, kayit_id: int, kullanici: Kullanici) -> list[Belge]:
-    """Yüklenen taramayı böler, her başvuruya imzalı EK-1 olarak ekler."""
-    kayit = db.get(IslemKaydi, kayit_id)
-    if kayit is None or kayit.islem != "imzali_tarama_yuklendi":
-        raise IsKuraliHatasi(404, "Yüklenen tarama bulunamadı.")
-    ayrinti = dict(kayit.ayrinti)
-    if ayrinti.get("dagitildi"):
-        raise IsKuraliHatasi(409, "Bu tarama zaten dağıtıldı.")
-    yazdirma = db.get(IslemKaydi, ayrinti["yazdirma_id"])
-    if son_yazdirma(db, ayrinti["donem_id"]).id != yazdirma.id:
-        raise IsKuraliHatasi(409, "Bu taramadan sonra formlar yeniden yazdırıldı; yeni dosyayı tarayıp yükle.")
-    okuyucu = PdfReader(belge_dosyasi.yol(ayrinti["dosya"]))
-    belgeler, ilk = [], 0
-    for s in yazdirma.ayrinti["sira"]:
-        b = db.get(Basvuru, s["basvuru_id"])
-        yazici = PdfWriter()
-        for sayfa in okuyucu.pages[ilk: ilk + s["sayfa"]]:
-            yazici.add_page(sayfa)
-        ilk += s["sayfa"]
-        tampon = io.BytesIO()
-        yazici.write(tampon)
-        icerik = tampon.getvalue()
-        belge = Belge(
-            basvuru_id=b.id, tur=IMZALI_EK1, dosya_adi=belge_dosyasi.kaydet(icerik, ".pdf"),
-            ozgun_ad="EK-1 (komisyon imzalı).pdf", ozet=belge_dosyasi.ozet(icerik), mime_turu="application/pdf",
-            boyut=len(icerik), yukleyen_id=kullanici.id, yukleme=saat.simdi(), yukleme_gunu=saat.bugun(),
-            # Okunmaz: imzalı EK-1 yalnızca öğrenciye verilir; okuma kuyruğuna girmesin diye "okundu"
-            okuma_durumu=OkumaDurumu.okundu.value,
-        )
-        db.add(belge)
-        db.flush()
-        islem_yaz(db, "imzali_ek1_dagitildi", kullanici_id=kullanici.id, basvuru_id=b.id, belge_id=belge.id,
-                  neden=f"Toplu taramanın {ilk - s['sayfa'] + 1}-{ilk}. sayfaları.")
-        belgeler.append(belge)
-    ayrinti["dagitildi"] = True
-    kayit.ayrinti = ayrinti
-    db.flush()
-    return belgeler
-
-
-# --- 4. SGK ---------------------------------------------------------------------------
+# --- 3. SGK ---------------------------------------------------------------------------
 
 
 def sgk_isaretle(db: Session, basvuru: Basvuru, kullanici: Kullanici) -> None:

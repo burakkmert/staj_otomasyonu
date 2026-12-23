@@ -35,6 +35,14 @@ test.describe("01: hatasız, ücretsiz staj (telefon genişliğinde)", () => {
     await onaylaVeGonder(page);
     await expect(page.getByText("hocana işaretli")).toHaveCount(0);
 
+    // Komisyon incelemeye alana kadar geri çekilebilir; geri çekip yeniden gönderir.
+    await page.getByRole("button", { name: "Başvuruyu geri çek" }).click();
+    await page.getByRole("button", { name: "Evet, geri çek" }).click();
+    await expect(page.getByRole("heading", { name: "Başvurunu henüz göndermedin" })).toBeVisible();
+    await page.goto("/basvurum/ek3");
+    await page.getByRole("button", { name: "Başvuruyu gönder" }).click();
+    await expect(page.getByRole("heading", { name: "Başvurun gönderildi" })).toBeVisible();
+
     // Gönderilen başvuru kilitlenir; yenileyince aynı sayfada kalınır.
     await page.reload();
     await expect(page.getByRole("heading", { name: "Başvurun gönderildi" })).toBeVisible();
@@ -260,24 +268,37 @@ test.describe("komisyon başkanı", () => {
     await page.close();
   });
 
-  test("başvuruyu onaylıyor ve EK-3 Excel'i iniyor", async () => {
-    await page.goto("/hoca/basvurular");
-    await page.getByRole("link", { name: "Deniz Uydurma başvurusunu incele" }).first().click();
-    await expect(page).toHaveURL(/\/hoca\/basvurular\/\d+$/);
-    await page.getByRole("button", { name: "Onayla" }).click();
-    await expect(page.getByRole("status").getByText("Başvuru onaylandı.")).toBeVisible();
-    await expect(page.getByRole("button", { name: "Onayla" })).toHaveCount(0);
+  test("komisyon üyesi incelemeye alıyor (öğrenci geri çekemez), onaylıyor ve EK-3 Excel'i iniyor", async ({ browser }) => {
+    const uye = await browser.newPage();
+    await hocaGirisi(uye, "uye@ornek.test");
+    await expect(uye.getByRole("link", { name: "Yönetim paneli" })).toHaveCount(0);   // panel yalnızca başkanda
+    await uye.getByRole("link", { name: "Deniz Uydurma başvurusunu incele" }).first().click();
+    await expect(uye).toHaveURL(/\/hoca\/basvurular\/\d+$/);
+    await uye.getByRole("button", { name: "İncelemeye aldım" }).click();
+    await expect(uye.getByText(/İncelemeye alındı: Komisyon Üyesi \(deneme\)/)).toBeVisible();
 
-    await page.getByRole("link", { name: "Toplu işlem" }).click();
-    await expect(page).toHaveURL(/\/hoca\/toplu-islem$/);
-    await expect(page.getByRole("heading", { name: "1 onaylı başvuruyu tamamla" })).toBeVisible();
-    const indirme = page.waitForEvent("download");
-    await page.getByRole("button", { name: "EK-3 Excel indir" }).click();
+    const ogrenci = await browser.newPage();
+    await girisYap(ogrenci, "ogrenci1@ornek.test");
+    await ogrenci.goto("/basvurum/sonuc");
+    await expect(ogrenci.getByText("Komisyon başvurunu inceliyor")).toBeVisible();
+    await expect(ogrenci.getByRole("button", { name: "Başvuruyu geri çek" })).toHaveCount(0);
+    await ogrenci.close();
+
+    await uye.getByRole("button", { name: "Onayla" }).click();
+    await expect(uye.getByRole("status").getByText("Başvuru onaylandı.")).toBeVisible();
+    await expect(uye.getByRole("button", { name: "Onayla" })).toHaveCount(0);
+
+    await uye.getByRole("link", { name: "Toplu işlem" }).click();
+    await expect(uye).toHaveURL(/\/hoca\/toplu-islem$/);
+    await expect(uye.getByRole("heading", { name: "1 onaylı başvuruyu tamamla" })).toBeVisible();
+    const indirme = uye.waitForEvent("download");
+    await uye.getByRole("button", { name: "EK-3 Excel indir" }).click();
     const dosya = await indirme;
     expect(dosya.suggestedFilename()).toBe("EK-3_2027_yaz.xlsx");
-    await expect(page.getByText("\"Büroda\" durumuna geçti")).toBeVisible();
-    await expect(page.getByRole("region", { name: /Onaylanan başvurular/ }).getByText("Büroda")).toBeVisible();
-    await yatayKaydirmaYok(page);
+    await expect(uye.getByText("\"Büroda\" durumuna geçti")).toBeVisible();
+    await expect(uye.getByRole("region", { name: /Onaylanan başvurular/ }).getByText("Büroda")).toBeVisible();
+    await yatayKaydirmaYok(uye);
+    await uye.close();
   });
 
   test("panelden teslim süresini değiştiriyor, değişiklik geçmişte görünüyor", async () => {

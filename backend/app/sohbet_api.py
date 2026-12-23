@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from app import saat
 from app.giris import gecerli_kullanici, istege_bagli_kullanici
-from app.hoca_api import BASKAN, HOCA
+from app.hoca_api import HOCA, KOMISYON
 from app.modeller import IslemKaydi, Kullanici, SohbetSorusu, SoruDurumu
 from app.sohbet import cevapla, parcalar, sinir
 from app.veritabani import db_oturumu
@@ -137,7 +137,7 @@ def hoca_sorulari(durum: str = "hocada", _: Kullanici = Depends(HOCA), db: Sessi
 def hoca_cevapla(
     soru_id: int,
     istek: CevapIstegi,
-    kullanici: Kullanici = Depends(BASKAN),
+    kullanici: Kullanici = Depends(KOMISYON),
     db: Session = Depends(db_oturumu),
 ) -> dict:
     soru = db.get(SohbetSorusu, soru_id)

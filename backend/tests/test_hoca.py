@@ -34,6 +34,10 @@ def buro():
     return istemci_ac(eposta="buro@ornek.test")
 
 
+def uye():
+    return istemci_ac(eposta="uye@ornek.test")
+
+
 def gonderilmis(no, okuyucu, ek2=False):
     c, bid = ornek_basvuru(no, okuyucu, ek2)
     cevap = onayla_gonder(c, bid)
@@ -47,6 +51,7 @@ def gonderilmis(no, okuyucu, ek2=False):
 @pytest.mark.parametrize("eposta, metin", [
     ("ogrenci1@ornek.test", "Öğrenci"),
     ("baskan@ornek.test", "Komisyon başkanı"),
+    ("uye@ornek.test", "Komisyon üyesi"),
     ("danisman@ornek.test", "Danışman"),
     ("buro@ornek.test", "Staj bürosu"),
 ])
@@ -67,23 +72,34 @@ def test_ogrenci_hoca_uclarina_giremez(yontem, yol):
 
 
 @pytest.mark.parametrize("istemci", [danisman, buro])
-def test_danisman_ve_buro_listeyi_gorur_karar_veremez(istemci, okuyucu):
+def test_danisman_ve_buro_komisyondaki_basvuruyu_gormez_karar_veremez(istemci, okuyucu):
+    # 23 Aralık 2026: büro yalnızca onaylananları, danışman yalnızca tamamlananları görür
     _, bid = gonderilmis("01", okuyucu)
     c = istemci()
     liste = c.get("/api/hoca/basvurular").json()
-    assert [b["id"] for b in liste["basvurular"]] == [bid] and liste["karar_verebilir"] is False
-    inceleme = c.get(f"/api/hoca/basvurular/{bid}").json()
-    assert inceleme["karar_verebilir"] is False and inceleme["belge_acabilir"] is False
+    assert liste["basvurular"] == [] and liste["karar_verebilir"] is False
+    assert c.get(f"/api/hoca/basvurular/{bid}").status_code == 403
     assert c.post(f"/api/hoca/basvurular/{bid}/karar", json={"karar": "onayla"}).status_code == 403
+
+
+def test_buro_onaylananlari_gorur_danisman_gormez(okuyucu):
+    _, bid = gonderilmis("01", okuyucu)
+    assert baskan().post(f"/api/hoca/basvurular/{bid}/karar", json={"karar": "onayla"}).status_code == 200
+    b, d = buro(), danisman()
+    inceleme = b.get(f"/api/hoca/basvurular/{bid}").json()
+    assert inceleme["karar_verebilir"] is False and inceleme["belge_acabilir"] is False
+    assert inceleme["sgk_son_gun"] == "2027-06-30"
+    assert [x["id"] for x in b.get("/api/hoca/basvurular?sekme=onaylanan").json()["basvurular"]] == [bid]
+    assert d.get("/api/hoca/basvurular?sekme=onaylanan").json()["basvurular"] == []
+    assert d.get(f"/api/hoca/basvurular/{bid}").status_code == 403
 
 
 @pytest.mark.parametrize("istemci", [danisman, buro])
 def test_danisman_ve_buro_belge_acamaz_deneme_kaydedilir(istemci, okuyucu, db):
     _, bid = gonderilmis("01", okuyucu)
-    c = istemci()
-    belge_id = c.get(f"/api/hoca/basvurular/{bid}").json()["belgeler"]["EK-1"]["id"]
-    cevap = c.get(f"/api/belgeler/{belge_id}/dosya")
-    assert cevap.status_code == 403 and "komisyon başkanı" in cevap.json()["detail"]
+    belge_id = baskan().get(f"/api/hoca/basvurular/{bid}").json()["belgeler"]["EK-1"]["id"]
+    cevap = istemci().get(f"/api/belgeler/{belge_id}/dosya")
+    assert cevap.status_code == 403 and "komisyon" in cevap.json()["detail"]
     assert db.scalar(select(IslemKaydi).where(IslemKaydi.islem == "belge_acma_reddedildi")) is not None
     assert db.scalar(select(IslemKaydi).where(IslemKaydi.islem == "belge_acildi")) is None
 
@@ -372,7 +388,206 @@ def test_gec_olmayan_basvuruya_istisna_taninmaz(okuyucu):
     assert baskan().post(f"/api/hoca/basvurular/{bid}/gec-istisna", json={}).status_code == 409
 
 
-@pytest.mark.parametrize("istemci", [danisman, buro])
+@pytest.mark.parametrize("istemci", [uye, danisman, buro])
 def test_danisman_ve_buro_istisna_taniyamaz(istemci, okuyucu):
+    # İstisnayı yalnızca başkan tanır; komisyon üyesi de tanıyamaz
     _, bid = _gec_basvuru(okuyucu)
     assert istemci().post(f"/api/hoca/basvurular/{bid}/gec-istisna", json={}).status_code == 403
+
+
+# --- komisyon üyesi (23 Aralık 2026) -------------------------------------------------------------
+
+
+def test_komisyon_uyesi_belge_acar_ve_onaylar_tek_karar_yeter(okuyucu, db):
+    _, bid = gonderilmis("01", okuyucu)
+    c = uye()
+    inceleme = c.get(f"/api/hoca/basvurular/{bid}").json()
+    assert inceleme["belge_acabilir"] and inceleme["karar_verebilir"]
+    assert c.get(f"/api/belgeler/{inceleme['belgeler']['EK-1']['id']}/dosya").status_code == 200
+    d = c.post(f"/api/hoca/basvurular/{bid}/karar", json={"karar": "onayla"}).json()
+    assert d["durum"] == "onaylandi"                     # başkanın ayrıca onayı gerekmez
+    assert d["gecmis"][-1]["rol"] == "Komisyon üyesi"
+    assert baskan().post(f"/api/hoca/basvurular/{bid}/karar", json={"karar": "onayla"}).status_code == 409
+
+
+def test_panel_yalnizca_baskanda():
+    assert uye().get("/api/yonetim/panel").status_code == 403
+    assert baskan().get("/api/yonetim/panel").status_code == 200
+
+
+# --- geri çekme ve kilit -------------------------------------------------------------------------
+
+
+def test_ogrenci_inceleme_baslamadan_geri_ceker_ve_yeniden_gonderir(okuyucu, db):
+    c, bid = gonderilmis("01", okuyucu)
+    d = detay(c, bid)
+    assert d["geri_cekilebilir"] and not d["incelemede"]
+    cevap = c.post(f"/api/basvurular/{bid}/geri-cek")
+    assert cevap.status_code == 200, cevap.text
+    assert cevap.json()["durum"] == "onay_bekliyor" and not cevap.json()["geri_cekilebilir"]
+    kayit = db.scalar(select(IslemKaydi).where(IslemKaydi.islem == "geri_cekildi"))
+    assert kayit is not None and kayit.basvuru_id == bid
+    assert baskan().get("/api/hoca/basvurular").json()["basvurular"] == []
+    assert onayla_gonder(c, bid).status_code == 200
+    assert detay(c, bid)["durum"] == "komisyonda"
+
+
+def test_incelemeye_alininca_kilitlenir(okuyucu, db):
+    c, bid = gonderilmis("01", okuyucu)
+    h = uye()
+    assert h.get(f"/api/hoca/basvurular/{bid}").json()["incelemeye_alinabilir"]
+    d = h.post(f"/api/hoca/basvurular/{bid}/incelemeye-al").json()
+    assert d["incelemeye_alinabilir"] is False and d["inceleme_kilidi"]["kim"] == "Komisyon Üyesi (deneme)"
+    assert any(g["neden"] and "incelemeye aldı" in g["neden"] for g in d["gecmis"])
+    assert h.post(f"/api/hoca/basvurular/{bid}/incelemeye-al").status_code == 409
+    o = detay(c, bid)
+    assert o["incelemede"] and not o["geri_cekilebilir"]
+    cevap = c.post(f"/api/basvurular/{bid}/geri-cek")
+    assert cevap.status_code == 409 and "geri çekemezsin" in cevap.json()["detail"]["mesaj"]
+    assert db.scalar(select(IslemKaydi).where(IslemKaydi.islem == "incelemeye_alindi")).kullanici_id is not None
+    satir = baskan().get("/api/hoca/basvurular").json()["basvurular"][0]
+    assert satir["incelemede"] is True
+
+
+def test_duzeltme_sonrasi_yeniden_gonderimde_kilit_kalkar(okuyucu):
+    c, bid = gonderilmis("01", okuyucu)
+    h = baskan()
+    h.post(f"/api/hoca/basvurular/{bid}/incelemeye-al")
+    h.post(f"/api/hoca/basvurular/{bid}/karar", json={"karar": "duzeltme", "gerekce": "Adresi tam yaz."})
+    assert c.post(f"/api/basvurular/{bid}/gonder").status_code == 200
+    assert detay(c, bid)["geri_cekilebilir"] is True
+
+
+def test_gonderilmemis_basvuru_geri_cekilemez_ve_incelemeye_alinamaz(okuyucu):
+    c, bid = ornek_basvuru("01", okuyucu)
+    assert c.post(f"/api/basvurular/{bid}/geri-cek").status_code == 409
+    assert baskan().post(f"/api/hoca/basvurular/{bid}/incelemeye-al").status_code == 409
+
+
+@pytest.mark.parametrize("istemci", [danisman, buro])
+def test_danisman_ve_buro_incelemeye_alamaz(istemci, okuyucu):
+    _, bid = gonderilmis("01", okuyucu)
+    assert istemci().post(f"/api/hoca/basvurular/{bid}/incelemeye-al").status_code == 403
+
+
+# --- iptal ve tarih değişikliği talepleri ---------------------------------------------------------
+
+
+_BASKAN = {}
+
+
+def _onaylanmis(okuyucu):
+    """Onaylanmış başvuru. Başkan istemcisi _BASKAN["h"]'de: aynı testte ikinci giriş kodu istenmesin."""
+    c, bid = gonderilmis("01", okuyucu)                  # 5 Temmuz - 2 Ağustos
+    _BASKAN["h"] = h = baskan()
+    assert h.post(f"/api/hoca/basvurular/{bid}/karar", json={"karar": "onayla"}).status_code == 200
+    return c, bid
+
+
+def test_talep_yalnizca_onaylanmis_basvuruda(okuyucu):
+    c, bid = gonderilmis("01", okuyucu)
+    assert detay(c, bid)["talep_edilebilir"] is False
+    cevap = c.post(f"/api/basvurular/{bid}/talepler", json={"tur": "iptal", "sebep": "Vazgeçtim."})
+    assert cevap.status_code == 409
+
+
+@pytest.mark.parametrize("sebep", ["", "   "])
+def test_talep_sebepsiz_olmaz(sebep, okuyucu):
+    c, bid = _onaylanmis(okuyucu)
+    cevap = c.post(f"/api/basvurular/{bid}/talepler", json={"tur": "iptal", "sebep": sebep})
+    assert cevap.status_code == 422
+
+
+def test_iptal_talebi_kabul_edilir(okuyucu, db):
+    c, bid = _onaylanmis(okuyucu)
+    d = c.post(f"/api/basvurular/{bid}/talepler", json={"tur": "iptal", "sebep": "İşyeri stajı kaldırdı."}).json()
+    assert d["talep_edilebilir"] is False and d["talepler"][0]["durum"] == "bekliyor"
+    # Bekleyen talep varken ikincisi açılmaz
+    assert c.post(f"/api/basvurular/{bid}/talepler", json={"tur": "iptal", "sebep": "Yine."}).status_code == 409
+    h = uye()
+    satir = h.get("/api/hoca/basvurular?sekme=onaylanan").json()["basvurular"][0]
+    assert "Öğrencinin talebi bekliyor" in satir["dikkat"]
+    talep_id = h.get(f"/api/hoca/basvurular/{bid}").json()["talepler"][0]["id"]
+    sonuc = h.post(f"/api/hoca/talepler/{talep_id}/karar", json={"karar": "kabul"})
+    assert sonuc.status_code == 200, sonuc.text
+    assert sonuc.json()["durum"] == "iptal"
+    o = detay(c, bid)
+    assert o["talepler"][0]["durum"] == "kabul" and o["talepler"][0]["karar_veren"] == "Komisyon Üyesi (deneme)"
+    islemler = {k.islem for k in db.scalars(select(IslemKaydi).where(IslemKaydi.basvuru_id == bid))}
+    assert {"talep", "talep_karari"} <= islemler
+
+
+def test_tarih_degisikligi_kabul_edilince_gunler_yeniden_hesaplanir(okuyucu):
+    c, bid = _onaylanmis(okuyucu)
+    d = c.post(f"/api/basvurular/{bid}/talepler",
+               json={"tur": "tarih", "sebep": "İşyeri bir hafta erteledi.", "yeni_baslangic": "2027-07-12"}).json()
+    talep = d["talepler"][0]
+    assert talep["tur_metni"] == "Tarih değişikliği" and talep["yeni_baslangic"] == "2027-07-12"
+    h = _BASKAN["h"]
+    talep_id = h.get(f"/api/hoca/basvurular/{bid}").json()["talepler"][0]["id"]
+    sonuc = h.post(f"/api/hoca/talepler/{talep_id}/karar", json={"karar": "kabul"}).json()
+    assert sonuc["durum"] == "onaylandi"
+    assert sonuc["baslangic"] == "2027-07-12" and sonuc["bitis"] > "2027-08-02"
+    assert detay(c, bid)["baslangic"] == "2027-07-12"
+
+
+def test_tarih_degisikligi_kurala_uymayan_gun_reddedilir(okuyucu):
+    c, bid = _onaylanmis(okuyucu)
+    cevap = c.post(f"/api/basvurular/{bid}/talepler",
+                   json={"tur": "tarih", "sebep": "Erteleme.", "yeni_baslangic": "2027-07-10"})    # cumartesi
+    assert cevap.status_code in (409, 422)
+    cevap = c.post(f"/api/basvurular/{bid}/talepler", json={"tur": "tarih", "sebep": "Erteleme."})
+    assert cevap.status_code == 422
+
+
+def test_talep_reddi_gerekce_ister_ve_basvuru_degismez(okuyucu):
+    c, bid = _onaylanmis(okuyucu)
+    c.post(f"/api/basvurular/{bid}/talepler", json={"tur": "iptal", "sebep": "Vazgeçtim."})
+    h = _BASKAN["h"]
+    talep_id = h.get(f"/api/hoca/basvurular/{bid}").json()["talepler"][0]["id"]
+    assert h.post(f"/api/hoca/talepler/{talep_id}/karar", json={"karar": "ret"}).status_code == 422
+    d = h.post(f"/api/hoca/talepler/{talep_id}/karar", json={"karar": "ret", "not": "Staj yarın başlıyor."}).json()
+    assert d["durum"] == "onaylandi"
+    o = detay(c, bid)
+    assert o["talepler"][0]["durum"] == "ret" and o["talepler"][0]["karar_notu"] == "Staj yarın başlıyor."
+    assert o["talep_edilebilir"] is True                 # yeni talep açılabilir
+    assert h.post(f"/api/hoca/talepler/{talep_id}/karar", json={"karar": "kabul"}).status_code == 409
+
+
+@pytest.mark.parametrize("istemci", [danisman, buro])
+def test_danisman_ve_buro_talebe_karar_veremez(istemci, okuyucu):
+    c, bid = _onaylanmis(okuyucu)
+    c.post(f"/api/basvurular/{bid}/talepler", json={"tur": "iptal", "sebep": "Vazgeçtim."})
+    talep_id = _BASKAN["h"].get(f"/api/hoca/basvurular/{bid}").json()["talepler"][0]["id"]
+    assert istemci().post(f"/api/hoca/talepler/{talep_id}/karar", json={"karar": "kabul"}).status_code == 403
+
+
+# --- danışman: OBS işareti -----------------------------------------------------------------------
+
+
+def _tamamlanmis(db, bid):
+    from app.modeller import Basvuru
+    db.get(Basvuru, bid).durum = "tamamlandi"
+    db.commit()
+
+
+def test_danisman_tamamlanan_staji_gorur_ve_obs_isaretler(okuyucu, db):
+    _, bid = _onaylanmis(okuyucu)
+    _tamamlanmis(db, bid)
+    h = danisman()
+    liste = h.get("/api/hoca/basvurular?sekme=hepsi").json()["basvurular"]
+    assert [b["id"] for b in liste] == [bid] and liste[0]["obs_islendi"] is None
+    inceleme = h.get(f"/api/hoca/basvurular/{bid}").json()
+    assert inceleme["obs_isaretlenebilir"] and not inceleme["belge_acabilir"]
+    d = h.post(f"/api/hoca/basvurular/{bid}/obs").json()
+    assert d["obs"]["kim"] == "Danışman Hoca (deneme)" and d["obs_isaretlenebilir"] is False
+    assert h.post(f"/api/hoca/basvurular/{bid}/obs").status_code == 409
+    assert db.scalar(select(IslemKaydi).where(IslemKaydi.islem == "obs_islendi")).basvuru_id == bid
+
+
+def test_obs_isareti_yalnizca_danismanda_ve_tamamlananda(okuyucu, db):
+    _, bid = _onaylanmis(okuyucu)
+    assert danisman().post(f"/api/hoca/basvurular/{bid}/obs").status_code == 409
+    _tamamlanmis(db, bid)
+    assert _BASKAN["h"].post(f"/api/hoca/basvurular/{bid}/obs").status_code == 403
+    assert buro().post(f"/api/hoca/basvurular/{bid}/obs").status_code == 403

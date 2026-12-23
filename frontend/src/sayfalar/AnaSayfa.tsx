@@ -31,9 +31,10 @@ function siradakiIs(b: Basvuru | null, donem: Donem | null): Is {
   if (!OGRENCIDE.has(b.durum)) {
     return {
       baslik: b.siradaki_adim ?? `Başvurun: ${b.durum_metni}`,
-      metin: b.gonderim_zamani
-        ? `Başvurunu ${gunSaat(b.gonderim_zamani)} tarihinde gönderdin. Artık değişiklik yapamazsın.`
-        : "Başvurun hocanda. Artık değişiklik yapamazsın.",
+      metin: (b.gonderim_zamani ? `Başvurunu ${gunSaat(b.gonderim_zamani)} tarihinde gönderdin. ` : "Başvurun hocanda. ")
+        + (b.geri_cekilebilir
+          ? "Komisyon incelemeye alana kadar geri çekip düzeltebilirsin."
+          : "Artık değişiklik yapamazsın."),
       dugme: { yazi: "Başvurunun durumu", adres: ADRESLER.sonuc },
     };
   }

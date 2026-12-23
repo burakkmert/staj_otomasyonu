@@ -1,30 +1,31 @@
 """Toplu işlem uçları (taslak 7) ve staj bürosunun SGK işareti.
 
 Kim ne yapar:
-- Komisyon başkanı: listeyi görür, EK-3 Excel'ini indirir ("Onaylandı" -> "Büroda"), imzalanacak
-  EK-1'leri tek PDF indirir, imzalı taramayı yükler ve öğrencilere dağıtır.
+- Komisyon (başkan ve üye): listeyi görür, EK-3 Excel'ini indirir ("Onaylandı" -> "Büroda"),
+  öğrencinin ıslak imzalı EK-1'ini teslim aldığını işaretler.
 - Staj bürosu: yalnızca onaylanmış başvuruları görür, EK-3 Excel'ini indirir (durum değişmez),
   "SGK girişi yapıldı" işaretler ("Büroda" -> "Stajda"). Belge açamaz, başka karar veremez.
 - Danışman ve öğrenci bu uçlara giremez.
 """
 
-from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile
-from fastapi.responses import FileResponse
+from fastapi import APIRouter, Depends, HTTPException, Response
+from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import ayarlar, belge_dosyasi, toplu_islem as ti
+from app import toplu_islem as ti
 from app.basvuru_api import _hata
 from app.basvuru_islemleri import DURUM_METINLERI, IsKuraliHatasi, islem_yaz
 from app.giris import rol_gerekli
-from app.hoca_api import ROL_METINLERI
-from app.modeller import Basvuru, BasvuruDurumu, Donem, IslemKaydi, Kullanici, Rol
+from app.hoca_api import ROL_METINLERI, komisyon_mu
+from app.modeller import KOMISYON_ROLLERI, Basvuru, BasvuruDurumu, Donem, IslemKaydi, Kullanici, Rol
+from app.tarih import sgk_son_gun
 from app.veritabani import db_oturumu
 
 router = APIRouter(prefix="/api/hoca/toplu")
 
-TOPLU = rol_gerekli(Rol.baskan, Rol.buro)
-BASKAN = rol_gerekli(Rol.baskan)
+TOPLU = rol_gerekli(*KOMISYON_ROLLERI, Rol.buro)
+KOMISYON = rol_gerekli(*KOMISYON_ROLLERI)
 BURO = rol_gerekli(Rol.buro)
 
 
@@ -50,26 +51,33 @@ def _sgk_kaydi(db: Session, basvuru: Basvuru) -> dict | None:
     return {"kim": u.ad_soyad or u.eposta, "rol": ROL_METINLERI[u.rol], "zaman": k.zaman}
 
 
+def _islak_bilgisi(db: Session, basvuru: Basvuru) -> dict | None:
+    if basvuru.islak_ek1_teslim is None:
+        return None
+    k = db.get(Kullanici, basvuru.islak_ek1_alan_id) if basvuru.islak_ek1_alan_id else None
+    return {"zaman": basvuru.islak_ek1_teslim, "kim": None if k is None else (k.ad_soyad or k.eposta)}
+
+
 @router.get("")
 def toplu_durum(donem_id: int | None = None, kullanici: Kullanici = Depends(TOPLU),
                 db: Session = Depends(db_oturumu)) -> dict:
     donem = _donem(db, donem_id)
-    baskan = kullanici.rol == Rol.baskan
-    basvurular = ti.liste(db, donem.id, ti.LISTEDEKI_DURUMLAR if baskan else ti.BURO_DURUMLARI)
+    komisyon = komisyon_mu(kullanici)
     satirlar = []
-    for b in basvurular:
-        imzali = ti.imzali_ek1(b)
+    for b in ti.liste(db, donem.id, ti.BURO_DURUMLARI):
         satirlar.append({
             "id": b.id,
             "ogrenci": {"ad_soyad": b.ogrenci.ad_soyad, "ogrenci_no": b.ogrenci.ogrenci_no},
             "durum": b.durum, "durum_metni": DURUM_METINLERI[b.durum],
             "baslangic": b.baslangic, "bitis": b.bitis,
-            "imzali_ek1": imzali is not None,
+            # Staj bürosunun SGK listesini en geç istediği gün (pazartesi başlangıçta önceki çarşamba)
+            "sgk_son_gun": sgk_son_gun(b.baslangic),
+            "islak_ek1": _islak_bilgisi(db, b),
+            "islak_isaretlenebilir": komisyon,
             "sgk": _sgk_kaydi(db, b),
             "sgk_isaretlenebilir": kullanici.rol == Rol.buro and b.durum == BasvuruDurumu.buroda.value,
         })
     donemler = db.scalars(select(Donem).order_by(Donem.yil.desc(), Donem.staj_turu)).all()
-    yazdirma = ti.son_yazdirma(db, donem.id)
     return {
         "donem": {"id": donem.id, "yil": donem.yil, "staj_turu": donem.staj_turu.value,
                   "kapanis": donem.kapanis},
@@ -77,11 +85,6 @@ def toplu_durum(donem_id: int | None = None, kullanici: Kullanici = Depends(TOPL
         "rol": kullanici.rol.value,
         "basvurular": satirlar,
         "excel_sayisi": len(ti.liste(db, donem.id)),
-        "imzalanacak_sayisi": len(ti.imzalanacaklar(db, donem.id)) if baskan else 0,
-        "son_yazdirma": None if yazdirma is None else {
-            "zaman": yazdirma.zaman, "form": len(yazdirma.ayrinti["sira"]),
-            "sayfa": sum(s["sayfa"] for s in yazdirma.ayrinti["sira"]),
-        },
     }
 
 
@@ -96,7 +99,7 @@ def ek3_indir(donem_id: int | None = None, kullanici: Kullanici = Depends(TOPLU)
         icerik = ti.ek3_excel(db, basvurular)
     except IsKuraliHatasi as e:
         raise _hata(e)
-    if kullanici.rol == Rol.baskan:
+    if komisyon_mu(kullanici):
         ti.ek3_indirildi(db, basvurular, kullanici)
     else:
         islem_yaz(db, "ek3_excel_indirildi", kullanici_id=kullanici.id, yeni=str(len(basvurular)),
@@ -106,60 +109,23 @@ def ek3_indir(donem_id: int | None = None, kullanici: Kullanici = Depends(TOPLU)
     return Response(icerik, media_type=ti.EXCEL_TURU, headers={"Content-Disposition": f'attachment; filename="{ad}"'})
 
 
-@router.get("/ek1.pdf")
-def ek1_yazdir(donem_id: int | None = None, kullanici: Kullanici = Depends(BASKAN),
-               db: Session = Depends(db_oturumu)) -> Response:
-    donem = _donem(db, donem_id)
+class IslakIstegi(BaseModel):
+    teslim: bool = True
+
+
+@router.post("/basvurular/{basvuru_id}/islak-ek1")
+def islak_ek1(basvuru_id: int, istek: IslakIstegi, kullanici: Kullanici = Depends(KOMISYON),
+              db: Session = Depends(db_oturumu)) -> dict:
+    """Komisyon, öğrencinin ıslak imzalı EK-1'ini teslim aldığını işaretler (teslim: false kaldırır)."""
+    basvuru = db.get(Basvuru, basvuru_id)
+    if basvuru is None:
+        raise HTTPException(404, "Başvuru bulunamadı.")
     try:
-        icerik, _ = ti.yazdirma_pdf(db, donem.id, kullanici)
+        ti.islak_ek1_isaretle(db, basvuru, kullanici, istek.teslim)
     except IsKuraliHatasi as e:
         raise _hata(e)
     db.commit()
-    ad = f"EK-1_imzalanacak_{donem.yil}.pdf"
-    return Response(icerik, media_type="application/pdf",
-                    headers={"Content-Disposition": f'attachment; filename="{ad}"'})
-
-
-@router.post("/tarama")
-async def tarama_yukle(donem_id: int | None = None, dosya: UploadFile = File(...),
-                       kullanici: Kullanici = Depends(BASKAN), db: Session = Depends(db_oturumu)) -> dict:
-    donem = _donem(db, donem_id)
-    # Bir tarama birden çok form taşır: sınır, form başına en büyük dosya boyutu çarpı form sayısı
-    yazdirma = ti.son_yazdirma(db, donem.id)
-    form = len(yazdirma.ayrinti["sira"]) if yazdirma else 1
-    en_cok_mb = ayarlar.deger(db, donem.id, "en_buyuk_dosya_mb") * form
-    icerik = await dosya.read(int(en_cok_mb * 1024 * 1024) + 1)
-    try:
-        belge_dosyasi.boyutu_denetle(icerik, en_cok_mb)
-        dagilim = ti.tarama_yukle(db, donem.id, icerik, kullanici)
-    except belge_dosyasi.DosyaHatasi as e:
-        raise HTTPException(e.durum_kodu, {"mesaj": str(e)})
-    except IsKuraliHatasi as e:
-        db.commit()            # reddedilen tarama işlem kaydında kalsın
-        raise _hata(e)
-    db.commit()
-    return {"tarama_id": dagilim.kayit_id, "toplam_sayfa": dagilim.toplam_sayfa, "dagilim": dagilim.satirlar}
-
-
-@router.get("/tarama/{tarama_id}/dosya")
-def tarama_dosyasi(tarama_id: int, kullanici: Kullanici = Depends(BASKAN),
-                   db: Session = Depends(db_oturumu)) -> FileResponse:
-    """Yüklenen imzalı tarama: dağıtmadan önce bütün sayfalara bakmak için."""
-    kayit = db.get(IslemKaydi, tarama_id)
-    if kayit is None or kayit.islem != "imzali_tarama_yuklendi":
-        raise HTTPException(404, "Yüklenen tarama bulunamadı.")
-    return FileResponse(belge_dosyasi.yol(kayit.ayrinti["dosya"]), media_type="application/pdf",
-                        content_disposition_type="inline")
-
-
-@router.post("/tarama/{tarama_id}/dagit")
-def tarama_dagit(tarama_id: int, kullanici: Kullanici = Depends(BASKAN), db: Session = Depends(db_oturumu)) -> dict:
-    try:
-        belgeler = ti.dagit(db, tarama_id, kullanici)
-    except IsKuraliHatasi as e:
-        raise _hata(e)
-    db.commit()
-    return {"dagitilan": len(belgeler)}
+    return {"islak_ek1": _islak_bilgisi(db, basvuru)}
 
 
 @router.post("/basvurular/{basvuru_id}/sgk")

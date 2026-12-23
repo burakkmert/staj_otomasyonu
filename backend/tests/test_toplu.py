@@ -1,19 +1,21 @@
 """Toplu işlem (taslak 7) ve staj bürosunun SGK işareti (app.toplu_islem, app.toplu_api).
 
-Kararlar (18 Aralık 2026): başkan EK-3 Excel'ini indirince "Onaylandı" -> "Büroda"; büro yalnızca
+Kararlar (18 Aralık 2026): komisyon EK-3 Excel'ini indirince "Onaylandı" -> "Büroda"; büro yalnızca
 onaylanmış başvuruları görür, Excel indirir (durum değişmez), SGK işaretler ("Büroda" -> "Stajda").
+23 Aralık 2026: komisyon üyesi de indirir; EK-1'leri toplu imzalayıp tarayıp dağıtma akışı kalktı,
+yerine komisyonun "ıslak imzalı EK-1 teslim alındı" işareti geldi.
 """
 
 import io
 
 import pytest
 from openpyxl import load_workbook
-from pypdf import PdfReader, PdfWriter
+from pypdf import PdfWriter
 from sqlalchemy import select
 
-from app.modeller import Basvuru, Belge, IslemKaydi
+from app.modeller import Basvuru, IslemKaydi
 from tests.test_basvuru import _hazirlik, okuyucu  # noqa: F401
-from tests.test_hoca import TC_01, baskan, buro, danisman, gonderilmis
+from tests.test_hoca import TC_01, baskan, buro, danisman, gonderilmis, uye
 
 TOPLU = "/api/hoca/toplu"
 
@@ -53,7 +55,7 @@ def test_danisman_ve_ogrenci_toplu_isleme_giremez(istemci):
     c = istemci()
     assert c.get(TOPLU).status_code == 403
     assert c.get(f"{TOPLU}/ek3.xlsx").status_code == 403
-    assert c.get(f"{TOPLU}/ek1.pdf").status_code == 403
+    assert c.post(f"{TOPLU}/basvurular/1/islak-ek1", json={}).status_code == 403
 
 
 def test_buro_yalnizca_onaylananlari_gorur(h, okuyucu):
@@ -70,8 +72,7 @@ def test_buro_karar_veremez_belge_acamaz_yazdiramaz(h, okuyucu):
     assert b.post(f"/api/hoca/basvurular/{bid}/karar", json={"karar": "reddet", "gerekce": "x"}).status_code == 403
     belge_id = c.get(f"/api/basvurular/{bid}").json()["belgeler"]["EK-1"]["id"]
     assert b.get(f"/api/belgeler/{belge_id}/dosya").status_code == 403
-    assert b.get(f"{TOPLU}/ek1.pdf").status_code == 403
-    assert b.post(f"{TOPLU}/tarama", files={"dosya": ("t.pdf", _pdf(1))}).status_code == 403
+    assert b.post(f"{TOPLU}/basvurular/{bid}/islak-ek1", json={}).status_code == 403
 
 
 # --- EK-3 Excel ---------------------------------------------------------------------------
@@ -139,43 +140,39 @@ def test_sgk_yalnizca_buro_isaretler(h, okuyucu):
     assert danisman().post(f"{TOPLU}/basvurular/{bid}/sgk").status_code == 403
 
 
-# --- EK-1 yazdırma, tarama, dağıtım ---------------------------------------------------------
+# --- ıslak imzalı EK-1 (23 Aralık 2026) -------------------------------------------------------
 
 
-def test_yazdirma_ve_dagitim(h, okuyucu, db):
-    c1, b1 = onaylanmis("01", okuyucu, h)
-    c2, b2 = onaylanmis("02", okuyucu, h)
-    assert h.get(TOPLU).json()["imzalanacak_sayisi"] == 2
-    pdf = h.get(f"{TOPLU}/ek1.pdf")
-    assert pdf.status_code == 200 and pdf.headers["content-type"] == "application/pdf"
-    sayfa = len(PdfReader(io.BytesIO(pdf.content)).pages)
-    assert h.get(TOPLU).json()["son_yazdirma"]["sayfa"] == sayfa
-
-    # Sayfa sayısı tutmazsa hiçbiri dağıtılmaz
-    yanlis = h.post(f"{TOPLU}/tarama", files={"dosya": ("t.pdf", _pdf(sayfa + 1), "application/pdf")})
-    assert yanlis.status_code == 422
-    assert "Hiçbir form dağıtılmadı" in yanlis.json()["detail"]["mesaj"]
-    assert db.scalars(select(Belge).where(Belge.tur == "EK-1-imza")).all() == []
-
-    dogru = h.post(f"{TOPLU}/tarama", files={"dosya": ("t.pdf", _pdf(sayfa), "application/pdf")})
-    assert dogru.status_code == 200, dogru.text
-    d = dogru.json()
-    assert [s["basvuru_id"] for s in d["dagilim"]] == [b1, b2]
-    assert d["dagilim"][0]["ilk_sayfa"] == 1 and d["dagilim"][-1]["son_sayfa"] == sayfa
-    # Göstermeden dağıtılmaz: yükleme tek başına belge eklemez
-    assert db.scalars(select(Belge).where(Belge.tur == "EK-1-imza")).all() == []
-
-    assert h.post(f"{TOPLU}/tarama/{d['tarama_id']}/dagit").json() == {"dagitilan": 2}
-    assert h.post(f"{TOPLU}/tarama/{d['tarama_id']}/dagit").status_code == 409
-    # Öğrenci kendi imzalı formunu açabilir
-    imzali = c1.get(f"/api/basvurular/{b1}").json()["imzali_ek1"]
-    assert imzali is not None
-    assert c1.get(f"/api/belgeler/{imzali['id']}/dosya").status_code == 200
-    assert h.get(TOPLU).json()["imzalanacak_sayisi"] == 0
-    assert h.get(f"{TOPLU}/ek1.pdf").status_code == 409
+@pytest.mark.parametrize("yol", ["/ek1.pdf", "/tarama"])
+def test_toplu_imza_akisi_kalkti(h, yol):
+    cevap = h.get(f"{TOPLU}{yol}") if yol.endswith(".pdf") else h.post(f"{TOPLU}{yol}", files={"dosya": ("t.pdf", _pdf(1))})
+    assert cevap.status_code in (404, 405)
 
 
-def test_tarama_yazdirmadan_once_yuklenmez(h, okuyucu):
-    onaylanmis("01", okuyucu, h)
-    cevap = h.post(f"{TOPLU}/tarama", files={"dosya": ("t.pdf", _pdf(1), "application/pdf")})
-    assert cevap.status_code == 409
+def test_islak_imzali_ek1_teslim_isareti(h, okuyucu, db):
+    _, bid = onaylanmis("01", okuyucu, h)
+    satir = next(s for s in h.get(TOPLU).json()["basvurular"] if s["id"] == bid)
+    assert satir["islak_ek1"] is None and satir["islak_isaretlenebilir"] is True
+    assert satir["sgk_son_gun"] == "2027-06-30"
+    d = uye().post(f"{TOPLU}/basvurular/{bid}/islak-ek1", json={"teslim": True})
+    assert d.status_code == 200, d.text
+    assert d.json()["islak_ek1"]["kim"] == "Komisyon Üyesi (deneme)"
+    assert h.post(f"{TOPLU}/basvurular/{bid}/islak-ek1", json={"teslim": True}).status_code == 409
+    kayit = db.scalar(select(IslemKaydi).where(IslemKaydi.islem == "islak_ek1"))
+    assert kayit.basvuru_id == bid and kayit.yeni == "teslim"
+    assert h.post(f"{TOPLU}/basvurular/{bid}/islak-ek1", json={"teslim": False}).json()["islak_ek1"] is None
+    # Büro görür ama işaretleyemez
+    satir = next(s for s in buro().get(TOPLU).json()["basvurular"] if s["id"] == bid)
+    assert satir["islak_isaretlenebilir"] is False
+
+
+def test_islak_ek1_onaylanmamis_basvuruda_isaretlenmez(h, okuyucu):
+    _, bid = gonderilmis("01", okuyucu)
+    assert h.post(f"{TOPLU}/basvurular/{bid}/islak-ek1", json={"teslim": True}).status_code == 409
+
+
+def test_komisyon_uyesi_excel_indirir_buroya_gecer(h, okuyucu, db):
+    _, bid = onaylanmis("01", okuyucu, h)
+    cevap = uye().get(f"{TOPLU}/ek3.xlsx")
+    assert cevap.status_code == 200
+    assert durum(db, bid) == "buroda"

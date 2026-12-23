@@ -1,7 +1,11 @@
-"""E-posta koduyla giriş (güncel_ayarlar 4. bölüm, Giriş ayarları ve Hesap açma).
+"""Kodla giriş (güncel_ayarlar 4. bölüm, Giriş ayarları ve Hesap açma).
+
+Öğrenci öğrenci numarasıyla (12 hane) hesap açar ve girer; kod {numara}@ogr.balikesir.edu.tr adresine
+gider (geliştirmede terminale ve Mailpit'e). Numarası kayıtlı öğrencinin kodu kayıtlı e-postasına gider.
+Komisyon, danışman ve büro e-postayla girer. Microsoft (okul hesabı) girişi app.microsoft_giris'tedir.
 
 Akış:
-1. Kullanıcı e-postasını yazar. Alan adı izinli olmalı. Kod şu iki durumda üretilir:
+1. Kullanıcı numarasını ya da e-postasını yazar. Alan adı izinli olmalı. Kod şu iki durumda üretilir:
    - kullanıcı kayıtlıysa,
    - kayıtlı değil ama öğrenci alan adından geliyorsa (hesabı 2. adımda açılacak).
    Kodun kendisi saklanmaz, yalnızca özeti (HMAC-SHA256) saklanır. Geliştirmede kod terminale yazılır.
@@ -16,6 +20,8 @@ Hoca ve başkan hesapları kendiliğinden açılmaz; başkan ekler.
 import hashlib
 import hmac
 import logging
+import math
+import re
 import secrets
 from datetime import timedelta
 
@@ -44,6 +50,7 @@ CEREZ_ADI = "staj_oturum"
 JWT_ALGORITMA = "HS256"
 
 GENEL_MESAJ = "E-posta adresi kayıtlıysa giriş kodu gönderildi."
+OGRENCI_NO_DUZENI = re.compile(r"\d{12}")
 
 router = APIRouter(prefix="/api/giris", tags=["giriş"])
 
@@ -85,30 +92,86 @@ def _kullanici_bul(db: Session, eposta: str) -> Kullanici | None:
     return db.scalar(select(Kullanici).where(Kullanici.eposta == eposta))
 
 
+def numara_adresi(numara: str) -> str:
+    return f"{numara}@{yapilandirma().ogrenci_numara_alan_adi}"
+
+
+def _numara(metin: str | None) -> str | None:
+    """Öğrenci numarası verildiyse 12 hane olmalı; değilse 400."""
+    numara = (metin or "").strip().replace(" ", "")
+    if not numara:
+        return None
+    if not OGRENCI_NO_DUZENI.fullmatch(numara):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Öğrenci numarası 12 haneli olmalı.")
+    return numara
+
+
+def _adres(db: Session, eposta: str | None, ogrenci_no: str | None) -> tuple[str, str | None]:
+    """Kodun gideceği adres ve (numarayla girişte) numara. Numarası kayıtlı öğrencinin kodu kayıtlı
+    e-postasına gider; kayıtlı değilse {numara}@ogr.balikesir.edu.tr adresine (hesap kod doğrulanınca açılır)."""
+    numara = _numara(ogrenci_no)
+    if numara is None:
+        return (eposta or "").strip().lower(), None
+    kayitli = db.scalar(select(Kullanici).where(Kullanici.ogrenci_no == numara, Kullanici.rol == Rol.ogrenci))
+    return (kayitli.eposta if kayitli else numara_adresi(numara)), numara
+
+
+def _gosterilen_adres(eposta: str, numara: str | None) -> str:
+    """Ekranda gösterilen adres. Numarayla girişte kayıtlı adres numaradan türemiyorsa kısmen gizlenir."""
+    if numara is None or eposta == numara_adresi(numara):
+        return eposta
+    ad, alan = eposta.split("@", 1)
+    return f"{ad[:2]}•••@{alan}"
+
+
+def oturum_ac(response: Response, kullanici: Kullanici) -> None:
+    response.set_cookie(
+        CEREZ_ADI,
+        jwt_uret(kullanici),
+        max_age=int(OTURUM_SURESI.total_seconds()),
+        httponly=True,
+        samesite="lax",
+        secure=not yapilandirma().gelistirme,
+        path="/",
+    )
+
+
 # --- Uç noktalar -------------------------------------------------------------
 
 
 class KodIstegi(BaseModel):
-    eposta: str
+    # Öğrenci ogrenci_no ile, diğerleri eposta ile ister
+    eposta: str = ""
+    ogrenci_no: str = ""
 
 
 class KodGirisi(BaseModel):
-    # Yalnızca bu iki alan okunur; istekte "rol" gönderilse de dikkate alınmaz.
-    eposta: str
+    # Yalnızca bu alanlar okunur; istekte "rol" gönderilse de dikkate alınmaz.
+    eposta: str = ""
+    ogrenci_no: str = ""
     kod: str
+
+
+def _kod_cevabi(eposta: str, numara: str | None, tekrar_sn: int) -> dict:
+    """Kod bekleme ekranının bilgileri: adres, kodun kaç dakika geçerli olduğu, tekrar gönderme süresi."""
+    return {
+        "mesaj": GENEL_MESAJ, "adres": _gosterilen_adres(eposta, numara),
+        "gecerlilik_dk": int(KOD_GECERLILIK.total_seconds() // 60), "tekrar_sn": tekrar_sn,
+    }
 
 
 @router.post("/kod-iste")
 def kod_iste(istek: KodIstegi, db: Session = Depends(db_oturumu)) -> dict:
-    eposta = istek.eposta.strip().lower()
-    if not alan_adi_izinli(eposta):
+    eposta, numara = _adres(db, istek.eposta, istek.ogrenci_no)
+    if numara is None and not alan_adi_izinli(eposta):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Okul e-posta adresinizle giriş yapın.")
 
-    if _kullanici_bul(db, eposta) is None and not ogrenci_alan_adi_mi(eposta):
+    bekleme = int(YENI_KOD_BEKLEME.total_seconds())
+    if numara is None and _kullanici_bul(db, eposta) is None and not ogrenci_alan_adi_mi(eposta):
         # Kimin kayıtlı olduğu dışarıdan anlaşılmasın diye aynı mesaj döner.
         if yapilandirma().gelistirme:
             log.info("[GELİŞTİRME] %s kayıtlı değil, kod üretilmedi.", eposta)
-        return {"mesaj": GENEL_MESAJ}
+        return _kod_cevabi(eposta, numara, bekleme)
 
     simdi = saat.simdi()
     son_kod = db.scalar(
@@ -117,11 +180,13 @@ def kod_iste(istek: KodIstegi, db: Session = Depends(db_oturumu)) -> dict:
         .order_by(GirisKodu.olusturma.desc())
         .limit(1)
     )
-    if son_kod is not None and simdi - son_kod.olusturma < YENI_KOD_BEKLEME:
-        kalan = YENI_KOD_BEKLEME - (simdi - son_kod.olusturma)
+    # Kullanılmış koddan sonra beklenmez: kodu kullanan zaten giriş yapmıştır, posta yağdıramaz.
+    if son_kod is not None and not son_kod.kullanildi and simdi - son_kod.olusturma < YENI_KOD_BEKLEME:
+        kalan = max(1, math.ceil((YENI_KOD_BEKLEME - (simdi - son_kod.olusturma)).total_seconds()))
+        # Ekran bunu kırmızı hata olarak değil, "Tekrar gönder (0:45)" geri sayımı olarak gösterir
         raise HTTPException(
             status.HTTP_429_TOO_MANY_REQUESTS,
-            f"Yeni kod için {int(kalan.total_seconds()) + 1} saniye bekleyin.",
+            {**_kod_cevabi(eposta, numara, kalan), "mesaj": f"Yeni kod için {kalan} saniye bekleyin."},
         )
 
     # Yeni kod gelince eskiler geçersiz olur.
@@ -146,12 +211,12 @@ def kod_iste(istek: KodIstegi, db: Session = Depends(db_oturumu)) -> dict:
         log.warning("[GELİŞTİRME] %s için giriş kodu: %s", eposta, kod)
     # Kod e-postayla gider (geliştirmede Mailpit'e). Gönderilemezse de aynı mesaj döner.
     giris_kodu_gonder(db, eposta, kod, kayit.id, _kullanici_bul(db, eposta), KOD_GECERLILIK)
-    return {"mesaj": GENEL_MESAJ}
+    return _kod_cevabi(eposta, numara, bekleme)
 
 
 @router.post("/kod-gir")
 def kod_gir(istek: KodGirisi, response: Response, db: Session = Depends(db_oturumu)) -> dict:
-    eposta = istek.eposta.strip().lower()
+    eposta, numara = _adres(db, istek.eposta, istek.ogrenci_no)
     hata = HTTPException(status.HTTP_400_BAD_REQUEST, "Kod yanlış ya da süresi dolmuş. Yeni kod isteyin.")
 
     kayit = db.scalar(
@@ -182,24 +247,17 @@ def kod_gir(istek: KodGirisi, response: Response, db: Session = Depends(db_oturu
 
     kullanici = _kullanici_bul(db, eposta)
     if kullanici is None:
-        if not ogrenci_alan_adi_mi(eposta):
+        if numara is None and not ogrenci_alan_adi_mi(eposta):
             raise hata
-        # Hesap ancak kod doğrulandıktan sonra açılır; rol her zaman öğrencidir.
-        kullanici = Kullanici(eposta=eposta, rol=Rol.ogrenci)
+        # Hesap ancak kod doğrulandıktan sonra açılır; rol her zaman öğrencidir. Numarayla açılan
+        # hesabın numarası baştan yazılır (ilk girişte değiştirilemez).
+        kullanici = Kullanici(eposta=eposta, rol=Rol.ogrenci, ogrenci_no=numara)
         db.add(kullanici)
 
     kayit.kullanildi = True
     db.commit()
 
-    response.set_cookie(
-        CEREZ_ADI,
-        jwt_uret(kullanici),
-        max_age=int(OTURUM_SURESI.total_seconds()),
-        httponly=True,
-        samesite="lax",
-        secure=not yapilandirma().gelistirme,
-        path="/",
-    )
+    oturum_ac(response, kullanici)
     return {"ad_soyad": kullanici.ad_soyad, "rol": kullanici.rol.value, "profil_eksik": kullanici.profil_eksik}
 
 

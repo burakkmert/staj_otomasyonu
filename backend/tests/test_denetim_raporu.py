@@ -4,7 +4,7 @@ import io
 
 from openpyxl import load_workbook
 
-from app.denetim_raporu import DEGERLENDIRILEMEDI, DOGRU, ESLEME, HOCAYA, YANLIS
+from app.denetim_raporu import DEGERLENDIRILEMEDI, DOGRU, ESLEME, HOCAYA, YANLIS, esleme
 from app.kontrol_listesi import KONTROL_LISTESI
 from tests.test_basvuru import _hazirlik, istemci_ac, okuyucu, ornek_basvuru  # noqa: F401
 from tests.test_hoca import baskan, danisman, gonderilmis
@@ -18,6 +18,19 @@ def test_esleme_hocanin_butun_maddelerini_kapsar():
     for m in ESLEME:
         assert m.kontroller, m.no
         assert all(no in var_olan for no, _ in m.kontroller), m.no
+
+
+def test_ek1a_uyarlamasi_haftalik_gunlere_bakar():
+    # 23 Aralık 2026: dönem içi stajında (EK-1A) maddeler EK-1A'nın alanlarına uyarlanır
+    ek1a = {m.no: m for m in esleme("donem_ici")}
+    assert list(ek1a) == HOCA_MADDELERI
+    tarih = {no for no, _ in ek1a[26].kontroller}
+    assert {21, 22} <= tarih and not {19, 20} & tarih            # yaza özgü kontroller yerine haftalık günler
+    assert "staj_gunleri" in ek1a[26].alanlar and "staj_gunleri" in ek1a[13].alanlar
+    yaz = {m.no: m for m in esleme("yaz")}
+    assert {no for no, _ in yaz[26].kontroller} == {55, 16, 17, 19, 20}
+    belgeler = {k[0]: k[1] for k in KONTROL_LISTESI}
+    assert all(belgeler[no] == "EK-1, EK-1A" for no in range(44, 56))
 
 
 def _rapor(c, bid):

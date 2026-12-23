@@ -14,12 +14,19 @@ export async function yatayKaydirmaYok(page: Page) {
   expect(fazla, "sayfa yatay kaydırma gerektirmemeli").toBeLessThanOrEqual(0);
 }
 
-/** Giriş ekranından e-posta ve kodla girer; ana sayfaya gelir. */
+/** Uydurma öğrencinin numarası: ogrenciN@ornek.test -> 2023137090NN (baslangic_verisi.py). */
+export const ogrenciNo = (eposta: string) => `2023137090${eposta.match(/^ogrenci(\d+)@/)![1].padStart(2, "0")}`;
+
+/** Giriş ekranından öğrenci numarası ve kodla girer; ana sayfaya gelir. */
 export async function girisYap(page: Page, eposta: string) {
   await page.goto("/basvurum");
   await expect(page).toHaveURL(/\/giris/);
-  await page.getByLabel("Öğrenci e-postası").fill(eposta);
+  await page.getByLabel("Öğrenci numarası").fill(ogrenciNo(eposta));
   await page.getByRole("button", { name: "Kod gönder" }).click();
+  // Kod bekleme ekranı: sakin bilgi kutusu ve geri sayımlı tekrar gönder düğmesi
+  await expect(page.getByRole("status").filter({ hasText: "adresine gönderdik" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Kodu tekrar gönder, \d+ saniye sonra açılır/ })).toBeDisabled();
+  await expect(page.getByText(/Tekrar gönder \(0:\d\d\)/)).toBeVisible();
   await page.getByLabel("6 haneli kod").fill(GIRIS_KODU);
   await page.getByRole("button", { name: "Giriş yap" }).click();
   await expect(page).toHaveURL(/\/basvurum$/);

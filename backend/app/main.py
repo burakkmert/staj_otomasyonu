@@ -13,6 +13,7 @@ from app.bildirim import telegram_bagla, telegram_yoklama, zamanlayici as bildir
 from app.bildirim.saglayici import sahte, telegram_gercek_mi, telegram_gondericisi, telegram_hazir, telegram_sahte
 from app.basvuru_api import router as basvuru_router
 from app.giris import gecerli_kullanici, rol_gerekli, router as giris_router
+from app.microsoft_giris import router as microsoft_router
 from app.hoca_api import ROL_METINLERI, router as hoca_router
 from app.toplu_api import router as toplu_router
 from app.panel_api import router as panel_router
@@ -40,6 +41,7 @@ async def omur(_: FastAPI):
 
 app = FastAPI(title="Staj otomasyonu", lifespan=omur)
 app.include_router(giris_router)
+app.include_router(microsoft_router)
 app.include_router(basvuru_router)
 app.include_router(hoca_router)
 app.include_router(toplu_router)
@@ -99,6 +101,9 @@ def profil_doldur(
     if not all(degerler.values()):
         raise HTTPException(422, "Bütün alanları doldurun.")
     kullanici = db.merge(kullanici)
+    # Numarayla açılan hesapta numara girişte yazıldı; başka numara yazılamaz
+    if kullanici.ogrenci_no and degerler["ogrenci_no"] != kullanici.ogrenci_no:
+        raise HTTPException(422, "Öğrenci numaran giriş yaptığın numarayla aynı olmalı.")
     kullanici.ad_soyad = degerler["ad_soyad"]
     kullanici.ogrenci_no = degerler["ogrenci_no"]
     kullanici.telefon = degerler["telefon"]

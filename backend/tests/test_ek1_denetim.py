@@ -251,11 +251,11 @@ def test_sahte_okuyucu_emin_olmadigi_alani_doner():
 # --- kontrol listesi ve panel ------------------------------------------------------------
 
 
-def test_kontrol_listesinde_44_55_acik_ve_kapatilabilir():
+def test_kontrol_listesinde_44_55_acik_kapatilabilir_ve_ek1ada_da_gecerli():
     liste = {no: (belge, aciklama, karar, sorun, sabit) for no, belge, aciklama, karar, sorun, sabit in KONTROL_LISTESI}
     assert set(range(1, 56)) == set(liste)
     for no in range(44, 56):
-        assert liste[no][0] == "EK-1" and liste[no][3] == "mesaj" and not liste[no][4]
+        assert liste[no][0] == "EK-1, EK-1A" and liste[no][3] == "mesaj" and not liste[no][4]   # EK-1A uyarlaması
     assert liste[50][2] == liste[51][2] == "Yapay zeka"
     assert liste[20][3] == "mesaj"
     assert liste[24][2] == liste[25][2] == "Yapay zeka ve PDF incelemesi"

@@ -5,8 +5,8 @@ import { ADRESLER } from "./yonlendirme";
 export type MenuOgesi = {
   ad: string;
   adres: string;
-  /** herkes: giriş yapmadan da görünür; ogrenci: yalnızca öğrenciye; hoca: komisyon başkanı,
-   *  danışman ve staj bürosuna; baskan: yalnızca komisyon başkanına görünür. */
+  /** herkes: giriş yapmadan da görünür; ogrenci: yalnızca öğrenciye; hoca: komisyona (başkan ve
+   *  üye), danışmana ve staj bürosuna; baskan: yalnızca komisyon başkanına görünür. */
   kimin: "herkes" | "ogrenci" | "hoca" | "baskan";
   /** Hoca öğelerinde: yalnızca bu rollere görünür (verilmezse bütün hoca rollerine). */
   roller?: string[];
@@ -25,7 +25,7 @@ export const MENU: MenuOgesi[] = [
   { ad: "EK-3", adres: ADRESLER.ek3, kimin: "ogrenci", hazir: true },
 
   { ad: "Başvurular", adres: ADRESLER.hocaBasvurular, kimin: "hoca", hazir: true },
-  { ad: "Toplu işlem", adres: ADRESLER.topluIslem, kimin: "hoca", roller: ["baskan", "buro"], hazir: true },
+  { ad: "Toplu işlem", adres: ADRESLER.topluIslem, kimin: "hoca", roller: ["baskan", "uye", "buro"], hazir: true },
   { ad: "Sorular", adres: ADRESLER.hocaSorular, kimin: "hoca", hazir: true },
   { ad: "Yönetim paneli", adres: ADRESLER.yonetim, kimin: "baskan", hazir: true },
 ];

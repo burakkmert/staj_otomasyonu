@@ -619,7 +619,40 @@ def gonder(db: Session, basvuru: Basvuru, ogrenci: Kullanici) -> Basvuru:
         db.commit()
         raise IsKuraliHatasi(409, "Başvuru gönderilemedi.", {"engeller": engeller})
     basvuru.gonderim_zamani = saat.simdi()
+    basvuru.incelemeye_alinma, basvuru.inceleyen_id = None, None     # yeni gönderim: kilit yok
     durum_degistir(db, basvuru, BasvuruDurumu.komisyonda, ogrenci.id, "Öğrenci başvuruyu gönderdi.")
+    return basvuru
+
+
+# --- geri çekme ve kilit (23 Aralık 2026) -------------------------------------------------
+
+
+def geri_cekilebilir_mi(basvuru: Basvuru) -> bool:
+    """Öğrenci gönderdiği başvuruyu komisyon "İncelemeye aldım" diyene kadar geri çekebilir."""
+    return basvuru.durum == BasvuruDurumu.komisyonda.value and basvuru.incelemeye_alinma is None
+
+
+def geri_cek(db: Session, basvuru: Basvuru, ogrenci: Kullanici) -> Basvuru:
+    if basvuru.durum != BasvuruDurumu.komisyonda.value:
+        raise IsKuraliHatasi(409, "Yalnızca komisyona gönderilmiş başvuru geri çekilebilir.")
+    if basvuru.incelemeye_alinma is not None:
+        raise IsKuraliHatasi(409, "Komisyon başvurunu incelemeye aldı; artık geri çekemezsin.")
+    islem_yaz(db, "geri_cekildi", kullanici_id=ogrenci.id, basvuru_id=basvuru.id,
+              neden="Öğrenci başvurusunu inceleme başlamadan geri çekti.")
+    durum_degistir(db, basvuru, BasvuruDurumu.onay_bekliyor, ogrenci.id, "Öğrenci başvurusunu geri çekti.")
+    yeniden_kontrol(db, basvuru, ogrenci.id, "Başvuru geri çekildi.")
+    return basvuru
+
+
+def incelemeye_al(db: Session, basvuru: Basvuru, kullanici: Kullanici) -> Basvuru:
+    """Komisyon "İncelemeye aldım"a basınca başvuru kilitlenir; öğrenci geri çekemez."""
+    if basvuru.durum != BasvuruDurumu.komisyonda.value:
+        raise IsKuraliHatasi(409, "Yalnızca komisyondaki başvuru incelemeye alınır.")
+    if basvuru.incelemeye_alinma is not None:
+        raise IsKuraliHatasi(409, "Bu başvuru zaten incelemeye alındı.")
+    basvuru.incelemeye_alinma, basvuru.inceleyen_id = saat.simdi(), kullanici.id
+    islem_yaz(db, "incelemeye_alindi", kullanici_id=kullanici.id, basvuru_id=basvuru.id,
+              neden="Komisyon başvuruyu incelemeye aldı; öğrenci artık geri çekemez.")
     return basvuru
 
 

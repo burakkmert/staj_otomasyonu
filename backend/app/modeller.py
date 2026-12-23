@@ -64,8 +64,13 @@ from app.veritabani import Taban
 class Rol(str, enum.Enum):
     ogrenci = "ogrenci"
     baskan = "baskan"        # komisyon başkanı
+    uye = "uye"              # komisyon üyesi (23 Aralık 2026): başkanla aynı yetki, panel hariç
     danisman = "danisman"
     buro = "buro"            # staj bürosu
+
+
+# Komisyon: iki üye (başkan ve üye). Birinin kararı yeterli, ikisi de belge açar; panel yalnızca başkanda.
+KOMISYON_ROLLERI = (Rol.baskan, Rol.uye)
 
 
 class StajTuru(str, enum.Enum):
@@ -259,6 +264,15 @@ class Basvuru(Taban):
     gec_istisna_zamani: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     gec_istisna_veren_id: Mapped[int | None] = mapped_column(ForeignKey("kullanicilar.id"))
     gec_istisna_notu: Mapped[str | None] = mapped_column(Text)
+    # Komisyon "İncelemeye aldım" deyince başvuru kilitlenir; öğrenci artık geri çekemez
+    incelemeye_alinma: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    inceleyen_id: Mapped[int | None] = mapped_column(ForeignKey("kullanicilar.id"))
+    # Danışmanın "OBS'ye işlendi" işareti (yalnızca tamamlanan stajda)
+    obs_islendi: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    obs_isleyen_id: Mapped[int | None] = mapped_column(ForeignKey("kullanicilar.id"))
+    # Komisyonun "ıslak imzalı EK-1 teslim alındı" işareti (toplu imza akışının yerine)
+    islak_ek1_teslim: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    islak_ek1_alan_id: Mapped[int | None] = mapped_column(ForeignKey("kullanicilar.id"))
 
     donem: Mapped[Donem] = relationship()
     ogrenci: Mapped[Kullanici] = relationship(foreign_keys=[ogrenci_id])
@@ -354,6 +368,26 @@ class Izin(Taban):
     cevaplayan_id: Mapped[int | None] = mapped_column(ForeignKey("kullanicilar.id"))
     cevap_zamani: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     cevap_notu: Mapped[str | None] = mapped_column(Text)
+
+
+class Talep(Taban):
+    """Onaylanıp büroya gitmiş başvuruda öğrencinin iptal ya da tarih değişikliği talebi
+    (23 Aralık 2026). Sebep zorunludur; kararı komisyon verir."""
+
+    __tablename__ = "talepler"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    basvuru_id: Mapped[int] = mapped_column(ForeignKey("basvurular.id", ondelete="CASCADE"), index=True)
+    ogrenci_id: Mapped[int] = mapped_column(ForeignKey("kullanicilar.id"))
+    tur: Mapped[str] = mapped_column(String(20))              # iptal, tarih
+    sebep: Mapped[str] = mapped_column(Text)
+    yeni_baslangic: Mapped[date | None] = mapped_column(Date)   # yalnızca tarih değişikliğinde
+    yeni_cumartesi: Mapped[bool | None] = mapped_column(Boolean)
+    durum: Mapped[str] = mapped_column(String(20), default="bekliyor")   # bekliyor, kabul, ret
+    olusturma: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    karar_veren_id: Mapped[int | None] = mapped_column(ForeignKey("kullanicilar.id"))
+    karar_zamani: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    karar_notu: Mapped[str | None] = mapped_column(Text)
 
 
 class KontrolMaddesi(Taban):
