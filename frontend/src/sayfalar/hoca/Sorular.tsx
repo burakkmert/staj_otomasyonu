@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { KOMISYON_ROLLERI, hocaSorulari, soruCevapla, type HocaSorusu, type Kullanici } from "../../api";
 import { gunSaat } from "../../bicim";
+import { BosDurum } from "../../bilesenler/BosDurum";
 import { Kutu, Rozet, SayfaBasi, Yukleniyor } from "../../ortak";
 
 const SEKMELER = [
@@ -22,7 +23,7 @@ function CevapFormu({ s, bitti }: { s: HocaSorusu; bitti: (m: string) => void })
   async function gonder(e: FormEvent) {
     e.preventDefault();
     if (!cevap.trim()) {
-      setHata("Cevabı yaz.");
+      setHata("Cevabı yazın.");
       return;
     }
     setBekle(true);
@@ -46,7 +47,7 @@ function CevapFormu({ s, bitti }: { s: HocaSorusu; bitti: (m: string) => void })
         <input type="checkbox" checked={kaynak} onChange={(e) => setKaynak(e.target.checked)} />
         <span>
           Kaynak olsun
-          <small>Bu soru ve cevabın, sonraki sorularda chatbot'un kaynağı olur; girişsiz soranlar da görür.</small>
+          <small>Bu soru ve cevabınız, sonraki sorularda soru asistanının kaynağı olur; girişsiz soranlar da görür.</small>
         </span>
       </label>
       <div className="dugmeler">
@@ -67,7 +68,7 @@ function SoruKarti({ s, baskan, bitti }: { s: HocaSorusu; baskan: boolean; bitti
         <Rozet renk={s.durum === "hocada" ? "uyari" : "tamam"}>{s.durum_metni}</Rozet>
       </div>
       <p className="soluk kucuk-yazi">{s.soran ?? "Girişsiz soruldu"} · {gunSaat(s.olusturma)}</p>
-      {s.neden_metni && s.durum !== "cevaplandi" && <p className="ipucu">Neden hocaya düştü: {s.neden_metni}</p>}
+      {s.neden_metni && s.durum !== "cevaplandi" && <p className="ipucu">Neden komisyona düştü: {s.neden_metni}</p>}
       {s.bakilan_bolumler.length > 0 && (
         <p className="ipucu">
           {s.durum === "cevaplandi" ? "Kaynak" : "Bakılan bölümler"}: {s.bakilan_bolumler.map((b) => `${b.kaynak_adi} · ${b.bolum}`).join("; ")}
@@ -75,7 +76,7 @@ function SoruKarti({ s, baskan, bitti }: { s: HocaSorusu; baskan: boolean; bitti
       )}
       {s.chatbot_cevabi && (
         <div>
-          <div className="soluk kucuk-yazi">Chatbot'un cevabı</div>
+          <div className="soluk kucuk-yazi">Soru asistanının cevabı</div>
           <p className="duz-metin">{s.chatbot_cevabi}</p>
         </div>
       )}
@@ -132,7 +133,7 @@ export function HocaSorular({ kullanici }: { kullanici: Kullanici }) {
         {mesaj && <Kutu renk="tamam">{mesaj}</Kutu>}
       </div>
       {!veri && !hata && <Yukleniyor />}
-      {veri && veri.sorular.length === 0 && <p className="soluk">Bu sekmede soru yok.</p>}
+      {veri && veri.sorular.length === 0 && <div className="kart"><BosDurum baslik="Bu sekmede soru yok." /></div>}
       {veri && veri.sorular.length > 0 && (
         <ul className="soru-listesi">
           {veri.sorular.map((s) => <SoruKarti key={`${s.id}-${s.cevap_zamani ?? ""}`} s={s} baskan={baskan} bitti={bitti} />)}

@@ -7,7 +7,7 @@ import {
   type FormSurumu, type Onizleme, type Panel, type PanelDegisikligi,
 } from "../../api";
 import { gunSaat } from "../../bicim";
-import { Kutu, Rozet, Yukleniyor } from "../../ortak";
+import { Kutu, Rozet, SayfaBasi, Yukleniyor } from "../../ortak";
 import { Duyurular } from "./Duyurular";
 
 const TURLER: Record<string, string> = { yaz: "yaz", donem_ici: "dönem içi" };
@@ -245,10 +245,9 @@ export function YonetimPaneli() {
 
   return (
     <>
-      <div className="sayfa-basi genis-bas">
-        <h1>Yönetim paneli</h1>
-        <p>Değişiklikler {d.yil} {TURLER[d.staj_turu] ?? d.staj_turu} dönemindeki bütün öğrencilere uygulanır. Önceki dönemler etkilenmez.</p>
-      </div>
+      <SayfaBasi baslik="Yönetim paneli" ust="Komisyon" genis>
+        Değişiklikler {d.yil} {TURLER[d.staj_turu] ?? d.staj_turu} dönemindeki bütün öğrencilere uygulanır. Önceki dönemler etkilenmez.
+      </SayfaBasi>
 
       {panel.donemler.length > 1 && (
         <div className="suzgec">
@@ -320,7 +319,7 @@ export function YonetimPaneli() {
               ))}
             </div>
             {asgari?.deger == null && (
-              <p id="asgari-ipucu" className="ipucu">Net asgari ücret girilmedi. Girilene kadar ücretli stajlar sana işaretli düşer.</p>
+              <p id="asgari-ipucu" className="ipucu">Net asgari ücret girilmedi. Girilene kadar ücretli stajlar size işaretli düşer.</p>
             )}
             <details>
               <summary>Diğer sayılar</summary>

@@ -5,15 +5,18 @@ import {
   denetimRaporuAdresi, dosyaIndir, hocaBasvurulari, type HocaListesi, type HocaSatiri, type Kullanici,
 } from "../../api";
 import { gunAy, gunAyHafta, tamTarih } from "../../bicim";
-import { Kutu, Rozet, Yukleniyor } from "../../ortak";
-import { Bag, incelemeAdresi } from "../../yonlendirme";
+import { BosDurum } from "../../bilesenler/BosDurum";
+import { Dugme, DugmeBag } from "../../bilesenler/Dugme";
+import { Simge, type SimgeAdi } from "../../bilesenler/Simge";
+import { Kutu, Rozet, SayfaBasi, Yukleniyor } from "../../ortak";
+import { incelemeAdresi } from "../../yonlendirme";
 
 const TURLER: Record<string, string> = { yaz: "yaz", donem_ici: "dönem içi" };
 
 function Satir({ b }: { b: HocaSatiri }) {
   const ad = b.ogrenci.ad_soyad ?? "Adı yok";
   return (
-    <tr>
+    <tr className={b.isaretli ? "dikkatli" : undefined}>
       <th scope="row">
         <div className="hucre-etiket">Öğrenci</div>
         {ad}
@@ -42,7 +45,7 @@ function Satir({ b }: { b: HocaSatiri }) {
         {b.dikkat.length === 0 && <div className="soluk kucuk-yazi">{b.durum_metni}</div>}
       </td>
       <td className="islem">
-        <Bag className="ikincil kucuk" href={incelemeAdresi(b.id)} aria-label={`${ad} başvurusunu incele`}>İncele</Bag>
+        <DugmeBag tur={b.isaretli ? "birincil" : "ikincil"} boyut="kucuk" href={incelemeAdresi(b.id)} aria-label={`${ad} başvurusunu incele`} sagSimge="sag">İncele</DugmeBag>
       </td>
     </tr>
   );
@@ -72,6 +75,17 @@ function Tablo({ baslik, satirlar, aciklama }: { baslik: string; satirlar: HocaS
         </tbody>
       </table>
     </section>
+  );
+}
+
+function SayiKarti({ simge, sayi, yazi, dikkat }: { simge: SimgeAdi; sayi: number; yazi: string; dikkat?: boolean }) {
+  return (
+    <div className={`sayi-karti${dikkat ? " dikkat" : ""}`} role="listitem">
+      <span className="siradaki-karo" aria-hidden="true">
+        <Simge ad={simge} boyut={22} />
+      </span>
+      <div><b>{sayi}</b><span>{yazi}</span></div>
+    </div>
   );
 }
 
@@ -116,6 +130,8 @@ export function HocaBasvurular({ kullanici }: { kullanici: Kullanici }) {
 
   if (!liste && !hata) return <Yukleniyor />;
 
+  const bugun = new Date().toLocaleDateString("sv-SE");
+
   const bekleyen = liste?.sekmeler.find((s) => s.ad === "bekleyen")?.sayi ?? 0;
   const donem = liste?.donemler.find((d) => String(d.id) === donemId) ?? liste?.donemler[0];
   const dikkatli = liste?.basvurular.filter((b) => b.isaretli) ?? [];
@@ -123,20 +139,24 @@ export function HocaBasvurular({ kullanici }: { kullanici: Kullanici }) {
 
   return (
     <>
-      <div className="sayfa-basi genis-bas">
-        <h1>{bekleyen === 0 ? "Bekleyen başvuru yok" : `${bekleyen} başvuru seni bekliyor`}</h1>
-        {donem && (
-          <p>
-            {donem.yil} {TURLER[donem.staj_turu] ?? donem.staj_turu} dönemi.
-            {donem.kapanis && ` Başvurular ${gunAyHafta(donem.kapanis)} kapanıyor.`}
-          </p>
-        )}
-      </div>
+      <SayfaBasi baslik="Başvurular" genis>
+        {bekleyen === 0 ? "Bekleyen başvuru yok." : `${bekleyen} başvuru incelemenizi bekliyor.`}
+        {donem && ` ${donem.yil} ${TURLER[donem.staj_turu] ?? donem.staj_turu} dönemi`}
+        {donem?.kapanis && `; başvurular ${gunAyHafta(donem.kapanis)} kapanıyor.`}
+      </SayfaBasi>
+
+      {liste && (
+        <div className="sayilar" role="list" aria-label="Özet">
+          <SayiKarti simge="gelen" sayi={bekleyen} yazi="Bekleyen" />
+          <SayiKarti simge="dikkat" sayi={dikkatli.length} yazi="Dikkat isteyen" dikkat={dikkatli.length > 0} />
+          <SayiKarti simge="takvim" sayi={liste.basvurular.filter((b) => b.gonderim_zamani?.slice(0, 10) === bugun).length} yazi="Bugün gelen" />
+        </div>
+      )}
 
       {hata && <Kutu renk="hata" baslik="Başvurular yüklenemedi">{hata}</Kutu>}
       {!liste?.karar_verebilir && liste && (
         <Kutu renk="bilgi">
-          {kullanici.rol_metni} olarak başvuruları görebilirsin. Belgeyi açmak, onay, düzeltme, ret ve geç başvuru istisnası
+          {kullanici.rol_metni} olarak başvuruları görebilirsiniz. Belgeyi açmak, onay, düzeltme, ret ve geç başvuru istisnası
           komisyon başkanındadır.
         </Kutu>
       )}
@@ -161,10 +181,9 @@ export function HocaBasvurular({ kullanici }: { kullanici: Kullanici }) {
               </select>
             </label>
             {liste.karar_verebilir && (
-              <button type="button" className="dugme ikincil" disabled={raporIniyor}
-                onClick={() => raporIndir(donem?.id)}>
-                {raporIniyor ? "Hazırlanıyor…" : `Denetim raporu (Excel)${donem ? `: ${donem.yil}` : ""}`}
-              </button>
+              <Dugme tur="ikincil" simge="tablo" yukleniyor={raporIniyor} onClick={() => raporIndir(donem?.id)}>
+                {`Denetim raporu (Excel)${donem ? `: ${donem.yil}` : ""}`}
+              </Dugme>
             )}
           </div>
           {raporHatasi && <Kutu renk="hata">{raporHatasi}</Kutu>}
@@ -179,7 +198,11 @@ export function HocaBasvurular({ kullanici }: { kullanici: Kullanici }) {
 
           <div aria-live="polite">
             {liste.basvurular.length === 0 && (
-              <p className="kart soluk">Bu süzgeçle eşleşen başvuru yok.</p>
+              <div className="kart">
+                <BosDurum baslik="Bu süzgeçle eşleşen başvuru yok.">
+                  Başka bir durum sekmesi seçin ya da aramayı temizleyin.
+                </BosDurum>
+              </div>
             )}
           </div>
           <Tablo baslik="Dikkat isteyenler" satirlar={dikkatli}

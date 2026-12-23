@@ -8,7 +8,9 @@ import {
   type Kullanici, type TopluDurum, type TopluSatir,
 } from "../../api";
 import { gunAy, gunAyHafta, gunSaat, tamTarih } from "../../bicim";
-import { Kutu, Rozet, Yukleniyor } from "../../ortak";
+import { BosDurum } from "../../bilesenler/BosDurum";
+import { Dugme } from "../../bilesenler/Dugme";
+import { Kutu, Rozet, SayfaBasi, Yukleniyor } from "../../ortak";
 
 const TURLER: Record<string, string> = { yaz: "yaz", donem_ici: "dönem içi" };
 
@@ -21,7 +23,7 @@ function Liste({ veri, buro, sgk, islak, isleniyor }: {
   veri: TopluDurum; buro: boolean; sgk: (s: TopluSatir) => void; islak: (s: TopluSatir) => void; isleniyor: number | null;
 }) {
   if (veri.basvurular.length === 0) {
-    return <p className="kart soluk">Bu dönemde onaylanmış başvuru yok.</p>;
+    return <div className="kart"><BosDurum baslik="Bu dönemde onaylanmış başvuru yok.">Komisyonun onayladığı başvurular burada listelenir.</BosDurum></div>;
   }
   return (
     <section className="kart tablo" aria-labelledby="toplu-liste">
@@ -173,18 +175,17 @@ export function TopluIslem({ kullanici }: { kullanici: Kullanici }) {
 
   return (
     <>
-      <div className="sayfa-basi genis-bas">
-        <h1>{baslik}</h1>
+      <SayfaBasi baslik={baslik} ust={buro ? "Staj bürosu" : "Toplu işlem"} genis>
         {d && (
-          <p>
+          <>
             {d.yil} {TURLER[d.staj_turu] ?? d.staj_turu} dönemi.
             {d.kapanis && ` Başvurular ${gunAyHafta(d.kapanis)} kapanıyor.`}
             {buro
-              ? " EK-3 listesini indir; SGK girişini yaptığın her başvuruyu işaretle."
-              : " EK-3 listesini indirip büroya ilet; öğrenci ıslak imzalı EK-1'ini getirince listeden işaretle."}
-          </p>
+              ? " EK-3 listesini indirin; SGK girişini yaptığınız her başvuruyu işaretleyin."
+              : " EK-3 listesini indirip büroya iletin; öğrenci ıslak imzalı EK-1'ini getirince listeden işaretleyin."}
+          </>
         )}
-      </div>
+      </SayfaBasi>
 
       {veri && veri.donemler.length > 1 && (
         <div className="suzgec">
@@ -212,13 +213,12 @@ export function TopluIslem({ kullanici }: { kullanici: Kullanici }) {
               <h2>EK-3 Excel listesini al</h2>
               <p>
                 {buro
-                  ? `Onaylanan ${excelSayisi} öğrenci okulun EK-3 dosyasında. SGK girişi için bu dosyayı kullan.`
-                  : `Onaylanan ${excelSayisi} öğrenci okulun EK-3 dosyasına yazılır. Bu dosyayı staj bürosuna iletirsin.`}
+                  ? `Onaylanan ${excelSayisi} öğrenci okulun EK-3 dosyasında. SGK girişi için bu dosyayı kullanın.`
+                  : `Onaylanan ${excelSayisi} öğrenci okulun EK-3 dosyasına yazılır. Bu dosyayı staj bürosuna iletirsiniz.`}
               </p>
             </div>
-            <button type="button" className="dugme" onClick={excel} disabled={excelSayisi === 0 || isleniyor !== null}>
-              {isleniyor === "excel" ? "Hazırlanıyor…" : "EK-3 Excel indir"}
-            </button>
+            <Dugme simge="indir" onClick={excel} disabled={excelSayisi === 0 || (isleniyor !== null && isleniyor !== "excel")}
+              yukleniyor={isleniyor === "excel"}>EK-3 Excel indir</Dugme>
           </li>
         </ol>
       )}

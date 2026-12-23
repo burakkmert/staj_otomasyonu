@@ -3,6 +3,9 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { duyuruDuzenle, duyuruEkle, duyuruKapat, duyurulariGetir, type Duyuru } from "../../api";
 import { gunSaat } from "../../bicim";
+import { BosDurum } from "../../bilesenler/BosDurum";
+import { Dugme } from "../../bilesenler/Dugme";
+import { OnayPenceresi } from "../../bilesenler/OnayPenceresi";
 import { Kutu } from "../../ortak";
 
 function DuyuruFormu({ ilk, dugme, kaydet, vazgec }: {
@@ -72,20 +75,14 @@ function DuyuruSatiri({ d, degisti }: { d: Duyuru; degisti: (m: string) => void 
         <span className="soluk kucuk-yazi">{gunSaat(d.olusturma)}{d.guncelleme && ` · güncellendi ${gunSaat(d.guncelleme)}`}</span>
         <p className="duz-metin">{d.metin}</p>
       </div>
-      {hal === "gor" ? (
-        <div className="dugmeler">
-          <button type="button" className="ikincil kucuk" onClick={() => setHal("duzenle")} aria-label={`${d.baslik}: düzenle`}>Düzenle</button>
-          <button type="button" className="ikincil kucuk" onClick={() => setHal("kapat")} aria-label={`${d.baslik}: kapat`}>Kapat</button>
-        </div>
-      ) : (
-        <div className="kutu uyari" role="group" aria-label="Kapatmayı onayla">
-          <div className="govde">Duyuru ana sayfadan ve chatbot kaynağından kalkar; yeniden açılamaz. Kapatılsın mı?</div>
-          <div className="dugmeler">
-            <button type="button" className="dugme kucuk" onClick={kapat} autoFocus>Duyuruyu kapat</button>
-            <button type="button" className="ikincil kucuk" onClick={() => setHal("gor")}>Vazgeç</button>
-          </div>
-        </div>
-      )}
+      <div className="dugmeler">
+        <Dugme tur="ikincil" boyut="kucuk" simge="kalem" onClick={() => setHal("duzenle")} aria-label={`${d.baslik}: düzenle`}>Düzenle</Dugme>
+        <Dugme tur="ikincil" boyut="kucuk" simge="kapat" onClick={() => setHal("kapat")} aria-label={`${d.baslik}: kapat`}>Kapat</Dugme>
+      </div>
+      <OnayPenceresi acik={hal === "kapat"} baslik="Duyuru kapatılsın mı?" onayYazisi="Duyuruyu kapat" tehlikeli
+        onOnay={() => void kapat()} onVazgec={() => setHal("gor")}>
+        <p>“{d.baslik}” ana sayfadan ve soru asistanının kaynaklarından kalkar; yeniden açılamaz.</p>
+      </OnayPenceresi>
       {hata && <Kutu renk="hata">{hata}</Kutu>}
     </li>
   );
@@ -117,7 +114,7 @@ export function Duyurular() {
   return (
     <section className="kart" aria-labelledby="p-duyurular">
       <h2 id="p-duyurular">Duyurular</h2>
-      <p className="ipucu">Açık duyurular ana sayfada görünür ve chatbot'un kaynağı olur.</p>
+      <p className="ipucu">Açık duyurular ana sayfada görünür ve soru asistanının kaynağı olur.</p>
       <div aria-live="polite">
         {hata && <Kutu renk="hata">{hata}</Kutu>}
         {mesaj && <Kutu renk="tamam">{mesaj}</Kutu>}
@@ -126,7 +123,7 @@ export function Duyurular() {
         <summary>Yeni duyuru ekle</summary>
         <DuyuruFormu dugme="Duyuruyu ekle" kaydet={async (b, m) => { await duyuruEkle(b, m); degisti(`"${b}" eklendi.`); }} />
       </details>
-      {liste && acik.length === 0 && <p className="soluk">Açık duyuru yok.</p>}
+      {liste && acik.length === 0 && <BosDurum baslik="Açık duyuru yok.">Yayımladığınız duyurular burada listelenir.</BosDurum>}
       {acik.length > 0 && (
         <ul className="duyuru-listesi">
           {acik.map((d) => <DuyuruSatiri key={`${d.id}-${d.guncelleme ?? ""}`} d={d} degisti={degisti} />)}

@@ -3,20 +3,24 @@
 // üye; birinin kararı yeterli); düzeltme ve ret için gerekçe zorunlu. "İncelemeye aldım" başvuruyu kilitler
 // (öğrenci geri çekemez). İptal ve tarih değişikliği taleplerine komisyon karar verir; danışman tamamlanan
 // stajı "OBS'ye işlendi" diye işaretler. Her geçiş kim, ne zaman, neden bilgisiyle altta listelenir.
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import {
   basvuruIncele, belgeAdresi, gecIstisnaTani, incelemeyeAl, kararVer, obsIsaretle, talepKarari,
   type DenetimMaddesi, type Inceleme as IncelemeVerisi, type Karar, type Kontrol, type Talep,
 } from "../../api";
 import { gunAy, gunSaat, okunur, tamTarih } from "../../bicim";
 import { BELGE_ADI, type BelgeTuru, type Renk } from "../../durum";
-import { Kutu, Rozet, Yukleniyor } from "../../ortak";
-import { ADRESLER, Bag } from "../../yonlendirme";
+import { BosDurum } from "../../bilesenler/BosDurum";
+import { Dugme, DugmeBag } from "../../bilesenler/Dugme";
+import { OnayPenceresi } from "../../bilesenler/OnayPenceresi";
+import { useTost } from "../../bilesenler/Tost";
+import { Kutu, Rozet, SayfaBasi, Yukleniyor } from "../../ortak";
+import { ADRESLER } from "../../yonlendirme";
 
 const SONUC: Record<Kontrol["sonuc"], [string, Renk]> = {
   gecti: ["Geçti", "tamam"],
   ogrenci_duzeltmeli: ["Öğrenci düzeltmeli", "hata"],
-  hocaya_duser: ["Sana düşüyor", "uyari"],
+  hocaya_duser: ["Size düşüyor", "uyari"],
   durur: ["Durdu", "hata"],
 };
 
@@ -90,25 +94,29 @@ function Belge({ tur, veri }: { tur: BelgeTuru; veri: IncelemeVerisi }) {
           <img className="belge-gorunum" src={adres} alt={`Öğrencinin yüklediği ${BELGE_ADI[tur]}`} />
         )
       ) : (
-        <Kutu renk="bilgi">Belgeyi yalnızca komisyon başkanı açabilir. Okunan bilgiler sağda.</Kutu>
+        <Kutu renk="bilgi">Belgeyi yalnızca komisyon başkanı açabilir. Okunan bilgiler sağdaki sekmelerde.</Kutu>
       )}
       <div className="soluk">{belge.ad} · {gunSaat(belge.yukleme)} yüklendi</div>
     </section>
   );
 }
 
-function KararFormu({ veri, karar, vazgec, bitti }: {
-  veri: IncelemeVerisi; karar: Exclude<Karar, "onayla">; vazgec: () => void; bitti: (v: IncelemeVerisi) => void;
+/** Düzeltme ya da ret: gerekçe zorunlu, onay penceresinde yazılır; öğrenci gerekçeyi görür. */
+function KararPenceresi({ veri, karar, vazgec, bitti }: {
+  veri: IncelemeVerisi; karar: Exclude<Karar, "onayla"> | null; vazgec: () => void; bitti: (v: IncelemeVerisi) => void;
 }) {
   const [metin, setMetin] = useState("");
   const [hata, setHata] = useState("");
   const [bekle, setBekle] = useState(false);
   const kutu = useRef<HTMLTextAreaElement>(null);
+  const ret = karar === "reddet";
 
-  async function gonder(e: FormEvent) {
-    e.preventDefault();
+  useEffect(() => { setMetin(""); setHata(""); }, [karar]);
+
+  async function gonder() {
+    if (!karar) return;
     if (!metin.trim()) {
-      setHata(karar === "reddet" ? "Ret nedenini yaz; öğrenci bunu görecek." : "Öğrencinin neyi düzelteceğini yaz.");
+      setHata(ret ? "Ret nedenini yazın; öğrenci bunu görecek." : "Öğrencinin neyi düzelteceğini yazın.");
       kutu.current?.focus();
       return;
     }
@@ -118,23 +126,29 @@ function KararFormu({ veri, karar, vazgec, bitti }: {
       bitti(await kararVer(veri.id, karar, metin.trim()));
     } catch (err) {
       setHata((err as Error).message);
+    } finally {
       setBekle(false);
     }
   }
 
   return (
-    <form className="dikey" onSubmit={gonder} noValidate>
+    <OnayPenceresi
+      acik={!!karar}
+      baslik={ret ? "Başvuruyu reddet" : "Düzeltme iste"}
+      onayYazisi="Öğrenciye gönder"
+      tehlikeli={ret}
+      yukleniyor={bekle}
+      onOnay={() => void gonder()}
+      onVazgec={vazgec}
+    >
+      <p>{ret ? "Ret kararı öğrenciye bildirilir; gerekçenizi görür." : "Başvuru öğrenciye geri döner; yazdığınız notu görür ve düzeltip yeniden gönderir."}</p>
       <label>
-        {karar === "reddet" ? "Ret nedeni (zorunlu)" : "Öğrenci neyi düzeltsin? (zorunlu)"}
+        {ret ? "Ret nedeni (zorunlu)" : "Öğrenci neyi düzeltsin? (zorunlu)"}
         <textarea ref={kutu} rows={4} maxLength={2000} value={metin} onChange={(e) => setMetin(e.target.value)} autoFocus
-          aria-invalid={!!hata} aria-describedby={hata ? "karar-hata" : undefined} />
+          aria-invalid={!!hata || undefined} aria-describedby={hata ? "karar-hata" : undefined} />
       </label>
-      {hata && <div id="karar-hata"><Kutu renk="hata">{hata}</Kutu></div>}
-      <div className="dugmeler">
-        <button type="submit" className="dugme" disabled={bekle}>Öğrenciye gönder</button>
-        <button type="button" className="ikincil" onClick={vazgec}>Vazgeç</button>
-      </div>
-    </form>
+      {hata && <p id="karar-hata" className="hata-yazi" role="alert">{hata}</p>}
+    </OnayPenceresi>
   );
 }
 
@@ -143,7 +157,7 @@ function IncelemeKilidi({ veri, degisti }: { veri: IncelemeVerisi; degisti: (v: 
   const [hata, setHata] = useState("");
   if (veri.inceleme_kilidi) {
     return (
-      <p className="soluk">
+      <p className="soluk kucuk-yazi">
         İncelemeye alındı: {veri.inceleme_kilidi.kim} · {gunSaat(veri.inceleme_kilidi.zaman)}. Öğrenci artık geri çekemez.
       </p>
     );
@@ -158,10 +172,10 @@ function IncelemeKilidi({ veri, degisti }: { veri: IncelemeVerisi; degisti: (v: 
     }
   }
   return (
-    <div>
-      <p className="soluk">Öğrenci, sen incelemeye alana kadar başvurusunu geri çekebilir.</p>
+    <div className="dugmeler">
+      <Dugme tur="ikincil" boyut="kucuk" simge="kilit" onClick={() => void al()}>İncelemeye aldım</Dugme>
+      <span className="soluk kucuk-yazi">Öğrenci, siz incelemeye alana kadar başvurusunu geri çekebilir.</span>
       {hata && <Kutu renk="hata">{hata}</Kutu>}
-      <button type="button" className="ikincil kucuk" onClick={() => void al()}>İncelemeye aldım</button>
     </div>
   );
 }
@@ -249,18 +263,17 @@ const GECMIS_ADLARI: Record<string, string> = {
   talep: "Öğrencinin talebi", talep_karari: "Talep kararı", obs_islendi: "OBS'ye işlendi",
 };
 
-function KararBolumu({ veri, degisti }: { veri: IncelemeVerisi; degisti: (v: IncelemeVerisi) => void }) {
+/** Altta yapışık karar çubuğu: incelemeye alma, onay, düzeltme ve ret. */
+function KararCubugu({ veri, degisti }: { veri: IncelemeVerisi; degisti: (v: IncelemeVerisi) => void }) {
   const [form, setForm] = useState<Exclude<Karar, "onayla"> | null>(null);
   const [hata, setHata] = useState("");
-  const [sonuc, setSonuc] = useState("");
   const [bekle, setBekle] = useState(false);
-  const baslik = useRef<HTMLHeadingElement>(null);
+  const tost = useTost();
 
   function bitti(v: IncelemeVerisi, mesaj: string) {
     setForm(null);
-    setSonuc(mesaj);
+    tost(mesaj);
     degisti(v);
-    baslik.current?.focus();
   }
 
   async function onayla() {
@@ -275,30 +288,32 @@ function KararBolumu({ veri, degisti }: { veri: IncelemeVerisi; degisti: (v: Inc
     }
   }
 
+  const kilitGoster = !!veri.inceleme_kilidi || veri.incelemeye_alinabilir;
+  if (!veri.karar_verebilir && !kilitGoster) return null;
+
   return (
-    <section className="kart" aria-labelledby="karar-baslik">
-      <h2 id="karar-baslik" ref={baslik} tabIndex={-1}>Kararın</h2>
-      {sonuc && <Kutu renk="tamam">{sonuc}</Kutu>}
-      {hata && <Kutu renk="hata">{hata}</Kutu>}
-      <IncelemeKilidi veri={veri} degisti={degisti} />
-      {veri.karar_verebilir && !form && (
+    <section className="karar-cubugu" aria-labelledby="karar-baslik">
+      <h2 id="karar-baslik" className="gorunmez">Kararınız</h2>
+      <div className="dikey" style={{ flex: "1 1 260px", gap: 6 }}>
+        <IncelemeKilidi veri={veri} degisti={degisti} />
+        {!veri.karar_verebilir && (
+          <p className="soluk kucuk-yazi">
+            {veri.belge_acabilir
+              ? `Bu başvuru "${veri.durum_metni}" durumunda; yalnızca komisyondaki başvuruya karar verilir.`
+              : "Kararı komisyon verir."}
+          </p>
+        )}
+        {hata && <Kutu renk="hata">{hata}</Kutu>}
+      </div>
+      {veri.karar_verebilir && (
         <div className="dugmeler">
-          <button type="button" className="dugme" disabled={bekle} onClick={onayla}>Onayla</button>
-          <button type="button" className="ikincil" onClick={() => setForm("duzeltme")}>Düzeltme iste</button>
-          <button type="button" className="ikincil" onClick={() => setForm("reddet")}>Reddet</button>
+          <Dugme tur="ikincil" simge="kalem" onClick={() => setForm("duzeltme")}>Düzeltme iste</Dugme>
+          <Dugme tur="sessiz" simge="carpi" onClick={() => setForm("reddet")}>Reddet</Dugme>
+          <Dugme simge="tamam" yukleniyor={bekle} onClick={onayla}>Onayla</Dugme>
         </div>
       )}
-      {veri.karar_verebilir && form && (
-        <KararFormu veri={veri} karar={form} vazgec={() => setForm(null)}
-          bitti={(v) => bitti(v, form === "reddet" ? "Başvuru reddedildi." : "Düzeltme istendi; öğrenci gerekçeni görecek.")} />
-      )}
-      {!veri.karar_verebilir && !sonuc && (
-        <p className="soluk">
-          {veri.belge_acabilir
-            ? `Bu başvuru "${veri.durum_metni}" durumunda; yalnızca komisyondaki başvuruya karar verilir.`
-            : "Kararı komisyon verir."}
-        </p>
-      )}
+      <KararPenceresi veri={veri} karar={form} vazgec={() => setForm(null)}
+        bitti={(v) => bitti(v, form === "reddet" ? "Başvuru reddedildi." : "Düzeltme istendi; öğrenci gerekçenizi görecek.")} />
     </section>
   );
 }
@@ -333,7 +348,7 @@ function Tutmayanlar({ veri }: { veri: IncelemeVerisi }) {
           </dl>
         </div>
       ))}
-      <p className="ipucu">Belgede ne yazdığına bak. Elle değiştirilmiş ya da üstü çizilmiş alan her zaman sana işaretli gelir.</p>
+      <p className="ipucu">Belgede ne yazdığına bakın. Elle değiştirilmiş ya da üstü çizilmiş alan her zaman size işaretli gelir.</p>
     </section>
   );
 }
@@ -358,7 +373,7 @@ function Duzeltilenler({ veri }: { veri: IncelemeVerisi }) {
           </dl>
         </div>
       ))}
-      <p className="ipucu">Formda ne yazdığına belgeden bak; form öğrencinin yazdığını tutmuyorsa düzeltme iste.</p>
+      <p className="ipucu">Formda ne yazdığına belgeden bakın; form öğrencinin yazdığını tutmuyorsa düzeltme isteyin.</p>
     </section>
   );
 }
@@ -420,7 +435,7 @@ function DenetimRaporu({ rapor }: { rapor: DenetimMaddesi[] }) {
     .map((k) => `${rapor.filter((r) => r.karar === k).length} ${k}`).join(", ");
   return (
     <section className="kart" aria-labelledby="rapor-baslik">
-      <details>
+      <details open>
         <summary><h2 id="rapor-baslik" className="satir-ici">Denetim raporu ({sayilar})</h2></summary>
         <p className="ipucu">EK-1 denetim kurallarının madde numaralarıyla. Sistem karar veremediyse "hocaya kaldı" yazar.</p>
         <ul className="maddeler">
@@ -445,7 +460,7 @@ function Bildirimler({ veri }: { veri: IncelemeVerisi }) {
     <section className="kart" aria-labelledby="bildirim-baslik">
       <h2 id="bildirim-baslik">Giden bildirimler</h2>
       {veri.bildirimler.length === 0 ? (
-        <p className="soluk">Bu başvuru için öğrenciye henüz mesaj gitmedi.</p>
+        <BosDurum baslik="Bu başvuru için öğrenciye henüz mesaj gitmedi." />
       ) : (
         <ol className="gecmis">
           {veri.bildirimler.map((b) => (
@@ -489,6 +504,7 @@ function Gecmis({ veri }: { veri: IncelemeVerisi }) {
 export function Inceleme({ id }: { id: number }) {
   const [veri, setVeri] = useState<IncelemeVerisi | null>(null);
   const [hata, setHata] = useState("");
+  const [sekme, setSekme] = useState("kontroller");
 
   const yukle = useCallback(async () => {
     try {
@@ -504,7 +520,7 @@ export function Inceleme({ id }: { id: number }) {
   if (hata) {
     return (
       <>
-        <Bag href={ADRESLER.hocaBasvurular}>Başvurulara dön</Bag>
+        <DugmeBag tur="sessiz" boyut="kucuk" simge="geri" href={ADRESLER.hocaBasvurular}>Başvurulara dön</DugmeBag>
         <Kutu renk="hata" baslik="Başvuru açılamadı">{hata}</Kutu>
       </>
     );
@@ -516,63 +532,98 @@ export function Inceleme({ id }: { id: number }) {
   const ogrencide = veri.kontroller.filter((k) => k.sonuc === "ogrenci_duzeltmeli" || k.sonuc === "durur");
   const ucret = veri.ek3.ucretli ? "ücretli" : "ücretsiz";
 
+  const SEKMELER = [
+    { ad: "kontroller", yazi: "Kontroller", sayi: dikkat.length + ogrencide.length },
+    { ad: "bilgiler", yazi: "Bilgiler" },
+    { ad: "rapor", yazi: "Denetim raporu" },
+    { ad: "gecmis", yazi: "Geçmiş" },
+  ];
+  function tus(e: KeyboardEvent<HTMLDivElement>) {
+    const i = SEKMELER.findIndex((x) => x.ad === sekme);
+    const yeni = e.key === "ArrowRight" ? (i + 1) % SEKMELER.length : e.key === "ArrowLeft" ? (i - 1 + SEKMELER.length) % SEKMELER.length : -1;
+    if (yeni < 0) return;
+    e.preventDefault();
+    setSekme(SEKMELER[yeni].ad);
+    document.getElementById(`sekme-${SEKMELER[yeni].ad}`)?.focus();
+  }
+
   return (
     <>
-      <div className="sayfa-basi genis-bas">
-        <Bag href={ADRESLER.hocaBasvurular}>Başvurulara dön</Bag>
-        <h1>{veri.ogrenci.ad_soyad ?? "Öğrenci"}</h1>
-        <p>
-          {veri.ogrenci.ogrenci_no}, {veri.kacinci_staj}. {veri.staj_turu === "yaz" ? "yaz" : "dönem içi"} stajı, {ucret}.
-          {" "}{gunAy(veri.baslangic)} – {tamTarih(veri.bitis)}.
-          {veri.gonderim_zamani && ` ${gunSaat(veri.gonderim_zamani)} tarihinde gönderdi.`}
-          {" "}SGK listesi son günü: {tamTarih(veri.sgk_son_gun)}.
-        </p>
-        {veri.baslangic_sebebi && (
-          <p><strong>Pazartesi dışı başlangıç sebebi:</strong> “{veri.baslangic_sebebi}”</p>
-        )}
-        <div><Rozet renk={DURUM_RENGI[veri.durum] ?? "sade"}>{veri.durum_metni}</Rozet></div>
+      <div className="dugmeler">
+        <DugmeBag tur="sessiz" boyut="kucuk" simge="geri" href={ADRESLER.hocaBasvurular}>Başvurulara dön</DugmeBag>
       </div>
+      <SayfaBasi baslik={veri.ogrenci.ad_soyad ?? "Öğrenci"} genis
+        sag={<Rozet renk={DURUM_RENGI[veri.durum] ?? "sade"}>{veri.durum_metni}</Rozet>}>
+        {veri.ogrenci.ogrenci_no} · {veri.kacinci_staj}. {veri.staj_turu === "yaz" ? "yaz" : "dönem içi"} stajı, {ucret} ·
+        {" "}{gunAy(veri.baslangic)} – {tamTarih(veri.bitis)}
+        {veri.gonderim_zamani && ` · ${gunSaat(veri.gonderim_zamani)} tarihinde gönderdi`}
+        {" "}· SGK listesi son günü: {tamTarih(veri.sgk_son_gun)}
+      </SayfaBasi>
+      {veri.baslangic_sebebi && (
+        <Kutu renk="uyari" baslik="Pazartesi dışı başlangıç sebebi"><p>“{veri.baslangic_sebebi}”</p></Kutu>
+      )}
 
       <div className="inceleme">
         <div className="inceleme-belge">
           <Belge tur="EK-1" veri={veri} />
           <Belge tur="EK-2" veri={veri} />
+          {!veri.belgeler["EK-1"] && !veri.belgeler["EK-2"] && (
+            <div className="kart"><BosDurum baslik="Yüklenmiş belge yok." /></div>
+          )}
         </div>
         <div className="inceleme-bilgi">
-          <Tutmayanlar veri={veri} />
-          <Duzeltilenler veri={veri} />
-          <Maddeler baslik="Dikkat isteyenler" kontroller={dikkat} renk="uyari"
-            aciklama="Bu başvuruya özgü; kararı sen verirsin." />
-          <Maddeler baslik="Rutin bakılacaklar" kontroller={rutin}
-            aciklama="Her başvuruda bakılan maddeler." />
-          <Maddeler baslik="Öğrencide kalan sorunlar" kontroller={ogrencide} renk="hata" />
-          <GecBasvuru veri={veri} degisti={setVeri} />
-          <KararBolumu veri={veri} degisti={setVeri} />
-          <Talepler veri={veri} degisti={setVeri} />
-          <Obs veri={veri} degisti={setVeri} />
-          <Bilgiler veri={veri} />
-          <section className="kart" aria-labelledby="kontrol-baslik">
-            <details>
-              <summary><h2 id="kontrol-baslik" className="satir-ici">Bütün kontroller ({veri.kontroller.length})</h2></summary>
-              <ul className="maddeler">
-                {veri.kontroller.map((k) => (
-                  <li key={k.no}>
-                    <span className="madde-no">{k.no}.</span>
-                    <div>
-                      <div>{k.aciklama}</div>
-                      {k.mesaj && <div className="soluk kucuk-yazi">{k.mesaj}</div>}
-                    </div>
-                    <Rozet renk={SONUC[k.sonuc][1]}>{SONUC[k.sonuc][0]}</Rozet>
-                  </li>
-                ))}
-              </ul>
-            </details>
-          </section>
-          <DenetimRaporu rapor={veri.denetim_raporu} />
-          <Bildirimler veri={veri} />
-          <Gecmis veri={veri} />
+          <div className="sekmeler" role="tablist" aria-label="İnceleme" onKeyDown={tus}>
+            {SEKMELER.map((x) => (
+              <button key={x.ad} id={`sekme-${x.ad}`} type="button" role="tab" aria-selected={sekme === x.ad}
+                aria-controls={`panel-${x.ad}`} tabIndex={sekme === x.ad ? 0 : -1} onClick={() => setSekme(x.ad)}>
+                {x.yazi}{x.sayi ? <span className="sayi">{x.sayi}</span> : null}
+              </button>
+            ))}
+          </div>
+          <div role="tabpanel" id={`panel-${sekme}`} aria-labelledby={`sekme-${sekme}`}>
+            {sekme === "kontroller" && (
+              <>
+                <Tutmayanlar veri={veri} />
+                <Duzeltilenler veri={veri} />
+                <Maddeler baslik="Dikkat isteyenler" kontroller={dikkat} renk="uyari"
+                  aciklama="Bu başvuruya özgü; kararı siz verirsiniz." />
+                <Maddeler baslik="Rutin bakılacaklar" kontroller={rutin}
+                  aciklama="Her başvuruda bakılan maddeler." />
+                <Maddeler baslik="Öğrencide kalan sorunlar" kontroller={ogrencide} renk="hata" />
+                <GecBasvuru veri={veri} degisti={setVeri} />
+                <Talepler veri={veri} degisti={setVeri} />
+                <Obs veri={veri} degisti={setVeri} />
+                <section className="kart" aria-labelledby="kontrol-baslik">
+                  <details>
+                    <summary><h2 id="kontrol-baslik" className="satir-ici">Bütün kontroller ({veri.kontroller.length})</h2></summary>
+                    <ul className="maddeler">
+                      {veri.kontroller.map((k) => (
+                        <li key={k.no}>
+                          <span className="madde-no">{k.no}.</span>
+                          <div>
+                            <div>{k.aciklama}</div>
+                            {k.mesaj && <div className="soluk kucuk-yazi">{k.mesaj}</div>}
+                          </div>
+                          <Rozet renk={SONUC[k.sonuc][1]}>{SONUC[k.sonuc][0]}</Rozet>
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                </section>
+              </>
+            )}
+            {sekme === "bilgiler" && <Bilgiler veri={veri} />}
+            {sekme === "rapor" && <DenetimRaporu rapor={veri.denetim_raporu} />}
+            {sekme === "gecmis" && (
+              <>
+                <Bildirimler veri={veri} />
+                <Gecmis veri={veri} />
+              </>
+            )}
+          </div>
         </div>
       </div>
+      <KararCubugu veri={veri} degisti={setVeri} />
     </>
   );
 }
