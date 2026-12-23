@@ -10,13 +10,15 @@ Kim ne yapar (18 Aralık 2026 kararı):
 Her karar ve izin cevabı işlem kaydına kim, ne zaman, neden bilgisiyle yazılır.
 """
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from datetime import date
+
+from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile
 from pydantic import BaseModel, Field
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
-from app import basvuru_islemleri as bi, denetim_raporu, saat
-from app.basvuru_api import basvuru_detay, gizli_ek3
+from app import ayarlar, basvuru_islemleri as bi, belge_dosyasi, denetim_raporu, okuma_isi, saat, staj_sonu
+from app.basvuru_api import basvuru_detay, dosya_oku, gizli_ek3
 from app.bildirim.gonderim import KANAL_ADLARI
 from app.bildirim.kurallar import hocaya_dustu_mu, karar_bildirimi
 from app.bildirim.zamanlayici import hemen_gonder
@@ -51,11 +53,12 @@ SEKMELER = {
     "bekleyen": {BasvuruDurumu.komisyonda},
     "ogrencide": set(OGRENCIDE_DURUMLAR),
     "onaylanan": {BasvuruDurumu.onaylandi, BasvuruDurumu.buroda, BasvuruDurumu.stajda,
-                  BasvuruDurumu.belgeler_bekleniyor, BasvuruDurumu.degerlendirmede, BasvuruDurumu.tamamlandi},
+                  BasvuruDurumu.tamamlandi},
+    "staj_sonu": {BasvuruDurumu.belgeler_bekleniyor, BasvuruDurumu.degerlendirmede},
     "reddedilen": {BasvuruDurumu.reddedildi, BasvuruDurumu.iptal},
 }
 SEKME_ADLARI = {"bekleyen": "Bekleyen", "ogrencide": "Öğrencide", "onaylanan": "Onaylanan",
-                "reddedilen": "Reddedilen"}
+                "staj_sonu": "Staj sonu", "reddedilen": "Reddedilen"}
 
 IZIN_TURLERI = {"farkli_gun": "Pazartesi dışı başlangıç", "gec_basvuru": "Geç başvuru (özel izin)"}
 
@@ -88,15 +91,18 @@ def _okunan(basvuru: Basvuru, tur: str, alan: str) -> str | None:
 def _duzeltilen_alanlar(basvuru: Basvuru) -> list[str]:
     cikti = []
     for tur, belge in bi.gecerli_belgeler(basvuru).items():
-        if belge.okuma is not None:
+        # Defterdeki "yanlış okunmuş" 38-40'ın kendi yazısında görünür
+        if belge.okuma is not None and tur not in staj_sonu.TURLER:
             cikti += [f"{tur}: {etiket(a)}" for a in (belge.okuma.duzeltmeler or {})]
     return cikti
 
 
-def _liste_satiri(db: Session, basvuru: Basvuru, bekleyen_izinler: list[Izin]) -> dict:
+def _liste_satiri(db: Session, basvuru: Basvuru, bekleyen_izinler: list[Izin], baskan: bool) -> dict:
     sonuclar = db.scalars(select(KontrolSonucuKaydi).where(
         KontrolSonucuKaydi.basvuru_id == basvuru.id, KontrolSonucuKaydi.sonuc == "hocaya_duser",
     ).order_by(KontrolSonucuKaydi.madde_no)).all()
+    if not baskan:          # sicil fişi gizlidir
+        sonuclar = [s for s in sonuclar if s.madde_no not in staj_sonu.SICIL_MADDELERI]
     dikkat = [f"{a} bilgisini öğrenci düzeltti" for a in _duzeltilen_alanlar(basvuru)]
     dikkat += [s.mesaj for s in sonuclar if s.dikkat and s.mesaj]
     dikkat += [f"İzin bekliyor: {IZIN_TURLERI.get(i.tur, i.tur).lower()}" for i in bekleyen_izinler]
@@ -145,7 +151,7 @@ def basvurular(
     izin_basvuruya: dict[int, list[Izin]] = {}
     for i in bekleyen:
         izin_basvuruya.setdefault(i.basvuru_id, []).append(i)
-    satirlar = [_liste_satiri(db, b, izin_basvuruya.get(b.id, [])) for b in secili]
+    satirlar = [_liste_satiri(db, b, izin_basvuruya.get(b.id, []), kullanici.rol == Rol.baskan) for b in secili]
     # İşaretliler üstte; sonra gönderim sırası (önce gönderen önce)
     satirlar.sort(key=lambda s: (
         not s["isaretli"],
@@ -183,16 +189,18 @@ def _gecmis(db: Session, basvuru: Basvuru) -> list[dict]:
 def basvuru_incele(basvuru_id: int, kullanici: Kullanici = Depends(HOCA),
                    db: Session = Depends(db_oturumu)) -> dict:
     basvuru = _hoca_basvurusu(db, basvuru_id)
-    detay = basvuru_detay(db, basvuru)
+    baskan = kullanici.rol == Rol.baskan
+    detay = basvuru_detay(db, basvuru, sicil_gorunur=baskan)
     durum = bi.durum_hesapla(db, basvuru)
     ogrenci = basvuru.ogrenci
     belgeler = bi.gecerli_belgeler(basvuru)
     for tur, bilgi in detay["belgeler"].items():
         if bilgi is not None:
             bilgi["mime_turu"] = belgeler[tur].mime_turu
-    baskan = kullanici.rol == Rol.baskan
     return {
         **detay,
+        # Sicil fişinin kendisi ve okunanları yalnızca başkana gider
+        "sicil_fisi": staj_sonu.sicil_bilgisi(db, basvuru) if baskan and detay["staj_sonu"] else None,
         "ogrenci": {"ad_soyad": ogrenci.ad_soyad, "ogrenci_no": ogrenci.ogrenci_no, "eposta": ogrenci.eposta,
                     "telefon": ogrenci.telefon},
         "donem": {"id": basvuru.donem_id, "yil": basvuru.donem.yil, "staj_turu": basvuru.donem.staj_turu.value},
@@ -264,6 +272,44 @@ def karar_ver(basvuru_id: int, istek: KararIstegi, kullanici: Kullanici = Depend
     karar_bildirimi(db, basvuru, istek.karar, gerekce or None)     # öğrenciye mesaj
     db.commit()
     hemen_gonder()
+    return basvuru_incele(basvuru_id, kullanici, db)
+
+
+# --- staj sonu: sicil fişi --------------------------------------------------------------
+
+
+class ZarfIstegi(BaseModel):
+    gun: date | None = None          # boş: işareti geri al
+
+
+@router.put("/basvurular/{basvuru_id}/zarf")
+def zarf(basvuru_id: int, istek: ZarfIstegi, kullanici: Kullanici = Depends(BASKAN),
+         db: Session = Depends(db_oturumu)) -> dict:
+    """Öğrencinin elden getirdiği sicil fişi zarfının teslim alındığı gün."""
+    basvuru = _hoca_basvurusu(db, basvuru_id)
+    try:
+        staj_sonu.zarf_isaretle(db, basvuru, kullanici, istek.gun)
+    except bi.IsKuraliHatasi as e:
+        db.rollback()
+        raise HTTPException(e.durum_kodu, str(e))
+    db.commit()
+    return basvuru_incele(basvuru_id, kullanici, db)
+
+
+@router.post("/basvurular/{basvuru_id}/sicil-fisi", status_code=202)
+async def sicil_fisi(basvuru_id: int, dosya: UploadFile = File(...), kullanici: Kullanici = Depends(BASKAN),
+                     db: Session = Depends(db_oturumu)) -> dict:
+    """Zarftan çıkan sicil fişini yükler; okuma arka planda yapılır. Öğrenci bu belgeyi göremez."""
+    basvuru = _hoca_basvurusu(db, basvuru_id)
+    try:
+        staj_sonu.sicil_yuklenebilir_mi(db, basvuru)
+        icerik = await dosya_oku(dosya, ayarlar.deger(db, basvuru.donem_id, "en_buyuk_dosya_mb"))
+        staj_sonu.belge_ekle(db, basvuru, kullanici, staj_sonu.SICIL, icerik, dosya.filename)
+    except (bi.IsKuraliHatasi, belge_dosyasi.DosyaHatasi) as e:
+        db.rollback()
+        raise HTTPException(e.durum_kodu, str(e))
+    db.commit()
+    okuma_isi.hemen_calistir()
     return basvuru_incele(basvuru_id, kullanici, db)
 
 

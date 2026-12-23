@@ -52,6 +52,7 @@ class IsKuraliHatasi(Exception):
 
 
 BELGE_TURLERI = ("EK-1", "EK-2")
+STAJ_SONU_MADDELERI = tuple(range(34, 44))
 
 # EK-3 sütunları (güncel_ayarlar 6. bölüm). A (sıra no) Excel alınırken verilir.
 EK3_OGRENCI = [
@@ -295,6 +296,17 @@ def gecerli_belgeler(basvuru: Basvuru) -> dict[str, Belge]:
     return sonuc
 
 
+def belge_bilgisi(belge: Belge | None) -> dict | None:
+    """Belgenin ekranda görünen bilgisi (okunanlar hariç)."""
+    if belge is None:
+        return None
+    return {
+        "id": belge.id, "tur": belge.tur, "ad": belge.ozgun_ad, "yukleme": belge.yukleme,
+        "okuma_durumu": belge.okuma_durumu, "okuma_hatasi": None if belge.okuma_durumu != "hata" else belge.okuma_hatasi,
+        "sonraki_deneme": belge.sonraki_deneme,
+    }
+
+
 def belge_ekle(
     db: Session, basvuru: Basvuru, ogrenci: Kullanici, tur: str, dosya_adi: str, ozgun_ad: str | None,
     ozet: str, mime: str, boyut: int, resimler: list[dict] | None = None,
@@ -484,7 +496,9 @@ def yeniden_kontrol(db: Session, basvuru: Basvuru, kullanici_id: int | None, ned
                     gonderim: bool = False) -> Durum:
     """Kontrolleri çalıştırır, sonuçları kaydeder, öğrencideki başvurunun durumunu günceller."""
     durum = durum_hesapla(db, basvuru, gonderim)
-    db.execute(delete(KontrolSonucuKaydi).where(KontrolSonucuKaydi.basvuru_id == basvuru.id))
+    # 34-43 (staj sonu) ayrı modülde hesaplanır (app.staj_sonu); onların sonuçlarına dokunulmaz
+    db.execute(delete(KontrolSonucuKaydi).where(
+        KontrolSonucuKaydi.basvuru_id == basvuru.id, KontrolSonucuKaydi.madde_no.notin_(STAJ_SONU_MADDELERI)))
     for s in durum.sonuclar:
         db.add(KontrolSonucuKaydi(
             basvuru_id=basvuru.id, madde_no=s.no, sonuc=s.sonuc, mesaj=s.mesaj, alanlar=s.alanlar,
@@ -512,9 +526,10 @@ def durum_degistir(db: Session, basvuru: Basvuru, yeni: BasvuruDurumu, kullanici
         return
     islem_yaz(db, "durum", kullanici_id=kullanici_id, basvuru_id=basvuru.id, eski=basvuru.durum,
               yeni=yeni.value, neden=neden)
-    # Başvuru komisyondan öğrenciye geri döndüyse yeni bir eksik turu başlar: eksik mesajı ve
-    # hatırlatma sayacı baştan (19 Aralık 2026 kararı; app.bildirim.kurallar).
-    if BasvuruDurumu(basvuru.durum) not in OGRENCIDE_DURUMLAR and yeni in OGRENCIDE_DURUMLAR:
+    # Başvuru komisyondan öğrenciye geri döndüyse ya da staj sonu belgeleri beklenmeye başladıysa yeni
+    # bir eksik turu başlar: eksik mesajı ve hatırlatma sayacı baştan (19 Aralık 2026; app.bildirim.kurallar).
+    if ((BasvuruDurumu(basvuru.durum) not in OGRENCIDE_DURUMLAR and yeni in OGRENCIDE_DURUMLAR)
+            or yeni == BasvuruDurumu.belgeler_bekleniyor):
         basvuru.eksik_turu = (basvuru.eksik_turu or 0) + 1
     basvuru.durum = yeni.value
 

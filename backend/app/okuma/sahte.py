@@ -11,7 +11,7 @@ from datetime import date
 from pathlib import Path
 
 from app.metin import tr_buyuk
-from app.okuma import ikinci_bakis
+from app.okuma import defter, ikinci_bakis
 from app.okuma.alanlar import BelgeTanimi, incelenen_isaretler, kaseler
 from app.okuma.sema import cevabi_dogrula
 from app.okuma.temel import Belge, OkumaHatasi, OkumaSonucu
@@ -102,7 +102,7 @@ def beklenenden_cevap(form: dict, tanim: BelgeTanimi) -> dict:
         return cevap
 
     alanlar = dict(form.get("alanlar", {}))
-    for ust in ("dokuman_no", "revizyon_no", "revizyon_tarihi"):
+    for ust in ("dokuman_no", "revizyon_no", "revizyon_tarihi") if "dokuman_no" in form else ():
         alanlar[ust] = {"durum": "dolu" if form[ust] else "bos", "deger": form[ust] or None}
     for ust, deger in UST_BILGI_VARSAYILAN.items():
         alanlar.setdefault(ust, {"durum": "dolu", "deger": form.get(ust, deger)})
@@ -113,7 +113,7 @@ def beklenenden_cevap(form: dict, tanim: BelgeTanimi) -> dict:
             deger = kagittaki_tarih(d.get("deger")) if turler[anahtar] == "tarih" else d.get("deger")
             cevap["alanlar"][anahtar] = {"durum": d["durum"], "deger": deger,
                                          "emin": "hayir" if anahtar in emin_degil else "evet"}
-    firma = (alanlar.get("isyeri_adi") or alanlar.get("firma_adi") or {}).get("deger")
+    firma = (alanlar.get("isyeri_adi") or alanlar.get("firma_adi") or alanlar.get("isletme_adi") or {}).get("deger")
     for a in tanim.isaretler:
         deger = form.get(a.anahtar, "yok")
         cevap["isaretler"][a.anahtar] = "yok" if deger == "bos" else deger
@@ -140,6 +140,12 @@ def ornek_form_cevaplayici(klasor: str | Path) -> Cevaplayici:
     """
     klasor = Path(klasor)
     formlar: dict[str, dict] = {}
+    sicil = klasor / "staj_sonu" / "beklenen.json"
+    if sicil.exists():
+        for form in json.loads(sicil.read_text(encoding="utf-8"))["sicil_fisleri"]:
+            yol = klasor / "staj_sonu" / form["dosya"]
+            if yol.exists():
+                formlar[hashlib.sha256(yol.read_bytes()).hexdigest()] = form
     beklenen = klasor / "beklenen.json"
     if beklenen.exists():
         for form in json.loads(beklenen.read_text(encoding="utf-8"))["formlar"]:
@@ -154,15 +160,46 @@ def ornek_form_cevaplayici(klasor: str | Path) -> Cevaplayici:
     return cevapla
 
 
+def bos_defter(belge: Belge) -> list[dict]:
+    """Tanınmayan defter: hiçbir sayfada tarih, imza ya da kaşe görünmez."""
+    return [defter_sayfasi(n) for n in range(1, (defter.sayfa_sayisi(belge.icerik) or 0) + 1)]
+
+
+def defter_sayfasi(no: int, **degerler) -> dict:
+    return {"sayfa": no, "tur": "gunluk", "tarih": None, "tarih_emin": "hayir", "imza": "yok", "kase": "yok",
+            "baglanti": None, "baglanti_emin": "evet", "karekod": "yok", **degerler}
+
+
+def ornek_defter_cevaplayici(klasor: str | Path) -> Callable[[Belge], list[dict]]:
+    """ornek_formlar/staj_sonu içindeki defterleri içeriğinden tanır; sayfaları beklenen.json'dan alır."""
+    klasor = Path(klasor) / "staj_sonu"
+    defterler: dict[str, dict] = {}
+    if (klasor / "beklenen.json").exists():
+        for d in json.loads((klasor / "beklenen.json").read_text(encoding="utf-8"))["defterler"]:
+            if (klasor / d["dosya"]).exists():
+                defterler[hashlib.sha256((klasor / d["dosya"]).read_bytes()).hexdigest()] = d
+
+    def cevapla(belge: Belge) -> list[dict]:
+        d = defterler.get(hashlib.sha256(belge.icerik).hexdigest())
+        if d is None:
+            return bos_defter(belge)
+        return [defter_sayfasi(n, **{**s, "tarih": kagittaki_tarih(s.get("tarih")),
+                                     "tarih_emin": "evet" if s.get("tarih") else "hayir"})
+                for n, s in enumerate(d["sayfalar"], start=1)]
+
+    return cevapla
+
+
 class SahteOkuyucu:
     saglayici = "sahte"
 
     def __init__(self, cevaplayici: Cevaplayici = hepsi_bos, model: str = "sahte",
-                 ikinci: Cevaplayici | None = None):
+                 ikinci: Cevaplayici | None = None, defterci: Callable[[Belge], list[dict]] = bos_defter):
         """ikinci: imza ve kaşeye ikinci bakışın cevabı; verilmezse ilk okumayla aynı cevap döner."""
         self.model = model
         self._cevaplayici = cevaplayici
         self._ikinci = ikinci
+        self._defterci = defterci
         self._son_isaretler: dict[str, str] = {}
         self.okunanlar: list[Belge] = []
         self.ikinci_bakilanlar: list[Belge] = []
@@ -184,6 +221,14 @@ class SahteOkuyucu:
             for k in ikinci_bakis.kutular(tanim)
         }
         sorunlar = ikinci_bakis.cevabi_dogrula(veri, tanim)
+        if sorunlar:
+            raise OkumaHatasi("Sahte cevap şemaya uymuyor: " + "; ".join(sorunlar[:5]))
+        return OkumaSonucu(veri=veri, saglayici=self.saglayici, model=self.model)
+
+    def defter_oku(self, belge: Belge) -> OkumaSonucu:
+        self.okunanlar.append(belge)
+        veri = {"sayfalar": self._defterci(belge)}
+        sorunlar = defter.cevabi_dogrula(veri, defter.sayfa_sayisi(belge.icerik) or 0)
         if sorunlar:
             raise OkumaHatasi("Sahte cevap şemaya uymuyor: " + "; ".join(sorunlar[:5]))
         return OkumaSonucu(veri=veri, saglayici=self.saglayici, model=self.model)

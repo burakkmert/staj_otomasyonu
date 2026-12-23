@@ -1,0 +1,207 @@
+{
+ "aciklama": "Staj sonu belgelerinde gerçekte yazanlar. Bütün bilgiler uydurmadır.",
+ "defterler": [
+  {
+   "dosya": "defter_01_hatasiz.pdf",
+   "aciklama": "01 numaralı başvurunun defteri: kapak, 20 gün, vlog sayfası.",
+   "ogrenci": "Deniz Uydurma",
+   "ogrenci_no": "202313709001",
+   "firma": "Çınaraltı Yazılım Ltd. Şti.",
+   "yetkili": "Ferit Örnekoğlu",
+   "tarihler": "05.07.2027 - 02.08.2027",
+   "sayfalar": [
+    { "tur": "diger", "tarih": null, "imza": "var", "kase": "var", "baglanti": null, "karekod": "yok" },
+    { "tur": "gunluk", "tarih": "2027-07-05", "imza": "var", "kase": "var", "baglanti": null, "karekod": "yok" },
+    { "tur": "gunluk", "tarih": "2027-07-06", "imza": "var", "kase": "var", "baglanti": null, "karekod": "yok" },
+    { "tur": "gunluk", "tarih": "2027-07-07", "imza": "var", "kase": "var", "baglanti": null, "karekod": "yok" },
+    { "tur": "gunluk", "tarih": "2027-07-08", "imza": "var", "kase": "var", "baglanti": null, "karekod": "yok" },
+    { "tur": "gunluk", "tarih": "2027-07-09", "imza": "var", "kase": "var", "baglanti": null, "karekod": "yok" },
+    { "tur": "gunluk", "tarih": "2027-07-12", "imza": "var", "kase": "var", "baglanti": null, "karekod": "yok" },
+    { "tur": "gunluk", "tarih": "2027-07-13", "imza": "var", "kase": "var", "baglanti": null, "karekod": "yok" },
+    { "tur": "gunluk", "tarih": "2027-07-14", "imza": "var", "kase": "var", "baglanti": null, "karekod": "yok" },
+    { "tur": "gunluk", "tarih": "2027-07-16", "imza": "var", "kase": "var", "baglanti": null, "karekod": "yok" },
+    { "tur": "gunluk", "tarih": "2027-07-19", "imza": "var", "kase": "var", "baglanti": null, "karekod": "yok" },
+    { "tur": "gunluk", "tarih": "2027-07-20", "imza": "var", "kase": "var", "baglanti": null, "karekod": "yok" },
+    { "tur": "gunluk", "tarih": "2027-07-21", "imza": "var", "kase": "var", "baglanti": null, "karekod": "yok" },
+    { "tur": "gunluk", "tarih": "2027-07-22", "imza": "var", "kase": "var", "baglanti": null, "karekod": "yok" },
+    { "tur": "gunluk", "tarih": "2027-07-23", "imza": "var", "kase": "var", "baglanti": null, "karekod": "yok" },
+    { "tur": "gunluk", "tarih": "2027-07-26", "imza": "var", "kase": "var", "baglanti": null, "karekod": "yok" },
+    { "tur": "gunluk", "tarih": "2027-07-27", "imza": "var", "kase": "var", "baglanti": null, "karekod": "yok" },
+    { "tur": "gunluk", "tarih": "2027-07-28", "imza": "var", "kase": "var", "baglanti": null, "karekod": "yok" },
+    { "tur": "gunluk", "tarih": "2027-07-29", "imza": "var", "kase": "var", "baglanti": null, "karekod": "yok" },
+    { "tur": "gunluk", "tarih": "2027-07-30", "imza": "var", "kase": "var", "baglanti": null, "karekod": "yok" },
+    { "tur": "gunluk", "tarih": "2027-08-02", "imza": "var", "kase": "var", "baglanti": null, "karekod": "yok" },
+    { "tur": "diger", "tarih": null, "imza": "var", "kase": "var", "baglanti": "https://video.ornek.test/izle/deniz-staj", "karekod": "var" }
+   ]
+  },
+  {
+   "dosya": "defter_01_eksik.pdf",
+   "aciklama": "14 Temmuz'un sayfası yok, 20 Temmuz'un sayfasında imza ve kaşe yok, son sayfada karekod yok (38, 39, 40).",
+   "ogrenci": "Deniz Uydurma",
+   "ogrenci_no": "202313709001",
+   "firma": "Çınaraltı Yazılım Ltd. Şti.",
+   "yetkili": "Ferit Örnekoğlu",
+   "tarihler": "05.07.2027 - 02.08.2027",
+   "sayfalar": [
+    { "tur": "diger", "tarih": null, "imza": "var", "kase": "var", "baglanti": null, "karekod": "yok" },
+    { "tur": "gunluk", "tarih": "2027-07-05", "imza": "var", "kase": "var", "baglanti": null, "karekod": "yok" },
+    { "tur": "gunluk", "tarih": "2027-07-06", "imza": "var", "kase": "var", "baglanti": null, "karekod": "yok" },
+    { "tur": "gunluk", "tarih": "2027-07-07", "imza": "var", "kase": "var", "baglanti": null, "karekod": "yok" },
+    { "tur": "gunluk", "tarih": "2027-07-08", "imza": "var", "kase": "var", "baglanti": null, "karekod": "yok" },
+    { "tur": "gunluk", "tarih": "2027-07-09", "imza": "var", "kase": "var", "baglanti": null, "karekod": "yok" },
+    { "tur": "gunluk", "tarih": "2027-07-12", "imza": "var", "kase": "var", "baglanti": null, "karekod": "yok" },
+    { "tur": "gunluk", "tarih": "2027-07-13", "imza": "var", "kase": "var", "baglanti": null, "karekod": "yok" },
+    { "tur": "gunluk", "tarih": "2027-07-16", "imza": "var", "kase": "var", "baglanti": null, "karekod": "yok" },
+    { "tur": "gunluk", "tarih": "2027-07-19", "imza": "var", "kase": "var", "baglanti": null, "karekod": "yok" },
+    { "tur": "gunluk", "tarih": "2027-07-20", "imza": "yok", "kase": "yok", "baglanti": null, "karekod": "yok" },
+    { "tur": "gunluk", "tarih": "2027-07-21", "imza": "var", "kase": "var", "baglanti": null, "karekod": "yok" },
+    { "tur": "gunluk", "tarih": "2027-07-22", "imza": "var", "kase": "var", "baglanti": null, "karekod": "yok" },
+    { "tur": "gunluk", "tarih": "2027-07-23", "imza": "var", "kase": "var", "baglanti": null, "karekod": "yok" },
+    { "tur": "gunluk", "tarih": "2027-07-26", "imza": "var", "kase": "var", "baglanti": null, "karekod": "yok" },
+    { "tur": "gunluk", "tarih": "2027-07-27", "imza": "var", "kase": "var", "baglanti": null, "karekod": "yok" },
+    { "tur": "gunluk", "tarih": "2027-07-28", "imza": "var", "kase": "var", "baglanti": null, "karekod": "yok" },
+    { "tur": "gunluk", "tarih": "2027-07-29", "imza": "var", "kase": "var", "baglanti": null, "karekod": "yok" },
+    { "tur": "gunluk", "tarih": "2027-07-30", "imza": "var", "kase": "var", "baglanti": null, "karekod": "yok" },
+    { "tur": "gunluk", "tarih": "2027-08-02", "imza": "var", "kase": "var", "baglanti": null, "karekod": "yok" },
+    { "tur": "diger", "tarih": null, "imza": "var", "kase": "var", "baglanti": "https://video.ornek.test/izle/deniz-staj", "karekod": "yok" }
+   ]
+  },
+  {
+   "dosya": "defter_02_hatasiz.pdf",
+   "aciklama": "02 numaralı başvurunun defteri; cumartesi günleri de var.",
+   "ogrenci": "Ege Örnekçi",
+   "ogrenci_no": "202313709002",
+   "firma": "Körfez Uydurma Bilişim A.Ş.",
+   "yetkili": "Selda Denemez",
+   "tarihler": "12.07.2027 - 04.08.2027",
+   "sayfalar": [
+    { "tur": "diger", "tarih": null, "imza": "var", "kase": "var", "baglanti": null, "karekod": "yok" },
+    { "tur": "gunluk", "tarih": "2027-07-12", "imza": "var", "kase": "var", "baglanti": null, "karekod": "yok" },
+    { "tur": "gunluk", "tarih": "2027-07-13", "imza": "var", "kase": "var", "baglanti": null, "karekod": "yok" },
+    { "tur": "gunluk", "tarih": "2027-07-14", "imza": "var", "kase": "var", "baglanti": null, "karekod": "yok" },
+    { "tur": "gunluk", "tarih": "2027-07-16", "imza": "var", "kase": "var", "baglanti": null, "karekod": "yok" },
+    { "tur": "gunluk", "tarih": "2027-07-17", "imza": "var", "kase": "var", "baglanti": null, "karekod": "yok" },
+    { "tur": "gunluk", "tarih": "2027-07-19", "imza": "var", "kase": "var", "baglanti": null, "karekod": "yok" },
+    { "tur": "gunluk", "tarih": "2027-07-20", "imza": "var", "kase": "var", "baglanti": null, "karekod": "yok" },
+    { "tur": "gunluk", "tarih": "2027-07-21", "imza": "var", "kase": "var", "baglanti": null, "karekod": "yok" },
+    { "tur": "gunluk", "tarih": "2027-07-22", "imza": "var", "kase": "var", "baglanti": null, "karekod": "yok" },
+    { "tur": "gunluk", "tarih": "2027-07-23", "imza": "var", "kase": "var", "baglanti": null, "karekod": "yok" },
+    { "tur": "gunluk", "tarih": "2027-07-24", "imza": "var", "kase": "var", "baglanti": null, "karekod": "yok" },
+    { "tur": "gunluk", "tarih": "2027-07-26", "imza": "var", "kase": "var", "baglanti": null, "karekod": "yok" },
+    { "tur": "gunluk", "tarih": "2027-07-27", "imza": "var", "kase": "var", "baglanti": null, "karekod": "yok" },
+    { "tur": "gunluk", "tarih": "2027-07-28", "imza": "var", "kase": "var", "baglanti": null, "karekod": "yok" },
+    { "tur": "gunluk", "tarih": "2027-07-29", "imza": "var", "kase": "var", "baglanti": null, "karekod": "yok" },
+    { "tur": "gunluk", "tarih": "2027-07-30", "imza": "var", "kase": "var", "baglanti": null, "karekod": "yok" },
+    { "tur": "gunluk", "tarih": "2027-07-31", "imza": "var", "kase": "var", "baglanti": null, "karekod": "yok" },
+    { "tur": "gunluk", "tarih": "2027-08-02", "imza": "var", "kase": "var", "baglanti": null, "karekod": "yok" },
+    { "tur": "gunluk", "tarih": "2027-08-03", "imza": "var", "kase": "var", "baglanti": null, "karekod": "yok" },
+    { "tur": "gunluk", "tarih": "2027-08-04", "imza": "var", "kase": "var", "baglanti": null, "karekod": "yok" },
+    { "tur": "diger", "tarih": null, "imza": "var", "kase": "var", "baglanti": "https://video.ornek.test/izle/ege-staj", "karekod": "var" }
+   ]
+  }
+ ],
+ "sicil_fisleri": [
+  {
+   "dosya": "sicil_01_hatasiz.pdf",
+   "aciklama": "01 numaralı başvurunun sicil fişi.",
+   "hocaya_dusmesi_gereken_kontroller": [],
+   "alanlar": {
+    "ad_soyad": { "durum": "dolu", "deger": "Deniz Uydurma" },
+    "ogrenci_no": { "durum": "dolu", "deger": "202313709001" },
+    "isletme_adi": { "durum": "dolu", "deger": "Çınaraltı Yazılım Ltd. Şti." },
+    "staj_baslama": { "durum": "dolu", "deger": "2027-07-05" },
+    "staj_bitis": { "durum": "dolu", "deger": "2027-08-02" },
+    "not_devam": { "durum": "dolu", "deger": "A" },
+    "not_sorumluluk": { "durum": "dolu", "deger": "A" },
+    "not_vaktinde": { "durum": "dolu", "deger": "B" },
+    "not_grup": { "durum": "dolu", "deger": "A" },
+    "not_gelistirme": { "durum": "dolu", "deger": "B" },
+    "amir_ad": { "durum": "dolu", "deger": "Ferit Örnekoğlu" },
+    "amir_unvan": { "durum": "dolu", "deger": "Yazılım Müdürü" }
+   },
+   "amir_imzasi": "var",
+   "amir_kasesi": "var",
+   "fotograf": "var",
+   "ogrenci_isleri_muhru": "var"
+  },
+  {
+   "dosya": "sicil_01_uyusmuyor.pdf",
+   "aciklama": "Bitiş tarihi 30 Temmuz yazılmış, bir not boş, amirin kaşesi ve öğrenci işleri mührü yok (34, 35, 36, 37).",
+   "hocaya_dusmesi_gereken_kontroller": [
+    34,
+    35,
+    36,
+    37
+   ],
+   "alanlar": {
+    "ad_soyad": { "durum": "dolu", "deger": "Deniz Uydurma" },
+    "ogrenci_no": { "durum": "dolu", "deger": "202313709001" },
+    "isletme_adi": { "durum": "dolu", "deger": "Çınaraltı Yazılım Ltd. Şti." },
+    "staj_baslama": { "durum": "dolu", "deger": "2027-07-05" },
+    "staj_bitis": { "durum": "dolu", "deger": "2027-07-30" },
+    "not_devam": { "durum": "dolu", "deger": "A" },
+    "not_sorumluluk": { "durum": "dolu", "deger": "A" },
+    "not_vaktinde": { "durum": "dolu", "deger": "B" },
+    "not_grup": { "durum": "bos", "deger": null },
+    "not_gelistirme": { "durum": "dolu", "deger": "B" },
+    "amir_ad": { "durum": "dolu", "deger": "Ferit Örnekoğlu" },
+    "amir_unvan": { "durum": "dolu", "deger": "Yazılım Müdürü" }
+   },
+   "amir_imzasi": "var",
+   "amir_kasesi": "yok",
+   "fotograf": "var",
+   "ogrenci_isleri_muhru": "yok"
+  },
+  {
+   "dosya": "sicil_02_hatasiz.pdf",
+   "aciklama": "02 numaralı başvurunun sicil fişi.",
+   "hocaya_dusmesi_gereken_kontroller": [],
+   "alanlar": {
+    "ad_soyad": { "durum": "dolu", "deger": "Ege Örnekçi" },
+    "ogrenci_no": { "durum": "dolu", "deger": "202313709002" },
+    "isletme_adi": { "durum": "dolu", "deger": "Körfez Uydurma Bilişim A.Ş." },
+    "staj_baslama": { "durum": "dolu", "deger": "2027-07-12" },
+    "staj_bitis": { "durum": "dolu", "deger": "2027-08-04" },
+    "not_devam": { "durum": "dolu", "deger": "B" },
+    "not_sorumluluk": { "durum": "dolu", "deger": "A" },
+    "not_vaktinde": { "durum": "dolu", "deger": "B" },
+    "not_grup": { "durum": "dolu", "deger": "A" },
+    "not_gelistirme": { "durum": "dolu", "deger": "A" },
+    "amir_ad": { "durum": "dolu", "deger": "Selda Denemez" },
+    "amir_unvan": { "durum": "dolu", "deger": "İK Müdürü" }
+   },
+   "amir_imzasi": "var",
+   "amir_kasesi": "var",
+   "fotograf": "var",
+   "ogrenci_isleri_muhru": "var"
+  }
+ ],
+ "dekontlar": [
+  {
+   "dosya": "dekont_02.pdf",
+   "aciklama": "02 numaralı (EK-2 veren) başvurunun dekontu. Okunmaz, hoca bakar.",
+   "satirlar": [
+    [
+     "İşlem tarihi",
+     "06.08.2027"
+    ],
+    [
+     "Gönderen",
+     "Körfez Uydurma Bilişim A.Ş."
+    ],
+    [
+     "Alıcı",
+     "Ege Örnekçi"
+    ],
+    [
+     "Tutar",
+     "15.000,00 TL"
+    ],
+    [
+     "Açıklama",
+     "Temmuz 2027 staj ücreti"
+    ]
+   ]
+  }
+ ]
+}

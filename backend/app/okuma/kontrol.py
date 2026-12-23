@@ -132,8 +132,9 @@ def belge_kontrolu(veri: dict, tanim: BelgeTanimi, esik_yuzde: float = VARSAYILA
 
     if veri.get("belge_okunuyor") != "evet":
         kontrol.nedenler.append("Model belgenin okunmadığını söyledi.")
-    dokuman_no = next(a for a in alanlar if a.anahtar == "dokuman_no")
-    if dokuman_no.model_durumu != "dolu" or not dokuman_no.emin:
+    # Sicil fişinde doküman no yoktur; orada bu koşul aranmaz
+    dokuman_no = next((a for a in alanlar if a.anahtar == "dokuman_no"), None)
+    if dokuman_no is not None and (dokuman_no.model_durumu != "dolu" or not dokuman_no.emin):
         kontrol.nedenler.append("Doküman no okunamadı ya da emin değil.")
     if kontrol.belirsiz_oran > esik_yuzde:
         kontrol.nedenler.append(
@@ -148,7 +149,7 @@ def belge_kontrolu(veri: dict, tanim: BelgeTanimi, esik_yuzde: float = VARSAYILA
 
 
 # Firma adının okunduğu alan, belge türüne göre
-FIRMA_ADI_ALANI = {"EK-1": "isyeri_adi", "EK-1A": "isyeri_adi", "EK-2": "firma_adi"}
+FIRMA_ADI_ALANI = {"EK-1": "isyeri_adi", "EK-1A": "isyeri_adi", "EK-2": "firma_adi", "SICIL": "isletme_adi"}
 
 
 def isaret_degerlendir(anahtar: str, veri: dict, tanim: BelgeTanimi, firma_adi: str | None = None) -> str:

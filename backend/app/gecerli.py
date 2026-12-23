@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 from app.ek1_bicim import bos_sayilir
 from app.modeller import Belge, OkumaDurumu
 from app.metin import tr_kucuk
-from app.okuma.alanlar import BELGELER
+from app.okuma.alanlar import okunan_tanim
 from app.okuma.kontrol import FIRMA_ADI_ALANI, alan_cevabi, alani_degerlendir, belge_kontrolu, isaret_degerlendir
 
 DOLU, BOS, BELIRSIZ = "dolu", "bos", "belirsiz"
@@ -109,7 +109,7 @@ def gecerli_belge(belge: Belge, esik_yuzde: float) -> GecerliBelge:
     okuma = belge.okuma
     if belge.okuma_durumu != OkumaDurumu.okundu.value or okuma is None:
         return sonuc
-    tanim = BELGELER[belge.tur]
+    tanim = okunan_tanim(belge.tur)
     veri = okuma.veri
     kontrol = belge_kontrolu(veri, tanim, esik_yuzde)
     sonuc.okunuyor = kontrol.okunuyor
@@ -174,9 +174,9 @@ def gecerli_belge(belge: Belge, esik_yuzde: float) -> GecerliBelge:
 
 
 def duzeltilebilir_alanlar(tur: str) -> set[str]:
-    tanim = BELGELER[tur]
+    tanim = okunan_tanim(tur)
     return {a.anahtar for a in tanim.alanlar} | set(SANAL_ALANLAR.get(tur, ()))
 
 
 def duzeltilebilir_isaretler(tur: str) -> set[str]:
-    return {a.anahtar for a in BELGELER[tur].isaretler}
+    return {a.anahtar for a in okunan_tanim(tur).isaretler}

@@ -24,3 +24,6 @@ class ClaudeOkuyucu:
 
     def isaretlere_bak(self, belge: Belge, tanim: BelgeTanimi) -> OkumaSonucu:
         raise OkumaHatasi("Claude okuyucusu henüz eklenmedi; OKUMA_SAGLAYICI=gemini kullanın.")
+
+    def defter_oku(self, belge: Belge) -> OkumaSonucu:
+        raise OkumaHatasi("Claude okuyucusu henüz eklenmedi; OKUMA_SAGLAYICI=gemini kullanın.")

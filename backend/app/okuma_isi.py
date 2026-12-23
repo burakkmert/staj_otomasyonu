@@ -22,11 +22,11 @@ from datetime import timedelta
 from sqlalchemy import or_, select, update
 from sqlalchemy.orm import Session
 
-from app import ayarlar, saat, sifreleme
+from app import ayarlar, saat, sifreleme, staj_sonu
 from app.basvuru_islemleri import belge_esigi, islem_yaz, yeniden_kontrol
 from app.belge_dosyasi import yol
 from app.modeller import Belge, Okuma, OkumaDurumu
-from app.okuma import ikinci_bakis, okuyucu_olustur
+from app.okuma import defter, ikinci_bakis, okuyucu_olustur
 from app.okuma.alanlar import BelgeTanimi, belge_tanimi
 from app.okuma.sema import TALIMAT, alan_listesi_metni, json_semasi
 from app.okuma.temel import Belge as OkunacakBelge
@@ -51,6 +51,16 @@ def onbellek_anahtari(ozet: str, tanim: BelgeTanimi, okuyucu: Okuyucu) -> str:
         "alanlar": alan_listesi_metni(tanim),
         "sema": json_semasi(tanim),
         "ikinci_bakis": [ikinci_bakis.TALIMAT, repr(ikinci_bakis.kutular(tanim))],
+    }
+    return hashlib.sha256(json.dumps(parcalar, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+
+
+def defter_anahtari(ozet: str, okuyucu: Okuyucu) -> str:
+    """Staj defterinin önbellek anahtarı; parça boyutu da cevabı etkileyebileceği için içindedir."""
+    parcalar = {
+        "ozet": ozet, "belge": staj_sonu.DEFTER, "saglayici": okuyucu.saglayici, "model": okuyucu.model,
+        "cozunurluk": getattr(okuyucu, "cozunurluk", None), "dusunme": getattr(okuyucu, "dusunme", None),
+        "talimat": defter.TALIMAT, "sema": defter.SEMA, "parca": defter.PARCA_SAYFA,
     }
     return hashlib.sha256(json.dumps(parcalar, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
 
@@ -94,8 +104,11 @@ def bir_belge_oku(db: Session, belge: Belge, okuyucu: Okuyucu) -> None:
                   neden=str(e)[:500])
         return
     # EK-1'in başlık kutusu sorusu dönemin form sürümlerinden (panel: takvim ve formlar) kurulur
-    tanim = belge_tanimi(belge.tur, ayarlar.deger(db, belge.basvuru.donem_id, "form_surumleri"))
-    anahtar = onbellek_anahtari(belge.ozet, tanim, okuyucu)
+    if belge.tur == staj_sonu.DEFTER:
+        tanim, anahtar = None, defter_anahtari(belge.ozet, okuyucu)
+    else:
+        tanim = belge_tanimi(belge.tur, ayarlar.deger(db, belge.basvuru.donem_id, "form_surumleri"))
+        anahtar = onbellek_anahtari(belge.ozet, tanim, okuyucu)
     onceki = db.scalar(select(Okuma).where(Okuma.onbellek_anahtari == anahtar).order_by(Okuma.id).limit(1))
     if onceki is not None:
         db.add(Okuma(
@@ -110,8 +123,9 @@ def bir_belge_oku(db: Session, belge: Belge, okuyucu: Okuyucu) -> None:
     yeniden_dk = yapilandirma().okuma_yeniden_deneme_dk
     try:
         icerik = yol(belge.dosya_adi).read_bytes()
-        sonuc = ikinci_bakis.iki_bakisla_oku(
-            okuyucu, OkunacakBelge(icerik, belge.mime_turu), tanim, belge_esigi(db, belge.basvuru))
+        okunacak = OkunacakBelge(icerik, belge.mime_turu)
+        sonuc = okuyucu.defter_oku(okunacak) if tanim is None else ikinci_bakis.iki_bakisla_oku(
+            okuyucu, okunacak, tanim, belge_esigi(db, belge.basvuru))
     except (ServisHatasi, GunlukSinirDoldu) as e:
         belge.okuma_durumu = OkumaDurumu.okuma_bekliyor.value
         belge.sonraki_deneme = saat.simdi() + timedelta(minutes=yeniden_dk)
@@ -158,7 +172,10 @@ def bekleyenleri_isle(
                     bir_belge_oku(db, belge, okuyucu)
                     db.flush()
                     db.refresh(belge.basvuru, ["belgeler"])
-                    yeniden_kontrol(db, belge.basvuru, None, f"{belge.tur} okuması bitti.")
+                    if belge.tur in staj_sonu.TURLER:
+                        staj_sonu.yeniden_kontrol(db, belge.basvuru, None, f"{staj_sonu.ADLAR[belge.tur]} okundu.")
+                    else:
+                        yeniden_kontrol(db, belge.basvuru, None, f"{belge.tur} okuması bitti.")
                     db.commit()
                 except Exception:
                     db.rollback()

@@ -12,7 +12,10 @@ Kurallar:
 - Öğrencideki başvurular yeniden kontrol edilir: kaldırılan şart yüzünden bekleyen ilerler,
   eklenen şart eksikse "Eksik var"a döner.
 - "Komisyonda" olan başvuru yalnızca yeni şart o başvuruda tutmuyorsa "Eksik var"a döner
-  (18 Aralık kararı). Onaylanan ve sonraki durumlar değişmez.
+  (18 Aralık kararı). Onaylanan, büroda ve stajda olan değişmez.
+- Staj sonu (19 Aralık kararı): "Belgeler bekleniyor" başvuru, kaldırılan şart yüzünden bekliyorsa
+  "Değerlendirmede"ye ilerler; "Değerlendirmede" olan, eklenen şart eksikse "Belgeler bekleniyor"a
+  döner. Tamamlanan staj açılmaz.
 - Hiçbir şey silinmez: madde kapatılır. Her değişiklik geçmişe yazılır ve geri alınabilir.
 - Kaydetmeden önce kaç başvurunun etkileneceği gösterilir (önizleme aynı işlemi geri alınan bir
   ara kayıtta yapar).
@@ -26,12 +29,12 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app import ayarlar
+from app import ayarlar, staj_sonu
 from app.basvuru_islemleri import (
     DURUM_METINLERI, IsKuraliHatasi, akademik_yil, durum_degistir, durum_hesapla, islem_yaz, yeniden_kontrol,
 )
 from app.kontrol_listesi import HOCAYA, SART_MADDELERI, donem_maddeleri, sart_ile_duranlar
-from app.bildirim.kurallar import panel_bildirimi
+from app.bildirim.kurallar import panel_bildirimi, panel_staj_sonu_bildirimi
 from app.kontroller import ENGELLEYEN
 from app.modeller import (
     OGRENCIDE_DURUMLAR, AkademikTakvim, Basvuru, BasvuruDurumu, Donem, KontrolMaddesi, Kullanici, PanelGecmisi,
@@ -73,6 +76,7 @@ SAYILAR = [
     ("ucret_alt_sinir_yuzde", "Ücret, net asgari ücretin en az", "yüzdesi", 0),
     ("vlog_en_az_dakika", "Vlog en az", "dakika", 1),
     ("en_buyuk_dosya_mb", "En büyük dosya", "MB", 1),
+    ("defter_en_buyuk_mb", "Staj defteri (PDF) en büyük", "MB", 1),
     ("belge_okunamadi_esik_yuzde", "Belge okunamadı sayılır, belirsiz alan oranı", "yüzdeden fazlaysa", 1),
 ]
 SAYI_ADLARI = {s[0]: s for s in SAYILAR}
@@ -90,6 +94,7 @@ TAKVIM_OLAYLARI = {
 }
 FORMLAR = ("EK-1", "EK-1A", "EK-2")
 ETKILENEN_DURUMLAR = set(OGRENCIDE_DURUMLAR) | {BasvuruDurumu.komisyonda}
+STAJ_SONU_DURUMLARI = {BasvuruDurumu.belgeler_bekleniyor, BasvuruDurumu.degerlendirmede}
 
 
 # --- okunur metinler -----------------------------------------------------------------------
@@ -305,9 +310,9 @@ def _engeller(db: Session, b: Basvuru) -> set[int]:
     return {s.no for s in durum_hesapla(db, b, gonderim=True).sonuclar if s.sonuc in ENGELLEYEN}
 
 
-def _etkilenecekler(db: Session, donem: Donem) -> list[Basvuru]:
+def _etkilenecekler(db: Session, donem: Donem, durumlar=ETKILENEN_DURUMLAR) -> list[Basvuru]:
     return db.scalars(select(Basvuru).where(
-        Basvuru.donem_id == donem.id, Basvuru.durum.in_([d.value for d in ETKILENEN_DURUMLAR]),
+        Basvuru.donem_id == donem.id, Basvuru.durum.in_([d.value for d in durumlar]),
     ).order_by(Basvuru.id)).all()
 
 
@@ -317,6 +322,7 @@ def _uygula(db: Session, donem: Donem, tur: str, anahtar: str, deger: Any, kulla
     basvurular = _etkilenecekler(db, donem)
     onceki_engel = {b.id: _engeller(db, b) for b in basvurular if b.durum == BasvuruDurumu.komisyonda.value}
     onceki_durum = {b.id: b.durum for b in basvurular}
+    sondakiler = _etkilenecekler(db, donem, STAJ_SONU_DURUMLARI)
     temiz = _yaz(db, donem, tur, anahtar, deger, kullanici_id)
     db.flush()
     eksige_donen, ilerleyen, geri_giden = 0, 0, 0
@@ -338,10 +344,22 @@ def _uygula(db: Session, donem: Donem, tur: str, anahtar: str, deger: Any, kulla
             ilerleyen += 1
         else:
             geri_giden += 1
+    belgelere_donen, degerlendirmeye_gecen = 0, 0
+    for b in sondakiler:
+        onceki = b.durum
+        staj_sonu.yeniden_kontrol(db, b, kullanici_id, neden, geri_don=True)
+        if b.durum == onceki:
+            continue
+        if b.durum == BasvuruDurumu.belgeler_bekleniyor.value:
+            belgelere_donen += 1
+            panel_staj_sonu_bildirimi(db, b)
+        else:
+            degerlendirmeye_gecen += 1
     return temiz, {
         "donemdeki": db.scalar(select(func.count()).select_from(Basvuru).where(Basvuru.donem_id == donem.id)),
         "eksige_donen": eksige_donen, "ilerleyen": ilerleyen, "diger": geri_giden,
-        "etkilenen": eksige_donen + ilerleyen + geri_giden,
+        "belgelere_donen": belgelere_donen, "degerlendirmeye_gecen": degerlendirmeye_gecen,
+        "etkilenen": eksige_donen + ilerleyen + geri_giden + belgelere_donen + degerlendirmeye_gecen,
     }
 
 
@@ -353,6 +371,10 @@ def etki_metni(etki: dict) -> str:
         parcalar.append(f"{etki['eksige_donen']} başvuru \"Eksik var\" durumuna döner")
     if etki["ilerleyen"]:
         parcalar.append(f"{etki['ilerleyen']} başvuru ilerler (gönderilebilir olur)")
+    if etki["belgelere_donen"]:
+        parcalar.append(f"{etki['belgelere_donen']} başvuru \"Belgeler bekleniyor\" durumuna döner")
+    if etki["degerlendirmeye_gecen"]:
+        parcalar.append(f"{etki['degerlendirmeye_gecen']} başvuru \"Değerlendirmede\" olur")
     if etki["diger"]:
         parcalar.append(f"{etki['diger']} başvurunun durumu başka türlü değişir")
     return f"{etki['etkilenen']} başvuru etkilenir: " + ", ".join(parcalar) + ". Önceki dönemler değişmez."

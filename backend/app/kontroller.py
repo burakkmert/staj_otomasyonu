@@ -81,6 +81,12 @@ ETIKETLER = {
     "katki_talebi_firma_imza_kase": "Devlet katkısı satırında firma kaşesi ve imzası",
     "alt_ogrenci_imzasi": "Sayfa altında öğrencinin imzası",
     "alt_firma_imza_kase": "Sayfa altında firma kaşesi ve imzası",
+    # Sicil fişi (app.staj_sonu)
+    "isletme_adi": "İşletme adı", "not_devam": "Devam durumu", "not_sorumluluk": "Sorumluluk duygusu",
+    "not_vaktinde": "İşi vaktinde ve tam yapma", "not_grup": "Grup çalışmasına yatkınlık",
+    "not_gelistirme": "Kendisini geliştirme isteği", "amir_ad": "Amirin adı soyadı", "amir_unvan": "Amirin unvanı",
+    "amir_imzasi": "Amirin imzası", "amir_kasesi": "Amirin kaşesi", "fotograf": "Fotoğraf",
+    "ogrenci_isleri_muhru": "Öğrenci işleri mührü",
 }
 
 # Boş kalabilen alanlar (güncel_ayarlar 7. bölüm). Komisyon bölümü işaret olduğu için burada yok.

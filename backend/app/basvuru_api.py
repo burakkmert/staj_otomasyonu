@@ -8,10 +8,13 @@ Ekranlar ve kullandıkları uçlar (docs/taslaklar):
    GET /api/belgeler/{id}/dosya, GET /api/basvurular/{id}, PUT /api/basvurular/{id}/duzeltme
 4. EK-3 onayı: GET /api/basvurular/{id}/ek3, PUT /api/basvurular/{id}/duzeltme,
    POST /api/basvurular/{id}/onay, POST /api/basvurular/{id}/gonder
+5. Staj sonu: POST /api/basvurular/{id}/belgeler/DEFTER ve DEKONT, PUT /api/basvurular/{id}/vlog,
+   PUT /api/basvurular/{id}/defter-itirazi; başvurudaki "staj_sonu" alanı (app.staj_sonu)
 Boş EK-1 ve EK-2: GET /api/bos-formlar/{tur}
 Başvuru özetindeki son_teslim: defter ve vlogun son teslim günü.
 
 Öğrenci yalnızca kendi başvurusunu ve belgesini görür; belgeyi sahibi ve komisyon başkanı açabilir.
+Sicil fişini, içeriğini ve 34-37 numaralı kontrolleri yalnızca komisyon başkanı görür.
 """
 
 from datetime import date, timedelta
@@ -24,7 +27,7 @@ from sqlalchemy.orm import Session
 
 from pathlib import Path
 
-from app import ayarlar, basvuru_islemleri as bi, belge_dosyasi, okuma_isi, pdf_inceleme, saat
+from app import ayarlar, basvuru_islemleri as bi, belge_dosyasi, okuma_isi, pdf_inceleme, saat, staj_sonu
 from app.sifreleme import gizle, hassas_mi
 from app.kontroller import etiket
 from app.yapilandirma import yapilandirma
@@ -49,6 +52,8 @@ SIRADAKI_ADIM = {
     "onay_bekliyor": "EK-3'ü kontrol edip onayla, sonra gönder",
     "komisyonda": "Hocan inceliyor",
     "duzeltme_istendi": "Hocanın istediği düzeltmeyi yap",
+    "belgeler_bekleniyor": "Staj sonu belgelerini tamamla",
+    "degerlendirmede": "Hocan staj sonu belgelerini değerlendiriyor",
 }
 
 
@@ -148,16 +153,6 @@ def _bos_degilse(metin: str | None) -> str | None:
     return metin.strip() or None if metin else None
 
 
-def _belge_bilgisi(belge: Belge | None) -> dict | None:
-    if belge is None:
-        return None
-    return {
-        "id": belge.id, "tur": belge.tur, "ad": belge.ozgun_ad, "yukleme": belge.yukleme,
-        "okuma_durumu": belge.okuma_durumu, "okuma_hatasi": None if belge.okuma_durumu != "hata" else belge.okuma_hatasi,
-        "sonraki_deneme": belge.sonraki_deneme,
-    }
-
-
 def _son_teslim(db: Session, basvuru: Basvuru) -> date | None:
     return bi.son_teslim_gunu(db, basvuru)
 
@@ -172,7 +167,7 @@ def _ozet(db: Session, basvuru: Basvuru) -> dict:
         "durum": basvuru.durum, "durum_metni": bi.DURUM_METINLERI[basvuru.durum],
         "siradaki_adim": SIRADAKI_ADIM.get(basvuru.durum),
         "donem_kapanis": basvuru.donem.kapanis,
-        "belgeler": {t: _belge_bilgisi(belgeler.get(t)) for t in bi.BELGE_TURLERI},
+        "belgeler": {t: bi.belge_bilgisi(belgeler.get(t)) for t in bi.BELGE_TURLERI},
         "eksik_sayisi": sum(s.sonuc in ("ogrenci_duzeltmeli", "durur") for s in sonuclar),
         "gonderim_zamani": basvuru.gonderim_zamani,
         "hoca_notu": bi.hoca_notu(db, basvuru),
@@ -212,11 +207,14 @@ def gunler(basvuru_id: int, istek: GunlerIstegi, kullanici: Kullanici = Depends(
     return basvuru_detay(db, basvuru)
 
 
-def basvuru_detay(db: Session, basvuru: Basvuru) -> dict:
+def basvuru_detay(db: Session, basvuru: Basvuru, sicil_gorunur: bool = False) -> dict:
+    """sicil_gorunur: sicil fişi kontrolleri (34-37) listeye girsin mi; yalnızca komisyon başkanında True."""
     durum = bi.durum_hesapla(db, basvuru)
     maddeler = donem_maddeleri(db, basvuru.donem_id)
     kayitli = db.scalars(select(KontrolSonucuKaydi).where(KontrolSonucuKaydi.basvuru_id == basvuru.id)
                          .order_by(KontrolSonucuKaydi.madde_no)).all()
+    if not sicil_gorunur:
+        kayitli = [k for k in kayitli if k.madde_no not in staj_sonu.SICIL_MADDELERI]
     izinler = db.scalars(select(Izin).where(Izin.basvuru_id == basvuru.id).order_by(Izin.id)).all()
     engeller = bi.gonderim_engelleri(db, basvuru, durum)
     # 33 numaralı madde gönderimde çalışır; ekranda onay eksikliğini önceden de gösteriyoruz.
@@ -225,7 +223,7 @@ def basvuru_detay(db: Session, basvuru: Basvuru) -> dict:
         engeller.append("EK-3'ü okuyup onay kutusunu işaretlemelisin.")
     belgeler = {}
     for tur, gb in (("EK-1", durum.ek1), ("EK-2", durum.ek2)):
-        bilgi = _belge_bilgisi(gb.belge if gb else None)
+        bilgi = bi.belge_bilgisi(gb.belge if gb else None)
         if bilgi and gb.okunuyor is not None:
             bilgi["okunabildi"] = gb.okunuyor
             bilgi["okunamama_nedenleri"] = gb.nedenler
@@ -241,7 +239,7 @@ def basvuru_detay(db: Session, basvuru: Basvuru) -> dict:
         **_ozet(db, basvuru),
         "belgeler": belgeler,
         # Komisyonun imzaladığı EK-1 (toplu işlemde dağıtılır); öğrenci indirir
-        "imzali_ek1": _belge_bilgisi(bi.gecerli_belgeler(basvuru).get("EK-1-imza")),
+        "imzali_ek1": bi.belge_bilgisi(bi.gecerli_belgeler(basvuru).get("EK-1-imza")),
         "ek2_gerekli": bi.ucretli_mi(durum.ek1) and ayarlar.acik_mi(db, basvuru.donem_id, "ek2"),
         "kontroller": [{
             "no": k.madde_no, "belge": maddeler[k.madde_no].belge, "aciklama": maddeler[k.madde_no].aciklama,
@@ -258,6 +256,7 @@ def basvuru_detay(db: Session, basvuru: Basvuru) -> dict:
         "engeller": engeller,
         "hocaya_isaretli": bi.hocaya_isaretli(durum),
         "duzeltilen_bilgiler": gizli_duzeltmeler(bi.duzeltilen_bilgiler(durum)),
+        "staj_sonu": staj_sonu.bilgi(db, basvuru),
     }
 
 
@@ -317,11 +316,11 @@ async def belge_yukle(
     """Belge yüklenir, okuma arka planda yapılır. Durum GET /api/belgeler/{id} ile sorulur."""
     basvuru = _kendi_basvurusu(db, basvuru_id, kullanici)
     tur = tur.upper()
+    if tur in staj_sonu.OGRENCI_TURLERI:
+        return await _staj_sonu_yukle(db, basvuru, kullanici, tur, dosya)
     try:
         bi.belge_yuklenebilir_mi(db, basvuru, tur)
-        en_cok_mb = ayarlar.deger(db, basvuru.donem_id, "en_buyuk_dosya_mb")
-        icerik = await dosya.read(int(en_cok_mb * 1024 * 1024) + 1)
-        belge_dosyasi.boyutu_denetle(icerik, en_cok_mb)
+        icerik = await dosya_oku(dosya, ayarlar.deger(db, basvuru.donem_id, "en_buyuk_dosya_mb"))
         mime, uzanti = belge_dosyasi.tur_bul(icerik)
     except bi.IsKuraliHatasi as e:
         raise _hata(e)
@@ -333,7 +332,66 @@ async def belge_yukle(
                           resimler=pdf_inceleme.resimleri_bul(icerik) if mime == "application/pdf" else None)
     db.commit()
     okuma_isi.hemen_calistir()
-    return {"belge": _belge_bilgisi(belge), "basvuru_durumu": basvuru.durum}
+    return {"belge": bi.belge_bilgisi(belge), "basvuru_durumu": basvuru.durum}
+
+
+async def dosya_oku(dosya: UploadFile, en_cok_mb: float) -> bytes:
+    """Dosyayı okur; sınırı aşan dosya belleğe bütünüyle alınmadan reddedilir."""
+    icerik = await dosya.read(int(en_cok_mb * 1024 * 1024) + 1)
+    belge_dosyasi.boyutu_denetle(icerik, en_cok_mb)
+    return icerik
+
+
+async def _staj_sonu_yukle(db: Session, basvuru: Basvuru, kullanici: Kullanici, tur: str, dosya: UploadFile) -> dict:
+    try:
+        staj_sonu.yuklenebilir_mi(db, basvuru, tur)
+        icerik = await dosya_oku(dosya, staj_sonu.en_cok_mb(db, basvuru, tur))
+        belge = staj_sonu.belge_ekle(db, basvuru, kullanici, tur, icerik, dosya.filename)
+    except bi.IsKuraliHatasi as e:
+        db.rollback()
+        raise _hata(e)
+    except belge_dosyasi.DosyaHatasi as e:
+        raise HTTPException(e.durum_kodu, {"mesaj": str(e)})
+    db.commit()
+    okuma_isi.hemen_calistir()
+    return {"belge": bi.belge_bilgisi(belge), "basvuru_durumu": basvuru.durum}
+
+
+class VlogIstegi(BaseModel):
+    baglanti: str = Field(max_length=600)
+
+
+@router.put("/basvurular/{basvuru_id}/vlog")
+def vlog(basvuru_id: int, istek: VlogIstegi, kullanici: Kullanici = Depends(OGRENCI),
+         db: Session = Depends(db_oturumu)) -> dict:
+    """Vlog bağlantısını kaydeder; sunucu bağlantıyı açmaz."""
+    basvuru = _kendi_basvurusu(db, basvuru_id, kullanici)
+    try:
+        staj_sonu.vlog_yaz(db, basvuru, kullanici, istek.baglanti)
+    except bi.IsKuraliHatasi as e:
+        db.rollback()
+        raise _hata(e)
+    db.commit()
+    return basvuru_detay(db, basvuru)
+
+
+class ItirazIstegi(BaseModel):
+    madde: int
+    itiraz: bool = True
+
+
+@router.put("/basvurular/{basvuru_id}/defter-itirazi")
+def defter_itirazi(basvuru_id: int, istek: ItirazIstegi, kullanici: Kullanici = Depends(OGRENCI),
+                   db: Session = Depends(db_oturumu)) -> dict:
+    """"Defterimde doğru, yanlış okunmuş": sorun hocaya işaretli gider. itiraz: false geri alır."""
+    basvuru = _kendi_basvurusu(db, basvuru_id, kullanici)
+    try:
+        staj_sonu.defter_itirazi(db, basvuru, kullanici, istek.madde, istek.itiraz)
+    except bi.IsKuraliHatasi as e:
+        db.rollback()
+        raise _hata(e)
+    db.commit()
+    return basvuru_detay(db, basvuru)
 
 
 def _gorebilir_mi(db: Session, belge: Belge, kullanici: Kullanici) -> bool:
@@ -345,6 +403,8 @@ def _gorebilir_mi(db: Session, belge: Belge, kullanici: Kullanici) -> bool:
                      belge_id=belge.id, neden="Belgeyi yalnızca komisyon başkanı açabilir.")
         db.commit()
         raise HTTPException(403, "Belgeyi yalnızca komisyon başkanı açabilir.")
+    if belge.tur == staj_sonu.SICIL:
+        return False            # gizli: öğrenciye "bulunamadı" denir, varlığı da söylenmez
     return db.get(Basvuru, belge.basvuru_id).ogrenci_id == kullanici.id
 
 
@@ -354,7 +414,7 @@ def belge_durumu(belge_id: int, kullanici: Kullanici = Depends(gecerli_kullanici
     belge = db.get(Belge, belge_id)
     if belge is None or not _gorebilir_mi(db, belge, kullanici):
         raise HTTPException(404, "Belge bulunamadı.")
-    return _belge_bilgisi(belge)
+    return bi.belge_bilgisi(belge)
 
 
 @router.get("/belgeler/{belge_id}/dosya")

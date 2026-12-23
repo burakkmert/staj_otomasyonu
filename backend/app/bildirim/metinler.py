@@ -163,6 +163,24 @@ def eksik(ad: str | None, satirlar: list[str], hatirlatma_no: int = 0, en_cok: i
                   f"Eksikleri tamamlayıp başvurunu gönder: {adres()}")
 
 
+STAJ_SONU_BASLIGI = "Staj sonu belgelerinde şunlar henüz tamam değil:"
+
+
+def staj_sonu_eksik(ad: str | None, satirlar: list[str], hatirlatma_no: int = 0, en_cok: int = 3) -> tuple[str, str]:
+    """Yüklenen defterde sorun var. Eksik mesajıyla aynı düzen: ilk mesaj, sonra hatırlatmalar."""
+    konu = "Staj sonu belgelerinde eksik var"
+    if hatirlatma_no:
+        konu = f"Hatırlatma ({hatirlatma_no}/{en_cok}): {konu}"
+    return konu, (f"{_selam(ad)}\n\n{STAJ_SONU_BASLIGI}\n{_liste(satirlar)}\n\n"
+                  f"Eksikleri \"Staj sonu\" sayfasından tamamla: {adres()}")
+
+
+def panel_staj_sonu(ad: str | None, satirlar: list[str]) -> tuple[str, str]:
+    return ("Staj sonu için yeni bir şart var",
+            f"{_selam(ad)}\n\nKomisyon staj şartlarını değiştirdi ve stajın \"Belgeler bekleniyor\" durumuna döndü."
+            f"\n\n{STAJ_SONU_BASLIGI}\n{_liste(satirlar)}\n\nEksikleri \"Staj sonu\" sayfasından tamamla: {adres()}")
+
+
 def panel_eksik(ad: str | None, satirlar: list[str]) -> tuple[str, str]:
     return ("Staj başvurunda yeni bir şart var",
             f"{_selam(ad)}\n\nKomisyon staj şartlarını değiştirdi ve başvurun \"Eksik var\" durumuna döndü.\n\n"
@@ -218,10 +236,11 @@ def _birlestir(parcalar: list[str]) -> str:
 
 
 def hatirlatma_teslim(ad: str | None, bitis: date, son_teslim: date, defter: bool, vlog: bool, sicil: bool,
-                      kalan_gun: int | None = None) -> tuple[str, str] | None:
-    """Bitiş günü (kalan_gun None) ve son teslimden önce (kalan_gun dolu) gider. Panelde kapalı olan
-    şart yazılmaz; üçü de kapalıysa mesaj yok (None). Sicil fişini öğrenci kapalı zarfla elden verir."""
-    parcalar = [p for p, acik in (("staj defterini", defter), ("vlog bağlantını", vlog), ("sicil fişini", sicil))
+                      dekont: bool = False, kalan_gun: int | None = None) -> tuple[str, str] | None:
+    """Bitiş günü (kalan_gun None) ve son teslimden önce (kalan_gun dolu) gider. Yalnızca
+    öğrencinin henüz teslim etmedikleri yazılır; hepsi geldiyse ya da kapalıysa mesaj yok (None). Sicil fişini öğrenci kapalı zarfla elden verir."""
+    parcalar = [p for p, acik in (("staj defterini", defter), ("vlog bağlantını", vlog), ("sicil fişini", sicil),
+                                   ("banka dekontunu", dekont))
                 if acik]
     if not parcalar:
         return None

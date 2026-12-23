@@ -189,7 +189,7 @@ def belge_tanimi(tur: str, form_surumleri: dict | None = None) -> BelgeTanimi:
 
         ek1 = (form_surumleri or {}).get("EK-1") or VARSAYILAN_FORM_SURUMLERI["EK-1"]
         return _ek1_tanimi(json.dumps(ek1, sort_keys=True))
-    return BELGELER[tur]
+    return okunan_tanim(tur)
 
 
 _EK1_TABAN = EK1
@@ -208,6 +208,41 @@ EK1A = replace(
 )
 
 BELGELER: dict[str, BelgeTanimi] = {b.belge: b for b in (EK1, EK1A, EK2)}
+
+
+_NOT = "satırında işaretlenen not: A, B, C ya da D; hiçbiri işaretli değilse boş, birden çok işaretliyse okunamadi"
+
+# Sicil fişi: işyeri doldurur, komisyon başkanı yükler; öğrenci görmez. Doküman numarası yoktur.
+SICIL = BelgeTanimi(
+    belge="SICIL",
+    baslik="Staj Sicil Fişi",
+    alanlar=(
+        Alan("ad_soyad", "Öğrencinin 'Adı-Soyadı'"),
+        Alan("ogrenci_no", "'Öğrenci No'"),
+        Alan("isletme_adi", "'İşletme Adı'"),
+        Alan("staj_baslama", "'Staj Tarihleri' satırındaki başlangıç tarihi", "tarih"),
+        Alan("staj_bitis", "'Staj Tarihleri' satırındaki bitiş tarihi", "tarih"),
+        Alan("not_devam", f"'Devam Durumu' {_NOT}"),
+        Alan("not_sorumluluk", f"'Sorumluluk Duygusu' {_NOT}"),
+        Alan("not_vaktinde", f"'İşi Vaktinde ve Tam Yapma' {_NOT}"),
+        Alan("not_grup", f"'Grup Çalışmasına Yatkınlık' {_NOT}"),
+        Alan("not_gelistirme", f"'Kendisini Geliştirme İsteği' {_NOT}"),
+        Alan("amir_ad", "Amirin 'Adı-Soyadı'"),
+        Alan("amir_unvan", "Amirin 'Ünvanı'"),
+    ),
+    isaretler=(
+        Alan("amir_imzasi", "Amirin imzası"),
+        Alan("amir_kasesi", "Amirin 'Kaşe ve İmza' yerinde firma kaşesi", "kase"),
+        Alan("fotograf", "Öğrencinin fotoğrafı (fotoğraf yerine yapıştırılmış resim)"),
+        Alan("ogrenci_isleri_muhru", "Fotoğrafın üzerinde ya da yanında öğrenci işleri mührü (basılı damga)"),
+    ),
+)
+SICIL_NOTLARI = ("not_devam", "not_sorumluluk", "not_vaktinde", "not_grup", "not_gelistirme")
+
+
+def okunan_tanim(tur: str) -> BelgeTanimi:
+    """Okunmuş bir belgenin tanımı (başvuru belgeleri ve sicil fişi)."""
+    return SICIL if tur == "SICIL" else BELGELER[tur]
 
 
 def incelenen_isaretler(tanim: BelgeTanimi) -> list[str]:

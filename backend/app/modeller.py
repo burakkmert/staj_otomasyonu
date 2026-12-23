@@ -250,6 +250,9 @@ class Basvuru(Taban):
     # Başvuru öğrenciye her geri döndüğünde (komisyondan "Eksik var"a ya da "Düzeltme istendi"ye)
     # bir artar. Eksik mesajı ve hatırlatma sayacı her turda baştan başlar (app.bildirim).
     eksik_turu: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    # Staj sonu (app.staj_sonu): sicil fişi zarfının başkana elden verildiği gün, öğrencinin vlog bağlantısı
+    zarf_teslim: Mapped[date | None] = mapped_column(Date)
+    vlog_baglantisi: Mapped[str | None] = mapped_column(String(500))
 
     donem: Mapped[Donem] = relationship()
     ogrenci: Mapped[Kullanici] = relationship()
@@ -261,7 +264,7 @@ class Belge(Taban):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     basvuru_id: Mapped[int] = mapped_column(ForeignKey("basvurular.id", ondelete="CASCADE"), index=True)
-    tur: Mapped[str] = mapped_column(String(10))                 # EK-1, EK-2
+    tur: Mapped[str] = mapped_column(String(10))                 # EK-1, EK-2, EK-1-imza, DEFTER, DEKONT, SICIL
     dosya_adi: Mapped[str] = mapped_column(String(100))          # veri/ altında rastgele ad
     ozgun_ad: Mapped[str | None] = mapped_column(String(200))    # yalnızca ekranda gösterilir
     ozet: Mapped[str] = mapped_column(String(64), index=True)    # içeriğin SHA-256 özeti
@@ -277,6 +280,7 @@ class Belge(Taban):
     okuma_denemesi: Mapped[int] = mapped_column(Integer, default=0)
     sonraki_deneme: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     okuma_hatasi: Mapped[str | None] = mapped_column(Text)
+    sayfa_sayisi: Mapped[int | None] = mapped_column(Integer)    # yalnızca staj defterinde
 
     basvuru: Mapped[Basvuru] = relationship(back_populates="belgeler")
     okuma: Mapped[Okuma | None] = relationship(back_populates="belge", uselist=False)

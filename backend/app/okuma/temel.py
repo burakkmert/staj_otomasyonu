@@ -76,3 +76,7 @@ class Okuyucu(Protocol):
     def isaretlere_bak(self, belge: Belge, tanim: BelgeTanimi) -> OkumaSonucu:
         """İmza ve kaşe kutularına ikinci bakış (app.okuma.ikinci_bakis). veri: kutu kutu cevap."""
         ...
+
+    def defter_oku(self, belge: Belge) -> OkumaSonucu:
+        """Staj defterini sayfa sayfa okur (app.okuma.defter). veri: {"sayfalar": [...]}"""
+        ...

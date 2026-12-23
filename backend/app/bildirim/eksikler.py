@@ -12,7 +12,7 @@ from datetime import date
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import ayarlar
+from app import ayarlar, staj_sonu
 from app import basvuru_islemleri as bi
 from app.bildirim.metinler import degersiz_sorun
 from app.gecerli import GecerliBelge
@@ -123,6 +123,15 @@ def _sorun_yazisi(sonuc, degerler: set[str]) -> str:
     if belgeler and not any(b in yazi for b in belgeler):
         yazi = f"{', '.join(belgeler)}: {yazi}"
     return yazi
+
+
+def staj_sonu_listesi(db: Session, basvuru: Basvuru) -> EksikListesi:
+    """Staj sonunda öğrencinin yapacakları: defterdeki sorunlar ve henüz gelmeyen belgeler.
+    Bu yazılarda belgeden okunan değer yoktur; sicil fişi kontrolleri (34-37) hiç girmez."""
+    s = staj_sonu.hesapla(db, basvuru)
+    sorunlar = [x for x in s.sonuclar if x.sonuc in (OGRENCI, DUR) and x.no not in staj_sonu.SICIL_MADDELERI]
+    return EksikListesi(satirlar=[x.mesaj or degersiz_sorun(x.no, []) for x in sorunlar] + s.eksikler(),
+                        maddeler=[x.no for x in sorunlar])
 
 
 def eksik_listesi(db: Session, basvuru: Basvuru) -> EksikListesi:

@@ -14,7 +14,7 @@ from collections.abc import Callable
 
 import httpx
 
-from app.okuma import ikinci_bakis
+from app.okuma import defter, ikinci_bakis
 from app.okuma.alanlar import BelgeTanimi
 from app.okuma.sema import TALIMAT, alan_listesi_metni, cevabi_dogrula, json_semasi
 from app.okuma.temel import Belge, GunlukSinirDoldu, OkumaHatasi, OkumaSonucu, ServisHatasi
@@ -105,6 +105,27 @@ def ikinci_istek_govdesi(
     return govde
 
 
+def defter_istek_govdesi(
+    parca: Belge, sayfa_sayisi: int, model: str, dusunme: str | None, cozunurluk: str | None = "high",
+) -> dict:
+    """Defterin bir parçası (en çok 10 sayfa). Öğrencinin adı, dosya adı ve beklenen günler gönderilmez."""
+    belge = {"type": "document", "data": base64.b64encode(parca.icerik).decode("ascii"),
+             "mime_type": "application/pdf"}
+    seviye = belge_cozunurlugu(cozunurluk, "document")
+    if seviye:
+        belge["resolution"] = seviye
+    govde = {
+        "model": model,
+        "system_instruction": defter.TALIMAT,
+        "input": [{"type": "text", "text": defter.parca_metni(sayfa_sayisi)}, belge],
+        "response_format": {"type": "text", "mime_type": "application/json", "schema": defter.SEMA},
+        "store": False,
+    }
+    if dusunme:
+        govde["generation_config"] = {"thinking_level": dusunme}
+    return govde
+
+
 def cevap_metni(cevap: dict) -> str:
     """Cevaptaki model çıktısının metnini bulur.
 
@@ -172,6 +193,12 @@ class GeminiOkuyucu:
     def isaretlere_bak(self, belge: Belge, tanim: BelgeTanimi) -> OkumaSonucu:
         govde = ikinci_istek_govdesi(ikinci_bakis.parcalar(belge, tanim), tanim, self.model, self.dusunme)
         return self._sor(govde, lambda veri: ikinci_bakis.cevabi_dogrula(veri, tanim))
+
+    def defter_oku(self, belge: Belge) -> OkumaSonucu:
+        def sor(parca: Belge, adet: int) -> OkumaSonucu:
+            govde = defter_istek_govdesi(parca, adet, self.model, self.dusunme, self.cozunurluk)
+            return self._sor(govde, lambda veri: defter.cevabi_dogrula(veri, adet))
+        return defter.parcalari_oku(belge, sor)
 
     def _sor(self, govde: dict, dogrula: Callable[[object], list[str]]) -> OkumaSonucu:
         """İsteği gönderir (gerekirse bekleyip yeniden dener), cevabı doğrular."""

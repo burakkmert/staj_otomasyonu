@@ -16,7 +16,10 @@ Takvim hatırlatmaları (günler panelden değişir), her biri bir kez:
 - Staja 7 gün kala: tarih değişikliğini ya da vazgeçmeyi en az 5 gün önce dilekçeyle bildir.
 - Staja 3 gün kala: SGK kaydını e-Devlet'ten kontrol et.
 - Bitiş günü ve son teslimden 10 gün önce: defter, vlog ve sicil fişi (panelde açık olanlar).
-  7. aşamada "teslim etti mi" koşulu eklenecek; şimdilik koşulsuz gider.
+  Yalnızca öğrencinin henüz teslim etmedikleri yazılır; hepsi geldiyse mesaj gitmez.
+
+Staj sonu: "Belgeler bekleniyor" durumunda yüklenen defterde öğrencinin düzelteceği sorun varsa eksik
+mesajı ve hatırlatma düzeni aynen işler. Hiç yüklenmemiş belge için yalnızca takvim hatırlatması gider.
 """
 
 import logging
@@ -25,17 +28,17 @@ from datetime import date, datetime, timedelta
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
-from app import basvuru_islemleri as bi, saat
+from app import basvuru_islemleri as bi, saat, staj_sonu
 from app.bildirim import metinler
-from app.bildirim.eksikler import EksikListesi, eksik_listesi
-from app.bildirim.gonderim import acik_mi, ayar, kuyruga_ekle
+from app.bildirim.eksikler import EksikListesi, eksik_listesi, staj_sonu_listesi
+from app.bildirim.gonderim import ayar, kuyruga_ekle
 from app.modeller import Basvuru, BasvuruDurumu, Belge, Bildirim, Kullanici, Rol, StajTuru
 from app.yapilandirma import yapilandirma
 
 log = logging.getLogger("uvicorn.error")
 
 EKSIK_DURUMLARI = {BasvuruDurumu.taslak, BasvuruDurumu.eksik_var, BasvuruDurumu.onay_bekliyor,
-                   BasvuruDurumu.duzeltme_istendi}
+                   BasvuruDurumu.duzeltme_istendi, BasvuruDurumu.belgeler_bekleniyor}
 ONAYSIZ = {BasvuruDurumu.taslak, BasvuruDurumu.eksik_var, BasvuruDurumu.onay_bekliyor,
            BasvuruDurumu.komisyonda, BasvuruDurumu.duzeltme_istendi}
 ONAYLI = {BasvuruDurumu.onaylandi, BasvuruDurumu.buroda, BasvuruDurumu.stajda}
@@ -53,6 +56,8 @@ def eksikte_mi(db: Session, basvuru: Basvuru) -> bool:
     durum = BasvuruDurumu(basvuru.durum)
     if durum not in EKSIK_DURUMLARI:
         return False
+    if durum == BasvuruDurumu.belgeler_bekleniyor:
+        return staj_sonu.defter_sorunlu(db, basvuru)
     if durum == BasvuruDurumu.taslak:
         return db.scalar(select(Belge.id).where(Belge.basvuru_id == basvuru.id).limit(1)) is not None
     return True
@@ -75,11 +80,13 @@ def _ayrinti(liste: EksikListesi, sira: int, basvuru: Basvuru) -> dict:
 
 def eksik_mesaji(db: Session, basvuru: Basvuru, sira: int) -> Bildirim | None:
     """Eksik mesajını (sira 0) ya da hatırlatmayı yazar. Yapılacak eksik yoksa mesaj yok."""
-    liste = eksik_listesi(db, basvuru)
+    sonda = basvuru.durum == BasvuruDurumu.belgeler_bekleniyor.value
+    liste = staj_sonu_listesi(db, basvuru) if sonda else eksik_listesi(db, basvuru)
     if not liste.var:
         return None
     en_cok = ayar(db, basvuru.donem_id, "en_cok_hatirlatma", 3)
-    konu, metin = metinler.eksik(basvuru.ogrenci.ad_soyad, liste.hepsi(), sira, en_cok)
+    metni_yaz = metinler.staj_sonu_eksik if sonda else metinler.eksik
+    konu, metin = metni_yaz(basvuru.ogrenci.ad_soyad, liste.hepsi(), sira, en_cok)
     return kuyruga_ekle(db, kullanici=basvuru.ogrenci, basvuru=basvuru, tur="eksik" if sira == 0 else "hatirlatma",
                         anahtar=_anahtar(basvuru, sira), konu=konu, metin=metin,
                         ayrinti=_ayrinti(liste, sira, basvuru))
@@ -183,6 +190,16 @@ def panel_bildirimi(db: Session, basvuru: Basvuru) -> Bildirim | None:
                         anahtar=_anahtar(basvuru, 0), konu=konu, metin=metin, ayrinti=_ayrinti(liste, 0, basvuru))
 
 
+def panel_staj_sonu_bildirimi(db: Session, basvuru: Basvuru) -> Bildirim | None:
+    """Panelde eklenen staj sonu şartıyla "Belgeler bekleniyor"a dönen başvuru."""
+    liste = staj_sonu_listesi(db, basvuru)
+    if not liste.var:
+        return None
+    konu, metin = metinler.panel_staj_sonu(basvuru.ogrenci.ad_soyad, liste.hepsi())
+    return kuyruga_ekle(db, kullanici=basvuru.ogrenci, basvuru=basvuru, tur="panel_eksik",
+                        anahtar=_anahtar(basvuru, 0), konu=konu, metin=metin, ayrinti=_ayrinti(liste, 0, basvuru))
+
+
 # --- takvim hatırlatmaları -------------------------------------------------------------
 
 
@@ -215,16 +232,18 @@ def takvim_hatirlatmalari(db: Session, bugun: date) -> int:
         son_teslim = bi.son_teslim_gunu(db, b)
         if son_teslim is None:
             continue
-        sartlar = dict(defter=acik_mi(db, d, "staj_defteri"), vlog=acik_mi(db, d, "vlog"),
-                       sicil=acik_mi(db, d, "sicil_fisi"))
+        s = staj_sonu.hesapla(db, b, bugun)
+        bekleyenler = dict(
+            defter=s.istenen.defter and not s.defter_teslim, vlog=s.istenen.vlog and not s.vlog_teslim,
+            sicil=s.istenen.sicil and not s.sicil_teslim, dekont=s.istenen.dekont and not s.dekont_teslim)
         once = ayar(db, d, "hatirlatma_teslim_gun_once", 10)
         if bugun == b.bitis:          # metin "stajın bugün bitiyor" der; yalnızca o gün
             sayi += _takvim_mesaji(db, b, "hatirlatma_teslim", f"teslim:{b.id}:{b.bitis}:1",
-                                   metinler.hatirlatma_teslim(ad, b.bitis, son_teslim, **sartlar))
+                                   metinler.hatirlatma_teslim(ad, b.bitis, son_teslim, **bekleyenler))
         kalan_teslim = (son_teslim - bugun).days
         if bugun > b.bitis and 0 <= kalan_teslim <= once:
             sayi += _takvim_mesaji(db, b, "hatirlatma_teslim", f"teslim:{b.id}:{b.bitis}:2",
-                                   metinler.hatirlatma_teslim(ad, b.bitis, son_teslim, **sartlar,
+                                   metinler.hatirlatma_teslim(ad, b.bitis, son_teslim, **bekleyenler,
                                                               kalan_gun=kalan_teslim))
     return sayi
 
@@ -235,11 +254,12 @@ def takvim_hatirlatmalari(db: Session, bugun: date) -> int:
 def tur_calistir(db: Session, simdi: datetime | None = None, bugun: date | None = None) -> dict:
     """Zamanlayıcının her turda yaptığı iş. Kaç kez çalışırsa çalışsın her mesaj bir kez yazılır."""
     simdi, bugun = simdi or saat.simdi(), bugun or saat.bugun()
-    sonuc = {"eksik": cikanlari_isle(db, simdi), "hatirlatma": hatirlatmalari_isle(db, bugun),
+    biten = staj_sonu.gunu_gelenleri_isle(db, bugun)      # önce durumlar, sonra mesajlar
+    sonuc = {"biten_staj": biten, "eksik": cikanlari_isle(db, simdi), "hatirlatma": hatirlatmalari_isle(db, bugun),
              "takvim": takvim_hatirlatmalari(db, bugun)}
     db.commit()
     return sonuc
 
 
 __all__ = ["cikis_yapti", "eksik_mesaji", "hocaya_dustu_mu", "karar_bildirimi", "panel_bildirimi",
-           "tur_calistir"]
+           "panel_staj_sonu_bildirimi", "tur_calistir"]
