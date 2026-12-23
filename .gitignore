@@ -12,3 +12,4 @@ dist/
 *.tsbuildinfo
 /e2e/rapor/
 /e2e/sonuclar/
+/docs/arayuz/*.png
