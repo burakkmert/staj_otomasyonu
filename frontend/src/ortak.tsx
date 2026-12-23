@@ -1,10 +1,15 @@
-// Bütün sayfalarda kullanılan parçalar: çerçeve (üst çubuk, sol menü), rozet, mesaj kutusu.
+// Bütün sayfalarda kullanılan parçalar: çerçeve (koyu turkuaz sol menü, üst çubuk), sayfa başı,
+// durum etiketi ve uyarı kutusu için kısa adlar.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { HOCA_ROLLERI, type Kullanici } from "./api";
+import { DurumEtiketi } from "./bilesenler/DurumEtiketi";
+import { Iskelet } from "./bilesenler/Iskelet";
+import { Simge } from "./bilesenler/Simge";
+import { Uyari, type UyariTuru } from "./bilesenler/Uyari";
 import type { Renk } from "./durum";
 import { hocaOgesiAcik, MENU, type MenuOgesi } from "./menu";
 import { useTema } from "./tema";
-import { ADRESLER, Bag, useAdres } from "./yonlendirme";
+import { ADRESLER, Bag, incelemeNo, useAdres } from "./yonlendirme";
 
 const TELEFON = "(max-width: 900px)";
 
@@ -16,7 +21,10 @@ function MenuListesi({ ogeler, secili, etiket }: { ogeler: MenuOgesi[]; secili: 
       <ul>
         {ogeler.map((o) => (
           <li key={o.adres}>
-            <Bag href={o.adres} aria-current={secili(o) ? "page" : undefined}>{o.ad}</Bag>
+            <Bag href={o.adres} aria-current={secili(o) ? "page" : undefined}>
+              <Simge ad={o.simge} boyut={20} />
+              <span>{o.ad}</span>
+            </Bag>
           </li>
         ))}
       </ul>
@@ -70,88 +78,114 @@ export function Cerceve({ kullanici, cikisYap, children }: { kullanici: Kullanic
   }, [acik]);
 
   const koyu = tema === "koyu";
+  const suanki = gorunen.find((o) => o.adres === adres);
+  const grup = incelemeNo(adres) !== null ? "Komisyon"
+    : suanki?.kimin === "ogrenci" || adres === ADRESLER.sonuc ? "Başvuru"
+    : suanki && suanki.kimin !== "herkes" ? "Komisyon" : "Staj Yönetim Sistemi";
+  const sayfaAdi = incelemeNo(adres) !== null ? "Başvuru incelemesi"
+    : adres === ADRESLER.sonuc ? "Sonuç" : adres === ADRESLER.giris ? "Giriş" : adres === ADRESLER.ilkGiris ? "İlk giriş" : suanki?.ad;
+  const bas = (kullanici?.ad_soyad ?? kullanici?.eposta ?? "?").trim().charAt(0).toLocaleUpperCase("tr");
 
   return (
     <>
       <a className="atla" href="#icerik">İçeriğe geç</a>
-      <header className="ust">
-        <button
-          ref={menuDugmesi}
-          type="button"
-          className="menu-dugme"
-          aria-label="Menü"
-          aria-expanded={acik}
-          aria-controls="yan-menu"
-          onClick={() => setAcik(!acik)}
-        >
-          <span aria-hidden="true">{acik ? "✕" : "☰"}</span>
-        </button>
-        <div className="marka">
-          <b>Staj Portalı</b>
-          <span aria-hidden="true"> · </span>
-          <span>Bilgisayar Mühendisliği</span>
-        </div>
-        <button type="button" className="tema-dugme" aria-pressed={koyu} onClick={temaDegistir}>
-          <span aria-hidden="true">{koyu ? "☾" : "☀"}</span>
-          <span className="tema-yazi">Koyu tema</span>
-        </button>
-      </header>
-      <div className="sayfa-govde">
+      <div className="uygulama">
         {acik && <div className="perde" onClick={() => setAcik(false)} />}
         <nav ref={yanMenu} id="yan-menu" className={acik ? "yan acik" : "yan"} aria-label="Ana menü">
-          <MenuListesi ogeler={genel} secili={secili} />
+          <div className="yan-logo">
+            <span className="logo-daire" aria-hidden="true">BAÜN</span>
+            <div>
+              <b>Staj Yönetim Sistemi</b>
+              <span>Bilgisayar Mühendisliği</span>
+            </div>
+          </div>
+          <MenuListesi ogeler={genel} secili={secili} etiket="Genel" />
           <MenuListesi ogeler={ogrenciye} secili={secili} etiket="Başvuru" />
           <MenuListesi ogeler={hocaya} secili={secili} etiket="Komisyon" />
           <div className="menu-alt">
             {kullanici ? (
               <>
                 <div className="kimlik">
-                  <span className="logo-yeri" aria-hidden="true">BAÜN</span>
+                  <span className="avatar" aria-hidden="true">{bas}</span>
                   <div className="kimlik-yazi">
                     <span className="kimlik-ad">{kullanici.ad_soyad ?? kullanici.eposta}</span>
-                    {kullanici.ogrenci_no && <span className="soluk">{kullanici.ogrenci_no}</span>}
-                    <span className="soluk">{kullanici.rol_metni}</span>
+                    <span>{[kullanici.ogrenci_no, kullanici.rol_metni].filter(Boolean).join(" · ")}</span>
                   </div>
                 </div>
-                <button type="button" className="ikincil kucuk" onClick={cikisYap}>Çıkış yap</button>
+                <button type="button" className="cikis-dugme" onClick={cikisYap}>
+                  <Simge ad="cikis" boyut={18} />Çıkış yap
+                </button>
               </>
             ) : (
-              <Bag className="dugme kucuk" href={ADRESLER.giris}>Giriş yap</Bag>
+              <Bag className="cikis-dugme" href={ADRESLER.giris}><Simge ad="giris" boyut={18} />Giriş yap</Bag>
             )}
           </div>
         </nav>
-        <main id="icerik" tabIndex={-1}>{children}</main>
+        <div className="sag-kolon">
+          <header className="ust">
+            <button
+              ref={menuDugmesi}
+              type="button"
+              className="menu-dugme"
+              aria-label="Menü"
+              aria-expanded={acik}
+              aria-controls="yan-menu"
+              onClick={() => setAcik(!acik)}
+            >
+              <Simge ad={acik ? "kapat" : "menu"} boyut={22} />
+            </button>
+            <div className="marka">
+              <span className="logo-daire" aria-hidden="true">BAÜN</span>
+              <span>Staj Yönetim Sistemi</span>
+            </div>
+            <div className="ekmek">
+              <span>{grup}</span>
+              {sayfaAdi && sayfaAdi !== grup && (
+                <>
+                  <Simge ad="sag" boyut={16} />
+                  <b>{sayfaAdi}</b>
+                </>
+              )}
+            </div>
+            <button type="button" className="tema-dugme" aria-label="Koyu tema" aria-pressed={koyu} onClick={temaDegistir}
+              title={koyu ? "Açık temaya geç" : "Koyu temaya geç"}>
+              <Simge ad={koyu ? "gunes" : "ay"} boyut={20} />
+            </button>
+          </header>
+          <main id="icerik" tabIndex={-1}>{children}</main>
+        </div>
       </div>
     </>
   );
 }
 
-export function SayfaBasi({ baslik, children }: { baslik: string; children?: ReactNode }) {
+/** Sayfa başlığı; ust küçük üst yazı (ör. "Adım 1 / 7"), sag sağdaki durum ya da düğme. */
+export function SayfaBasi({ baslik, children, ust, sag, genis }: {
+  baslik: string; children?: ReactNode; ust?: ReactNode; sag?: ReactNode; genis?: boolean;
+}) {
   return (
-    <div className="sayfa-basi">
-      <h1>{baslik}</h1>
-      {children && <p>{children}</p>}
-    </div>
-  );
-}
-
-export const Rozet = ({ renk, children }: { renk: Renk; children: ReactNode }) => (
-  <span className={`rozet ${renk}`}>{children}</span>
-);
-
-/** Renkli mesaj kutusu. Hata kutusu ekran okuyucuya hemen okunur. */
-export function Kutu({ renk, baslik, children, sag }: { renk: Exclude<Renk, "sade">; baslik?: ReactNode; children?: ReactNode; sag?: ReactNode }) {
-  return (
-    <div className={`kutu ${renk}`} role={renk === "hata" ? "alert" : "status"}>
-      <div className="govde">
-        {baslik && <div className="baslik">{baslik}</div>}
-        {children}
+    <div className={genis ? "sayfa-basi genis-bas" : "sayfa-basi"}>
+      <div>
+        {ust && <span className="ust-yazi">{ust}</span>}
+        <h1>{baslik}</h1>
+        {children && <p>{children}</p>}
       </div>
       {sag}
     </div>
   );
 }
 
+export const Rozet = ({ renk, children }: { renk: Renk; children: ReactNode }) => (
+  <DurumEtiketi renk={renk}>{children}</DurumEtiketi>
+);
+
+const TUR: Record<Exclude<Renk, "sade">, UyariTuru> = { tamam: "basari", hata: "hata", uyari: "dikkat", bilgi: "bilgi" };
+
+/** Renkli mesaj kutusu. Hata kutusu ekran okuyucuya hemen okunur. */
+export function Kutu({ renk, baslik, children, sag }: { renk: Exclude<Renk, "sade">; baslik?: ReactNode; children?: ReactNode; sag?: ReactNode }) {
+  return <Uyari tur={TUR[renk]} baslik={baslik} sag={sag}>{children}</Uyari>;
+}
+
 export function Yukleniyor() {
-  return <p className="soluk" role="status">Yükleniyor…</p>;
+  return <Iskelet satir={3} />;
 }

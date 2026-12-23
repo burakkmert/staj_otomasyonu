@@ -178,11 +178,32 @@ export class ApiHatasi extends Error {
 export const OTURUM_BITTI = "oturum-bitti";
 
 const DURUM_MESAJI: Record<number, string> = {
-  403: "Bu sayfaya erişim yetkin yok.",
-  404: "Aradığın kayıt bulunamadı.",
+  403: "Bu sayfaya erişim yetkiniz yok.",
+  404: "Aradığınız kayıt bulunamadı.",
   413: "Dosya çok büyük.",
-  415: "Bu dosya türü yüklenemez. PDF, JPG ya da PNG yükle.",
+  415: "Bu dosya türü yüklenemez. PDF, JPG ya da PNG yükleyin.",
 };
+
+const BAGLANTI_YOK = "Sunucuya ulaşılamadı. İnternet bağlantınızı kontrol edip yeniden deneyin.";
+
+/** Sunucunun hata cevabından kullanıcıya gösterilecek ApiHatasi'ni kurar. */
+function hataUret(yol: string, durum: number, veri: { detail?: unknown } | null): ApiHatasi {
+  const detay = veri?.detail as unknown;
+  let mesaj: string | undefined;
+  let ayrinti: Record<string, unknown> = {};
+  if (typeof detay === "string") mesaj = detay;
+  else if (detay && typeof detay === "object" && !Array.isArray(detay)) {
+    ayrinti = detay as Record<string, unknown>;
+    if (typeof ayrinti.mesaj === "string") mesaj = ayrinti.mesaj;
+  } else if (durum === 422) mesaj = "Girdiğiniz bilgilerden biri geçersiz. Kontrol edip yeniden deneyin.";
+  // Açılıştaki /api/ben 401 alırsa kullanıcı zaten giriş yapmamıştır; "oturum bitti" denmez.
+  if (durum === 401 && !yol.startsWith("/api/giris") && yol !== "/api/ben") {
+    window.dispatchEvent(new Event(OTURUM_BITTI));
+    mesaj = "Oturumunuz sona erdi. Yeniden giriş yapın.";
+  }
+  if (durum >= 500) mesaj = "Sunucuda bir sorun çıktı. Biraz sonra yeniden deneyin.";
+  return new ApiHatasi(durum, mesaj ?? DURUM_MESAJI[durum] ?? "Bir hata oluştu.", ayrinti);
+}
 
 async function istek<T>(yol: string, govde?: unknown, yontem = "POST"): Promise<T> {
   const form = govde instanceof FormData;
@@ -195,26 +216,10 @@ async function istek<T>(yol: string, govde?: unknown, yontem = "POST"): Promise<
       credentials: "same-origin",
     });
   } catch {
-    throw new ApiHatasi(0, "Sunucuya ulaşılamadı. İnternet bağlantını kontrol edip yeniden dene.");
+    throw new ApiHatasi(0, BAGLANTI_YOK);
   }
   const veri = await cevap.json().catch(() => ({}));
-  if (!cevap.ok) {
-    const detay = veri?.detail;
-    let mesaj: string | undefined;
-    let ayrinti: Record<string, unknown> = {};
-    if (typeof detay === "string") mesaj = detay;
-    else if (detay && typeof detay === "object" && !Array.isArray(detay)) {
-      ayrinti = detay;
-      if (typeof detay.mesaj === "string") mesaj = detay.mesaj;
-    } else if (cevap.status === 422) mesaj = "Girdiğin bilgilerden biri geçersiz. Kontrol edip yeniden dene.";
-    // Açılıştaki /api/ben 401 alırsa kullanıcı zaten giriş yapmamıştır; "oturum bitti" denmez.
-    if (cevap.status === 401 && !yol.startsWith("/api/giris") && yol !== "/api/ben") {
-      window.dispatchEvent(new Event(OTURUM_BITTI));
-      mesaj = "Oturumun sona erdi. Yeniden giriş yap.";
-    }
-    if (cevap.status >= 500) mesaj = "Sunucuda bir sorun çıktı. Biraz sonra yeniden dene.";
-    throw new ApiHatasi(cevap.status, mesaj ?? DURUM_MESAJI[cevap.status] ?? "Bir hata oluştu.", ayrinti);
-  }
+  if (!cevap.ok) throw hataUret(yol, cevap.status, veri);
   return veri as T;
 }
 
@@ -265,10 +270,25 @@ export const basvuruAc = (secim: GunSecimi) =>
 export const gunleriKaydet = (id: number, secim: GunSecimi) =>
   istek<Basvuru>(`/api/basvurular/${id}/gunler`, secim, "PUT");
 
-export function belgeYukle(id: number, tur: string, dosya: File) {
+/** Belgeyi yükler; ilerleme (0-1) verilirse yükleme sürerken çağrılır. */
+export function belgeYukle(id: number, tur: string, dosya: File, ilerleme?: (oran: number) => void) {
+  const yol = `/api/basvurular/${id}/belgeler/${tur}`;
   const form = new FormData();
   form.append("dosya", dosya);
-  return istek<{ belge: BelgeBilgisi; basvuru_durumu: string }>(`/api/basvurular/${id}/belgeler/${tur}`, form);
+  return new Promise<{ belge: BelgeBilgisi; basvuru_durumu: string }>((coz, reddet) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", yol);
+    xhr.withCredentials = true;
+    xhr.upload.onprogress = (e) => { if (e.lengthComputable) ilerleme?.(e.loaded / e.total); };
+    xhr.onerror = () => reddet(new ApiHatasi(0, BAGLANTI_YOK));
+    xhr.onload = () => {
+      let veri: { detail?: unknown } | null = null;
+      try { veri = JSON.parse(xhr.responseText); } catch { veri = null; }
+      if (xhr.status >= 200 && xhr.status < 300) coz(veri as unknown as { belge: BelgeBilgisi; basvuru_durumu: string });
+      else reddet(hataUret(yol, xhr.status, veri));
+    };
+    xhr.send(form);
+  });
 }
 
 export const duzeltmeYap = (id: number, belge: string, alan: string, deger: string | null) =>
@@ -323,13 +343,13 @@ export async function formIndir(id: number, tur: string, dosyaAdi: string): Prom
   try {
     cevap = await fetch(`/api/basvurular/${id}/formlar/${tur}/pdf`, { credentials: "same-origin" });
   } catch {
-    throw new ApiHatasi(0, "Sunucuya ulaşılamadı. İnternet bağlantını kontrol edip yeniden dene.");
+    throw new ApiHatasi(0, BAGLANTI_YOK);
   }
   if (!cevap.ok) {
     const veri = await cevap.json().catch(() => ({}));
     const detay = veri?.detail;
     const mesaj = typeof detay?.mesaj === "string" ? detay.mesaj
-      : cevap.status >= 500 ? "Form şu an hazırlanamadı. Biraz sonra yeniden dene." : "Form indirilemedi.";
+      : cevap.status >= 500 ? "Form şu an hazırlanamadı. Biraz sonra yeniden deneyin." : "Form indirilemedi.";
     throw new ApiHatasi(cevap.status, mesaj, typeof detay === "object" && detay ? detay : {});
   }
   const adres = URL.createObjectURL(await cevap.blob());
@@ -506,7 +526,7 @@ export async function dosyaIndir(yol: string, varsayilanAd: string): Promise<voi
   try {
     cevap = await fetch(yol, { credentials: "same-origin" });
   } catch {
-    throw new ApiHatasi(0, "Sunucuya ulaşılamadı. İnternet bağlantını kontrol edip yeniden dene.");
+    throw new ApiHatasi(0, BAGLANTI_YOK);
   }
   if (!cevap.ok) {
     const veri = await cevap.json().catch(() => ({}));

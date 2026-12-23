@@ -20,6 +20,7 @@ import { SoruSor } from "./sayfalar/SoruSor";
 import { StajSureci } from "./sayfalar/StajSureci";
 import { StajGunleri } from "./sayfalar/StajGunleri";
 import { SohbetPenceresi } from "./sohbet_penceresi";
+import { TostSaglayici } from "./bilesenler/Tost";
 import { ADRESLER, git, HERKESE_ACIK, incelemeNo, useAdres } from "./yonlendirme";
 import "./tema.css";
 import "./stil.css";
@@ -69,7 +70,7 @@ function Uygulama() {
   useEffect(() => {
     const bitti = () => {
       setKullanici(null);
-      setGirisUyarisi("Oturumun sona erdi. Kaldığın yerden devam etmek için yeniden giriş yap.");
+      setGirisUyarisi("Oturumunuz sona erdi. Kaldığınız yerden devam etmek için yeniden giriş yapın.");
     };
     window.addEventListener(OTURUM_BITTI, bitti);
     return () => window.removeEventListener(OTURUM_BITTI, bitti);
@@ -127,9 +128,7 @@ function Uygulama() {
   }
   if (!kullanici) {
     return (
-      <Cerceve kullanici={null} cikisYap={cikisYap}>
-        <Giris girdi={girdi} uyari={girisUyarisi} />
-      </Cerceve>
+      <Giris girdi={girdi} uyari={girisUyarisi} />
     );
   }
   if (kullanici.profil_eksik) {
@@ -156,7 +155,7 @@ function Uygulama() {
     return (
       <Cerceve kullanici={kullanici} cikisYap={cikisYap}>
         <SayfaBasi baslik="Bu hesapla açılacak sayfa yok">
-          Hesabının rolü tanınmadı. Komisyon başkanına başvur.
+          Hesabınızın rolü tanınmadı. Komisyon başkanına başvurun.
         </SayfaBasi>
       </Cerceve>
     );
@@ -179,7 +178,9 @@ function Uygulama() {
 
 createRoot(document.getElementById("kok")!).render(
   <StrictMode>
-    <Uygulama />
-    <SohbetPenceresi />
+    <TostSaglayici>
+      <Uygulama />
+      <SohbetPenceresi />
+    </TostSaglayici>
   </StrictMode>,
 );

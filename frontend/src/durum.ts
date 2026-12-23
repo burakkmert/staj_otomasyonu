@@ -55,30 +55,30 @@ export function belgeHali(b: Basvuru, tur: BelgeTuru): BelgeHali {
       rozet: biliniyor ? "Gerekmiyor" : "EK-1 bekleniyor",
       renk: "sade",
       aciklama: biliniyor
-        ? "EK-1'de ücret almadığını yazdın, bu form gerekmiyor."
-        : "EK-1'deki \"Ücret alıyor mu?\" sorusuna göre belli olur. Ücret alıyorsan gerekir.",
+        ? "EK-1'de ücret almadığınızı yazdınız, bu form gerekmiyor."
+        : "EK-1'deki \"Ücret alıyor mu?\" sorusuna göre belli olur. Ücret alıyorsanız gerekir.",
     };
   }
   if (!belge) {
     return {
       tur: "yok", rozet: "Yüklenmedi", renk: "uyari",
-      aciklama: tur === "EK-2" ? "EK-1'de ücret aldığını yazdığın için gerekiyor." : "Formu doldurup indir, işyerine imzalatıp yükle.",
+      aciklama: tur === "EK-2" ? "EK-1'de ücret aldığınızı yazdığınız için gerekiyor." : "Formu doldurup indirin, işyerine imzalatıp yükleyin.",
     };
   }
   switch (belge.okuma_durumu) {
     case "sirada":
     case "okunuyor":
-      return { tur: "okunuyor", rozet: "Okunuyor", renk: "bilgi", aciklama: "Belgen okunuyor, birkaç saniye sürebilir." };
+      return { tur: "okunuyor", rozet: "Okunuyor", renk: "bilgi", aciklama: "Belgeniz kontrol ediliyor, birkaç saniye sürebilir." };
     case "okuma_bekliyor":
       return {
         tur: "bekliyor", rozet: "Okuma bekliyor", renk: "bilgi",
-        aciklama: "Okuma servisine şu an ulaşılamadı. Belgen saklandı ve kendiliğinden yeniden okunacak; bir şey yapmana gerek yok.",
+        aciklama: "Okuma servisine şu an ulaşılamadı. Belgeniz saklandı ve kendiliğinden yeniden okunacak; bir şey yapmanıza gerek yok.",
       };
     case "hata":
-      return { tur: "okunamadi", rozet: "Belge okunamadı", renk: "hata", aciklama: "Belge okunamadı. Yeni bir dosya yüklemen gerekiyor." };
+      return { tur: "okunamadi", rozet: "Belge okunamadı", renk: "hata", aciklama: "Belge okunamadı. Yeni bir dosya yüklemeniz gerekiyor." };
   }
   if (belge.okunabildi === false) {
-    return { tur: "okunamadi", rozet: "Belge okunamadı", renk: "hata", aciklama: "Belge okunamadı. Daha net bir dosya yüklemen gerekiyor." };
+    return { tur: "okunamadi", rozet: "Belge okunamadı", renk: "hata", aciklama: "Belge okunamadı. Daha net bir dosya yüklemeniz gerekiyor." };
   }
   const sorunlar = belgeSorunlari(b, tur);
   if (sorunlar.length) {
