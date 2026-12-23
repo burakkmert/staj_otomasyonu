@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { ApiHatasi, basvuruAc, bosFormAdresi, gunleriKaydet, stajGunleri, type StajGunleri as Gunler } from "../api";
 import { gunAy, gunAyHafta, gunOku, KISA_GUNLER, kisaGunAy, tamTarih } from "../bicim";
-import { bekleyenIzin, OGRENCIDE } from "../durum";
+import { OGRENCIDE } from "../durum";
 import { useBasvuru } from "../kancalar";
 import { Kutu, SayfaBasi, Yukleniyor } from "../ortak";
 import { ADRESLER, git } from "../yonlendirme";
@@ -47,7 +47,7 @@ export function StajGunleri() {
   const [baslangic, setBaslangic] = useState("");
   const [cumartesi, setCumartesi] = useState(false);
   const [baskaGun, setBaskaGun] = useState(false);
-  const [izinNedeni, setIzinNedeni] = useState("");
+  const [sebep, setSebep] = useState("");
   const [onizleme, setOnizleme] = useState<Onizleme>({ gunler: null, hata: "", uygunIlkGun: null });
   const [kayitHatasi, setKayitHatasi] = useState("");
   const [kaydediliyor, setKaydediliyor] = useState(false);
@@ -61,8 +61,7 @@ export function StajGunleri() {
       setBaslangic(basvuru.baslangic);
       setCumartesi(basvuru.cumartesi);
       if (!donem?.baslangic_secenekleri.includes(basvuru.baslangic)) setBaskaGun(true);
-      const izin = bekleyenIzin(basvuru);
-      if (izin?.aciklama) setIzinNedeni(izin.aciklama);
+      if (basvuru.baslangic_sebebi) setSebep(basvuru.baslangic_sebebi);
     } else if (donem?.baslangic_secenekleri.length) {
       setBaslangic(donem.baslangic_secenekleri[0]);
     }
@@ -86,14 +85,22 @@ export function StajGunleri() {
   if (yukleniyor || !hazir) return <Yukleniyor />;
 
   const kilitli = basvuru !== null && !OGRENCIDE.has(basvuru.durum);
-  const izinGerekli = onizleme.gunler?.izin_gerekli ?? false;
+  const sebepGerekli = onizleme.gunler?.sebep_gerekli ?? false;
+  // EK-1 staj başlangıcından en az N gün önce yüklenmeli; bugün yüklense bile geç kalıyorsa uyarılır
+  const kalanGun = baslangic && donem ? Math.round((gunOku(baslangic).getTime() - gunOku(donem.bugun).getTime()) / 86400000) : null;
+  const gecBasvuru = !kilitli && donem !== null && kalanGun !== null && kalanGun < donem.en_az_gun_once;
   const tatiller = onizleme.gunler?.gunler.filter((g) => g.tatil && !g.sayilir && g.tarih >= onizleme.gunler!.baslangic && g.tarih <= onizleme.gunler!.bitis) ?? [];
   const yazTuru = donem?.staj_turleri ?? [{ tur: "yaz", acik: true }];
 
   async function kaydet() {
     setKayitHatasi("");
     setKaydediliyor(true);
-    const secim = { kacinci_staj: kacinci, baslangic, cumartesi, izin_nedeni: izinGerekli ? izinNedeni.trim() || null : null };
+    if (sebepGerekli && !sebep.trim()) {
+      setKayitHatasi("Staj pazartesi başlamıyor. Sebebini yazman gerekiyor; kararı komisyon verir.");
+      setKaydediliyor(false);
+      return;
+    }
+    const secim = { kacinci_staj: kacinci, baslangic, cumartesi, baslangic_sebebi: sebepGerekli ? sebep.trim() : null };
     try {
       if (basvuru) await gunleriKaydet(basvuru.id, secim);
       else await basvuruAc(secim);
@@ -163,9 +170,9 @@ export function StajGunleri() {
             ) : (
               <p className="ipucu">Bu dönem için seçilebilecek pazartesi bulunamadı.</p>
             )}
-            <p className="ipucu">Yaz stajı pazartesi başlar. Başka bir gün için önce hocadan izin alman gerekir.</p>
+            <p className="ipucu">Yaz stajı pazartesi başlar. Başka bir iş günü seçersen sebebini yazarsın; kararı komisyon verir.</p>
             {!baskaGun ? (
-              <button type="button" className="ikincil" onClick={() => setBaskaGun(true)}>Başka gün için izin iste</button>
+              <button type="button" className="ikincil" onClick={() => setBaskaGun(true)}>Başka bir gün seç</button>
             ) : (
               <div className="dikey">
                 <label>
@@ -177,15 +184,15 @@ export function StajGunleri() {
                     onChange={(e) => e.target.value && setBaslangic(e.target.value)}
                   />
                 </label>
-                {izinGerekli && (
+                {sebepGerekli && (
                   <>
-                    <Kutu renk="uyari" baslik="Bu gün için hoca izni gerekiyor">
-                      <p>Kaydedince hocana izin isteği gider. Hoca cevap verene kadar ana sayfada "İzin bekleniyor" görürsün.</p>
+                    <Kutu renk="uyari" baslik="Staj pazartesi başlamıyor">
+                      <p>Sebebini yazman gerekiyor. Komisyon başvurunu incelerken sebebini görür ve karar verir.</p>
                     </Kutu>
                     <label>
-                      Hocana not (isteğe bağlı)
-                      <textarea value={izinNedeni} maxLength={500} onChange={(e) => setIzinNedeni(e.target.value)} />
-                      <span className="ipucu">Neden bu günde başlamak istediğini kısaca yaz.</span>
+                      Pazartesi başlamama sebebi (zorunlu)
+                      <textarea value={sebep} maxLength={500} required aria-required="true"
+                        onChange={(e) => setSebep(e.target.value)} />
                     </label>
                   </>
                 )}
@@ -239,6 +246,14 @@ export function StajGunleri() {
             </>
           ) : (
             <h2 id="son-gun-baslik" className="son-gun-baslik">Başlangıç günü seçince bitiş burada görünür.</h2>
+          )}
+          {gecBasvuru && onizleme.gunler && (
+            <Kutu renk="uyari" baslik="Stajınız geçersiz sayılabilir">
+              <p>
+                EK-1 staj başlangıcından en az {donem!.en_az_gun_once} gün önce yüklenmeli. Başvurunu yine de
+                gönderebilirsin; başvurun komisyona işaretli gider ve kararı komisyon verir.
+              </p>
+            </Kutu>
           )}
           {kayitHatasi && <Kutu renk="hata" baslik="Kaydedilemedi">{kayitHatasi}</Kutu>}
           <div className="dugmeler">

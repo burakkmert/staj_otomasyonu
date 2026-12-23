@@ -24,7 +24,6 @@ from app.modeller import (
     BelgeResmi,
     Donem,
     IslemKaydi,
-    Izin,
     KontrolSonucuKaydi,
     Kullanici,
     Onay,
@@ -37,6 +36,7 @@ from app.tarih import (
     PAZARTESI,
     TakvimEksikHatasi,
     bitis_hesapla,
+    gec_basvuru_mu,
     son_teslim,
     yaz_baslangic_kontrol,
 )
@@ -125,16 +125,17 @@ def sayilan_gunler(cumartesi: bool) -> frozenset[int]:
 def gunleri_hesapla(db: Session, donem: Donem, baslangic: date, cumartesi: bool) -> tuple[date, bool]:
     """Başlangıç gününü sabit kurallara göre kontrol eder, bitişi hesaplar.
 
-    Döner: (bitiş, hoca izni gerekiyor mu). Hafta sonu, tatil, bütünleme bitmeden başlangıç
-    gibi izinle de aşılamayan durumlarda hata verir; hata uygun ilk günü söyler.
+    Döner: (bitiş, pazartesi dışı mı). Hafta sonu, tatil, bütünleme bitmeden başlangıç gibi
+    durumlarda hata verir; hata uygun ilk günü söyler. Pazartesi dışı gün hata değildir:
+    öğrenci sebep yazar, kararı komisyon verir.
     """
     takvim = takvimi_yukle(db)
     butunleme = bahar_butunlemesi_son_gun(db, akademik_yil(donem.yil))
     if butunleme is None:
         raise IsKuraliHatasi(422, "Bahar bütünlemesinin tarihi takvimde yok; staj günü seçilemez.")
     try:
-        sonuc = yaz_baslangic_kontrol(baslangic, butunleme, takvim, False, sayilan_gunler(cumartesi))
-        engel = [s for s in sonuc.sorunlar if s.kod != "izin_gerekli"]
+        sonuc = yaz_baslangic_kontrol(baslangic, butunleme, takvim, sayilan_gunler(cumartesi))
+        engel = [s for s in sonuc.sorunlar if s.basvuru_durur]
         if engel:
             uygun = engel[0].uygun_ilk_gun
             raise IsKuraliHatasi(422, engel[0].mesaj, {
@@ -147,36 +148,20 @@ def gunleri_hesapla(db: Session, donem: Donem, baslangic: date, cumartesi: bool)
     return bitis, baslangic.weekday() != PAZARTESI
 
 
-def _izni_guncelle(db: Session, basvuru: Basvuru, izin_gerekli: bool, kullanici_id: int,
-                   neden: str | None = None) -> None:
-    """Pazartesi dışı gün için izin isteği açar; gün değişince eski bekleyen isteği iptal eder.
-    neden: öğrencinin izin isteğine yazdığı açıklama (isteğe bağlı)."""
-    bekleyenler = db.scalars(select(Izin).where(
-        Izin.basvuru_id == basvuru.id, Izin.tur == "farkli_gun", Izin.durum == "bekliyor"
-    )).all()
-    for izin in bekleyenler:
-        if not izin_gerekli or izin.istenen_gun != basvuru.baslangic:
-            izin.durum = "iptal"
-            islem_yaz(db, "izin_iptal", kullanici_id=kullanici_id, basvuru_id=basvuru.id,
-                      neden="Staj günü değişti.")
-    if izin_gerekli:
-        var = db.scalar(select(Izin).where(
-            Izin.basvuru_id == basvuru.id, Izin.tur == "farkli_gun",
-            Izin.istenen_gun == basvuru.baslangic, Izin.durum.in_(("bekliyor", "onaylandi")),
-        ))
-        if var is None:
-            db.add(Izin(
-                basvuru_id=basvuru.id, ogrenci_id=basvuru.ogrenci_id, tur="farkli_gun",
-                istenen_gun=basvuru.baslangic, durum="bekliyor",
-                aciklama=neden or "Staj pazartesi dışında bir günde başlıyor.",
-            ))
-            islem_yaz(db, "izin_istendi", kullanici_id=kullanici_id, basvuru_id=basvuru.id,
-                      yeni=basvuru.baslangic.isoformat(), neden="Pazartesi dışı başlangıç günü.")
+def _sebep(baslangic: date, sebep: str | None) -> str | None:
+    """Pazartesi dışı başlangıçta sebep zorunludur; pazartesi başlayan stajda sebep tutulmaz."""
+    sebep = (sebep or "").strip()
+    if baslangic.weekday() == PAZARTESI:
+        return None
+    if not sebep:
+        raise IsKuraliHatasi(422, "Staj pazartesi başlamıyor. Sebebini yazman gerekiyor; kararı komisyon verir.",
+                             {"kod": "sebep_gerekli"})
+    return sebep[:500]
 
 
 def basvuru_olustur(
     db: Session, ogrenci: Kullanici, staj_turu: str, kacinci_staj: int, baslangic: date, cumartesi: bool,
-    izin_nedeni: str | None = None,
+    baslangic_sebebi: str | None = None,
 ) -> Basvuru:
     if staj_turu == StajTuru.donem_ici.value:
         raise IsKuraliHatasi(422, "Dönem içi staj başvurusu henüz açık değil.")
@@ -186,60 +171,49 @@ def basvuru_olustur(
         raise IsKuraliHatasi(409, "Önce ad soyad, öğrenci numarası ve telefon bilgilerini doldur.")
     donem = yaz_donemi(db, baslangic.year)
     _kacinci_kontrol(db, donem, kacinci_staj)
-    bitis, izin_gerekli = gunleri_hesapla(db, donem, baslangic, cumartesi)
+    bitis, _ = gunleri_hesapla(db, donem, baslangic, cumartesi)
+    sebep = _sebep(baslangic, baslangic_sebebi)
     basvuru = Basvuru(
         donem_id=donem.id, ogrenci_id=ogrenci.id, staj_turu=staj_turu, kacinci_staj=kacinci_staj,
         baslangic=baslangic, bitis=bitis, cumartesi=cumartesi, durum=BasvuruDurumu.taslak.value,
+        baslangic_sebebi=sebep,
     )
     db.add(basvuru)
     db.flush()
     islem_yaz(db, "basvuru_olusturuldu", kullanici_id=ogrenci.id, basvuru_id=basvuru.id,
-              yeni=BasvuruDurumu.taslak.value, ayrinti={"baslangic": baslangic.isoformat(),
-                                                       "bitis": bitis.isoformat(), "cumartesi": cumartesi})
-    _izni_guncelle(db, basvuru, izin_gerekli, ogrenci.id, izin_nedeni)
+              yeni=BasvuruDurumu.taslak.value, neden=sebep and f"Pazartesi dışı başlangıç sebebi: {sebep}",
+              ayrinti={"baslangic": baslangic.isoformat(), "bitis": bitis.isoformat(), "cumartesi": cumartesi})
     yeniden_kontrol(db, basvuru, ogrenci.id, "Başvuru oluşturuldu.")
     return basvuru
 
 
-def gec_basvuru_izni_iste(db: Session, basvuru: Basvuru, ogrenci: Kullanici, aciklama: str) -> Izin:
-    """Dönemi kaçıran öğrenci hocadan özel izin ister (güncel_ayarlar 3. bölüm)."""
-    _degistirilebilir_mi(basvuru)
-    donem = basvuru.donem
-    bugun = saat.bugun()
-    if basvuru.gonderim_zamani is not None:
-        raise IsKuraliHatasi(409, "Başvurunu dönem içinde göndermiştin; özel izne gerek yok.")
-    if donem.kapanis is None or bugun <= donem.kapanis:
-        raise IsKuraliHatasi(409, "Başvuru dönemi kapanmadı; özel izne gerek yok."
-                             if donem.acilis is None or bugun >= donem.acilis else "Başvuru dönemi henüz açılmadı.")
-    aciklama = aciklama.strip()
-    if not aciklama:
-        raise IsKuraliHatasi(422, "Neden geç başvurduğunu kısaca yaz; hocan bunu görecek.")
-    var = db.scalar(select(Izin).where(
-        Izin.basvuru_id == basvuru.id, Izin.tur == "gec_basvuru", Izin.durum.in_(("bekliyor", "onaylandi")),
-    ))
-    if var is not None:
-        raise IsKuraliHatasi(409, "Özel izin isteğin zaten var." if var.durum == "bekliyor"
-                             else "Özel izin zaten verildi.")
-    izin = Izin(basvuru_id=basvuru.id, ogrenci_id=ogrenci.id, tur="gec_basvuru", durum="bekliyor",
-                aciklama=aciklama[:500])
-    db.add(izin)
-    islem_yaz(db, "izin_istendi", kullanici_id=ogrenci.id, basvuru_id=basvuru.id, yeni="gec_basvuru",
-              neden="Başvuru dönemi kapandıktan sonra özel izin istendi.")
-    db.flush()
-    return izin
+def guz_baslangici(db: Session, yil: int) -> date | None:
+    """yil yazından sonraki güz yarıyılının başladığı gün (akademik takvimde yoksa None)."""
+    return db.scalar(select(AkademikTakvim.baslangic).where(
+        AkademikTakvim.akademik_yil == f"{yil}-{yil + 1}", AkademikTakvim.olay == "guz_yariyili"))
 
 
 def son_teslim_gunu(db: Session, basvuru: Basvuru) -> date | None:
-    """Defter ve vlogun son teslim günü: cumartesi sayılmayan bitişten teslim süresi kadar ay sonra
-    (güncel_ayarlar 3. bölüm, "Son teslim" sütunu)."""
-    bitis = basvuru.bitis
-    try:
-        if basvuru.cumartesi:
-            gun_sayisi = ayarlar.deger(db, basvuru.donem_id, "staj_suresi_is_gunu")
-            bitis = bitis_hesapla(basvuru.baslangic, takvimi_yukle(db), HAFTA_ICI, gun_sayisi)
-    except TakvimEksikHatasi:
-        return None
-    return son_teslim(bitis, ayarlar.deger(db, basvuru.donem_id, "teslim_suresi_ay"))
+    """Defter ve sicil fişinin son teslim günü (güncel_ayarlar 11. bölüm): yaz stajında güz yarıyılının
+    başladığı günden, dönem içi stajda stajın bittiği günden teslim süresi kadar gün sonra.
+    Güz yarıyılı takvimde yoksa hesaplanamaz (None)."""
+    sure = ayarlar.deger(db, basvuru.donem_id, "teslim_suresi_gun")
+    if basvuru.staj_turu == StajTuru.donem_ici.value:
+        return son_teslim(basvuru.bitis, sure)
+    guz = guz_baslangici(db, basvuru.donem.yil)
+    return None if guz is None else son_teslim(guz, sure)
+
+
+def gec_basvuru(db: Session, basvuru: Basvuru) -> bool:
+    """EK-1 staj başlangıcından en az N gün önce yüklenmedi mi? EK-1 yoksa bugüne göre bakılır.
+    Gönderim engellenmez; öğrenci "Stajınız geçersiz sayılabilir" uyarısını görür."""
+    ek1 = gecerli_belgeler(basvuru).get("EK-1")
+    gun = ek1.yukleme_gunu if ek1 is not None and ek1.yukleme_gunu else None
+    if gun is None:
+        if basvuru.gonderim_zamani is not None:
+            return False
+        gun = saat.bugun()
+    return gec_basvuru_mu(gun, basvuru.baslangic, ayarlar.deger(db, basvuru.donem_id, "teslim_en_az_gun_once"))
 
 
 def hoca_notu(db: Session, basvuru: Basvuru) -> str | None:
@@ -259,22 +233,24 @@ def _kacinci_kontrol(db: Session, donem: Donem, kacinci: int) -> None:
 
 def gunleri_degistir(
     db: Session, basvuru: Basvuru, ogrenci: Kullanici, kacinci_staj: int, baslangic: date, cumartesi: bool,
-    izin_nedeni: str | None = None,
+    baslangic_sebebi: str | None = None,
 ) -> Basvuru:
     _degistirilebilir_mi(basvuru)
     donem = basvuru.donem
     if baslangic.year != donem.yil:
         donem = yaz_donemi(db, baslangic.year)
     _kacinci_kontrol(db, donem, kacinci_staj)
-    bitis, izin_gerekli = gunleri_hesapla(db, donem, baslangic, cumartesi)
+    bitis, _ = gunleri_hesapla(db, donem, baslangic, cumartesi)
+    sebep = _sebep(baslangic, baslangic_sebebi)
     eski = f"{basvuru.baslangic.isoformat()} {basvuru.bitis.isoformat()} cmt:{basvuru.cumartesi}"
     basvuru.donem_id, basvuru.kacinci_staj = donem.id, kacinci_staj
     basvuru.baslangic, basvuru.bitis, basvuru.cumartesi = baslangic, bitis, cumartesi
+    basvuru.baslangic_sebebi = sebep
     db.flush()
     db.refresh(basvuru, ["donem"])
     islem_yaz(db, "gunler_degisti", kullanici_id=ogrenci.id, basvuru_id=basvuru.id, eski=eski,
-              yeni=f"{baslangic.isoformat()} {bitis.isoformat()} cmt:{cumartesi}")
-    _izni_guncelle(db, basvuru, izin_gerekli, ogrenci.id, izin_nedeni)
+              yeni=f"{baslangic.isoformat()} {bitis.isoformat()} cmt:{cumartesi}",
+              neden=sebep and f"Pazartesi dışı başlangıç sebebi: {sebep}")
     onay_sifirla(db, basvuru, ogrenci.id, "Staj günleri değişti.")
     yeniden_kontrol(db, basvuru, ogrenci.id, "Staj günleri değişti.")
     return basvuru
@@ -438,10 +414,7 @@ def _resim_bulgulari(db: Session, basvuru: Basvuru, belgeler: list[GecerliBelge]
 def _baglam(db: Session, basvuru: Basvuru, ek1, ek2, onay) -> Baglam:
     donem = basvuru.donem
     yil = donem.yil
-    guz = db.scalar(select(AkademikTakvim).where(
-        AkademikTakvim.akademik_yil == f"{yil}-{yil + 1}", AkademikTakvim.olay == "guz_yariyili"
-    ))
-    izinler = db.scalars(select(Izin).where(Izin.basvuru_id == basvuru.id, Izin.durum == "onaylandi")).all()
+    guz = guz_baslangici(db, yil)
     digerleri = db.scalars(select(Basvuru).where(
         Basvuru.ogrenci_id == basvuru.ogrenci_id, Basvuru.id != basvuru.id,
         Basvuru.durum.notin_((BasvuruDurumu.iptal.value, BasvuruDurumu.reddedildi.value)),
@@ -454,11 +427,11 @@ def _baglam(db: Session, basvuru: Basvuru, ek1, ek2, onay) -> Baglam:
         cumartesi=basvuru.cumartesi, hesap_ad=ogrenci.ad_soyad, hesap_no=ogrenci.ogrenci_no,
         ek1=ek1, ek2=ek2, takvim=takvimi_yukle(db),
         butunleme_son_gun=bahar_butunlemesi_son_gun(db, akademik_yil(yil)),
-        guz_baslangic=guz.baslangic if guz else None, bugun=saat.bugun(),
+        guz_baslangic=guz, bugun=saat.bugun(),
         acilis=donem.acilis, kapanis=donem.kapanis,
+        basvuru_ek_gun=ayarlar.deger(db, donem.id, "basvuru_ek_sure_gun") or 0,
         onceden_gonderildi=basvuru.gonderim_zamani is not None,
-        gec_basvuru_izni=any(i.tur == "gec_basvuru" for i in izinler),
-        farkli_gun_izni=any(i.tur == "farkli_gun" and i.istenen_gun == basvuru.baslangic for i in izinler),
+        baslangic_sebebi=basvuru.baslangic_sebebi,
         cakisan_basvurular=[(d.baslangic, d.bitis) for d in digerleri
                             if d.baslangic <= basvuru.bitis and basvuru.baslangic <= d.bitis],
         gun_sayisi=ayarlar.deger(db, donem.id, "staj_suresi_is_gunu"),

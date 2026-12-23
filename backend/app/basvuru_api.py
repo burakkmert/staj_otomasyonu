@@ -33,11 +33,9 @@ from app.kontroller import etiket
 from app.yapilandirma import yapilandirma
 from app.giris import gecerli_kullanici, rol_gerekli
 from app.kontrol_listesi import donem_maddeleri
-from app.modeller import OGRENCIDE_DURUMLAR, Basvuru, BasvuruDurumu, Belge, Izin, KontrolSonucuKaydi, Kullanici, Rol, Tatil
+from app.modeller import OGRENCIDE_DURUMLAR, Basvuru, BasvuruDurumu, Belge, KontrolSonucuKaydi, Kullanici, Rol, Tatil
 from app.takvim import bahar_butunlemesi_son_gun, takvimi_yukle
-from app.tarih import (
-    HAFTA_ICI, PAZARTESI, TakvimEksikHatasi, bitis_hesapla, en_erken_baslangic, sayilir_mi, son_teslim,
-)
+from app.tarih import PAZARTESI, TakvimEksikHatasi, basvuru_acik_mi, en_erken_baslangic, sayilir_mi
 from app.veritabani import db_oturumu
 
 router = APIRouter(prefix="/api")
@@ -95,13 +93,16 @@ def basvuru_donemi(
             except TakvimEksikHatasi:
                 break
             gun += timedelta(days=7)
-    acik = donem.acilis is not None and donem.acilis <= bugun <= donem.kapanis
+    ek_gun = ayarlar.deger(db, donem.id, "basvuru_ek_sure_gun") or 0
+    acik = basvuru_acik_mi(bugun, donem.acilis, donem.kapanis, ek_gun)
     return {
         "yil": donem.yil,
         "staj_turleri": [{"tur": "yaz", "acik": True},
                          {"tur": "donem_ici", "acik": False, "mesaj": "Dönem içi staj henüz açık değil."}],
         "acilis": donem.acilis, "kapanis": donem.kapanis, "acik": acik,
-        "kalan_gun": (donem.kapanis - bugun).days if acik else None,
+        "kalan_gun": max((donem.kapanis - bugun).days, 0) if acik else None,
+        # EK-1 staj başlangıcından en az bu kadar gün önce yüklenmeli; değilse geç başvuru uyarısı
+        "en_az_gun_once": ayarlar.deger(db, donem.id, "teslim_en_az_gun_once"),
         "en_erken_baslangic": en_erken,
         "baslangic_secenekleri": secenekler,
         "zorunlu_staj_sayisi": ayarlar.deger(db, donem.id, "zorunlu_staj_sayisi"),
@@ -117,7 +118,7 @@ def staj_gunleri(
     """Seçilen başlangıçla bitişi ve takvimdeki her günün sayılıp sayılmadığını gösterir."""
     try:
         donem = bi.yaz_donemi(db, baslangic.year)
-        bitis, izin_gerekli = bi.gunleri_hesapla(db, donem, baslangic, cumartesi)
+        bitis, pazartesi_disi = bi.gunleri_hesapla(db, donem, baslangic, cumartesi)
     except bi.IsKuraliHatasi as e:
         raise _hata(e)
     takvim = takvimi_yukle(db)
@@ -131,7 +132,7 @@ def staj_gunleri(
                        "tatil": tatil_adlari.get(gun)})
         gun += timedelta(days=1)
     return {"baslangic": baslangic, "bitis": bitis, "cumartesi": cumartesi,
-            "izin_gerekli": izin_gerekli, "gunler": gunler}
+            "pazartesi_disi": pazartesi_disi, "sebep_gerekli": pazartesi_disi, "gunler": gunler}
 
 
 # --- başvurular --------------------------------------------------------------------
@@ -141,8 +142,8 @@ class GunlerIstegi(BaseModel):
     kacinci_staj: int = Field(ge=1, le=9)
     baslangic: date
     cumartesi: bool = False
-    # Pazartesi dışı gün seçilince hocaya giden izin isteğine öğrencinin yazdığı açıklama
-    izin_nedeni: str | None = Field(default=None, max_length=500)
+    # Pazartesi dışı başlangıçta zorunlu sebep; komisyon inceleme ekranında görür
+    baslangic_sebebi: str | None = Field(default=None, max_length=500)
 
 
 class BasvuruIstegi(GunlerIstegi):
@@ -167,6 +168,9 @@ def _ozet(db: Session, basvuru: Basvuru) -> dict:
         "durum": basvuru.durum, "durum_metni": bi.DURUM_METINLERI[basvuru.durum],
         "siradaki_adim": SIRADAKI_ADIM.get(basvuru.durum),
         "donem_kapanis": basvuru.donem.kapanis,
+        "baslangic_sebebi": basvuru.baslangic_sebebi,
+        # EK-1 staj başlangıcından en az 10 gün (ayar) önce yüklenmedi: gönderilebilir, uyarı görünür
+        "gec_basvuru": bi.gec_basvuru(db, basvuru),
         "belgeler": {t: bi.belge_bilgisi(belgeler.get(t)) for t in bi.BELGE_TURLERI},
         "eksik_sayisi": sum(s.sonuc in ("ogrenci_duzeltmeli", "durur") for s in sonuclar),
         "gonderim_zamani": basvuru.gonderim_zamani,
@@ -185,7 +189,7 @@ def basvuru_ac(istek: BasvuruIstegi, kullanici: Kullanici = Depends(OGRENCI),
                db: Session = Depends(db_oturumu)) -> dict:
     try:
         basvuru = bi.basvuru_olustur(db, kullanici, istek.staj_turu, istek.kacinci_staj,
-                                     istek.baslangic, istek.cumartesi, _bos_degilse(istek.izin_nedeni))
+                                     istek.baslangic, istek.cumartesi, _bos_degilse(istek.baslangic_sebebi))
     except bi.IsKuraliHatasi as e:
         db.rollback()
         raise _hata(e)
@@ -199,7 +203,7 @@ def gunler(basvuru_id: int, istek: GunlerIstegi, kullanici: Kullanici = Depends(
     basvuru = _kendi_basvurusu(db, basvuru_id, kullanici)
     try:
         bi.gunleri_degistir(db, basvuru, kullanici, istek.kacinci_staj, istek.baslangic, istek.cumartesi,
-                            _bos_degilse(istek.izin_nedeni))
+                            _bos_degilse(istek.baslangic_sebebi))
     except bi.IsKuraliHatasi as e:
         db.rollback()
         raise _hata(e)
@@ -215,7 +219,6 @@ def basvuru_detay(db: Session, basvuru: Basvuru, sicil_gorunur: bool = False) ->
                          .order_by(KontrolSonucuKaydi.madde_no)).all()
     if not sicil_gorunur:
         kayitli = [k for k in kayitli if k.madde_no not in staj_sonu.SICIL_MADDELERI]
-    izinler = db.scalars(select(Izin).where(Izin.basvuru_id == basvuru.id).order_by(Izin.id)).all()
     engeller = bi.gonderim_engelleri(db, basvuru, durum)
     # 33 numaralı madde gönderimde çalışır; ekranda onay eksikliğini önceden de gösteriyoruz.
     onay_gerekli = ayarlar.acik_mi(db, basvuru.donem_id, "ek3_onay_kutusu")
@@ -247,9 +250,6 @@ def basvuru_detay(db: Session, basvuru: Basvuru, sicil_gorunur: bool = False) ->
             "alanlar": [{**a, "etiket": etiket(a["alan"])} for a in k.alanlar or []],
             "duzeltilebilir": k.duzeltilebilir, "dikkat": k.dikkat,
         } for k in kayitli],
-        "izinler": [{"tur": i.tur, "istenen_gun": i.istenen_gun, "durum": i.durum, "aciklama": i.aciklama,
-                     "cevap_notu": i.cevap_notu} for i in izinler],
-        "gec_basvuru_izni_istenebilir": _gec_izin_istenebilir(basvuru, izinler),
         "onay": None if durum.gecerli_onay is None else {"zaman": durum.gecerli_onay.zaman},
         "onay_gerekli": onay_gerekli,
         "gonderilebilir": not engeller,
@@ -273,31 +273,6 @@ def gizli_ek3(ek3: dict) -> dict:
                 "gizli": hassas_mi(h["alan"])}
     return {**ek3, "ogrenci_bilgileri": [hucre(h) for h in ek3["ogrenci_bilgileri"]],
             "isletme_bilgileri": [hucre(h) for h in ek3["isletme_bilgileri"]]}
-
-
-def _gec_izin_istenebilir(basvuru: Basvuru, izinler: list[Izin]) -> bool:
-    donem = basvuru.donem
-    return (BasvuruDurumu(basvuru.durum) in OGRENCIDE_DURUMLAR and basvuru.gonderim_zamani is None
-            and donem.kapanis is not None and saat.bugun() > donem.kapanis
-            and not any(i.tur == "gec_basvuru" and i.durum in ("bekliyor", "onaylandi") for i in izinler))
-
-
-class GecIzinIstegi(BaseModel):
-    aciklama: str = Field(max_length=500)
-
-
-@router.post("/basvurular/{basvuru_id}/gec-basvuru-izni")
-def gec_basvuru_izni(basvuru_id: int, istek: GecIzinIstegi, kullanici: Kullanici = Depends(OGRENCI),
-                     db: Session = Depends(db_oturumu)) -> dict:
-    """Başvuru dönemi kapandıktan sonra hocadan özel izin ister."""
-    basvuru = _kendi_basvurusu(db, basvuru_id, kullanici)
-    try:
-        bi.gec_basvuru_izni_iste(db, basvuru, kullanici, istek.aciklama)
-    except bi.IsKuraliHatasi as e:
-        db.rollback()
-        raise _hata(e)
-    db.commit()
-    return basvuru_detay(db, basvuru)
 
 
 @router.get("/basvurular/{basvuru_id}")

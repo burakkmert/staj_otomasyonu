@@ -597,7 +597,7 @@ def test_16_gorev_unvani_bossa_4_soyler():
     assert "yetkili_unvan" in alanlari(d, 4)
 
 
-# --- 54: onay tarihi ve 20 gün -----------------------------------------------------------------
+# --- 54: onay tarihi ve 10 gün (23 Aralık 2026) ------------------------------------------------
 
 
 @pytest.mark.parametrize("tarih, beklenen", [
@@ -609,13 +609,16 @@ def test_54_onay_tarihi(tarih, beklenen):
     assert sonuc(denetle(cevap_01(ogrenci_onay_tarihi=tarih)), 54) == beklenen
 
 
-def test_54_yukleme_baslangictan_en_az_20_gun_once(db):
-    # Staj 5 Temmuz, yükleme 1 Haziran: 34 gün. Ayar 40 olunca yetmez (sayı ayardan gelir).
+def test_54_yukleme_baslangictan_en_az_10_gun_once_degilse_komisyona_duser(db):
+    # Staj 5 Temmuz, yükleme 1 Haziran: 34 gün; 10 gün kuralına uyar. Ayar 40 olunca yetmez
+    # (sayı ayardan gelir). Geç başvuru engellenmez: uyarıyla komisyona işaretli düşer.
     donem = db.scalar(select(Donem))
+    assert ayarlar.deger(db, donem.id, "teslim_en_az_gun_once") == 10
     ayarlar.degistir(db, donem.id, "teslim_en_az_gun_once", degistiren_id=None, yeni_deger=40)
     db.commit()
     m = madde(denetle(cevap_01()), 54)
-    assert m["sonuc"] == OGRENCI and "en az 40 gün" in m["mesaj"] and not m["duzeltilebilir"]
+    assert m["sonuc"] == "hocaya_duser" and m["dikkat"]
+    assert "en az 40 gün" in m["mesaj"] and "geçersiz sayılabilir" in m["mesaj"]
 
 
 # --- 55: staj türü ve gün sayısı -----------------------------------------------------------------

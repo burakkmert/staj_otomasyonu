@@ -42,11 +42,14 @@ from app.kontrol_listesi import DURUR, HOCAYA, MESAJ, SORU
 from app.metin import ayni_metin, bolum_ayni, sade, tr_kucuk
 from app.okuma_denemesi.karsilastirma import tarih_coz, tutar_coz
 from app.tarih import (
+    GUN_ADLARI,
     HAFTA_ICI,
     HAFTA_ICI_VE_CUMARTESI,
     Takvim,
     TakvimEksikHatasi,
+    basvuru_acik_mi,
     bitis_hesapla,
+    gec_basvuru_mu,
     okunur_tarih,
     yaz_baslangic_kontrol,
 )
@@ -162,8 +165,10 @@ class Baglam:
     acilis: date | None
     kapanis: date | None
     onceden_gonderildi: bool = False
-    gec_basvuru_izni: bool = False
-    farkli_gun_izni: bool = False
+    # Öğrencinin pazartesi dışı başlangıç için yazdığı sebep (15. madde; komisyon görür)
+    baslangic_sebebi: str | None = None
+    # İlan edilen son günden sonra sistemin açık kaldığı gün sayısı (18. madde)
+    basvuru_ek_gun: int = 0
     cakisan_basvurular: list[tuple[date, date]] = field(default_factory=list)
     gun_sayisi: int = 20
     form_surumleri: dict = field(default_factory=dict)
@@ -172,7 +177,7 @@ class Baglam:
     ucret_alt_sinir_yuzde: float = 30
     onay_kutusu_acik: bool = True
     gecerli_onay: bool = False
-    teslim_en_az_gun: int = 20
+    teslim_en_az_gun: int = 10
     # Kapalı şart (vlog, EK-2 ...) yüzünden duran kontroller
     sartla_duran: frozenset[int] = frozenset()
     # PDF incelemesi, belge türüne göre: ayrı eklenmiş resim sayısı ve başka öğrencide de bulunanlar
@@ -577,18 +582,24 @@ class Kontrolcu:
         self._calisti(15)
         sayilan = HAFTA_ICI_VE_CUMARTESI if self.b.cumartesi else HAFTA_ICI
         try:
-            sonuc = yaz_baslangic_kontrol(self.b.baslangic, self.b.butunleme_son_gun, self.b.takvim,
-                                          self.b.farkli_gun_izni, sayilan)
+            sonuc = yaz_baslangic_kontrol(self.b.baslangic, self.b.butunleme_son_gun, self.b.takvim, sayilan)
         except TakvimEksikHatasi as e:
             self._sorun(15, str(e), duzeltilebilir=False)
             return
         for s in sonuc.sorunlar:
             if s.kod == "butunleme_bitmedi":
                 continue          # 19 numaralı madde
-            mesaj = s.mesaj
-            if s.kod == "izin_gerekli":
-                mesaj = "Staj pazartesi başlamıyor; başka gün için hoca izni bekleniyor."
-            self._sorun(15, mesaj, duzeltilebilir=False)
+            if s.kod != "pazartesi_degil":
+                self._sorun(15, s.mesaj, duzeltilebilir=False)
+                continue
+            # Pazartesi dışı başlangıç: önceden izin yok; öğrenci sebep yazar, kararı komisyon verir.
+            sebep = (self.b.baslangic_sebebi or "").strip()
+            gun = GUN_ADLARI[self.b.baslangic.weekday()].lower()
+            if not sebep:
+                self._sorun(15, f"Staj {gun} başlıyor, pazartesi değil. Staj günleri ekranında sebebini yaz.",
+                            duzeltilebilir=False)
+            else:
+                self._hocaya(15, f"Staj {gun} başlıyor, pazartesi değil. Öğrencinin yazdığı sebep: {sebep}")
 
     def k16_gun_sayisi(self) -> None:
         ek1 = self.b.ek1
@@ -631,13 +642,13 @@ class Kontrolcu:
         if b.acilis is None or b.kapanis is None:
             return
         self._calisti(18)
-        if b.onceden_gonderildi or b.gec_basvuru_izni or b.acilis <= b.bugun <= b.kapanis:
+        if b.onceden_gonderildi or basvuru_acik_mi(b.bugun, b.acilis, b.kapanis, b.basvuru_ek_gun):
             return
         donem = f"{okunur_tarih(b.acilis)} - {okunur_tarih(b.kapanis)}"
         if b.bugun < b.acilis:
             mesaj = f"Başvuru dönemi henüz açılmadı ({donem})."
         else:
-            mesaj = f"Başvuru dönemi kapandı ({donem}). Hoca özel izin açarsa başvurabilirsin."
+            mesaj = f"Başvuru dönemi kapandı ({donem}). Dönem dışında başvuru gönderilemez."
         self._sorun(18, mesaj, duzeltilebilir=False)
 
     def k19_butunleme(self) -> None:
@@ -962,11 +973,12 @@ class Kontrolcu:
                 "sonra olamaz." + YENI_BELGE_YA_DA_DUZELT
             ), self._ref("EK-1", "ogrenci_onay_tarihi"))
         baslangic = self._form_tarihleri()[0] or self.b.baslangic
-        if (baslangic - yukleme).days < self.b.teslim_en_az_gun:
-            self._sorun(54, (
-                f"EK-1 staj başlangıcından ({okunur_tarih(baslangic)}) en az {self.b.teslim_en_az_gun} gün önce "
-                f"yüklenmeli; sen {okunur_tarih(yukleme)} günü yükledin."
-            ), self._ref("EK-1"), duzeltilebilir=False)
+        if gec_basvuru_mu(yukleme, baslangic, self.b.teslim_en_az_gun):
+            # Geç başvuru engellenmez: başvuru komisyona işaretli düşer, kararı komisyon verir.
+            self._hocaya(54, (
+                f"Geç başvuru: EK-1 staj başlangıcından ({okunur_tarih(baslangic)}) en az {self.b.teslim_en_az_gun} "
+                f"gün önce yüklenmeliydi; {okunur_tarih(yukleme)} günü yüklendi. Staj geçersiz sayılabilir."
+            ), self._ref("EK-1"))
 
     def k55_gun_sayisi(self) -> None:
         ek1 = self.b.ek1

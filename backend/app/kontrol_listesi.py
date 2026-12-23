@@ -53,10 +53,12 @@ KONTROL_LISTESI: list[tuple[int, str, str, str, str, bool]] = [
     (12, "EK-1, EK-1A", "Mühendisin alanı bilgisayar ya da yazılım", "Hoca", HOCAYA, False),
     (13, "EK-1, EK-1A", "Yurt dışı stajı olup olmadığı", "Kod", HOCAYA, False),
     (14, "EK-1, EK-1A", "Başlama ve bitiş tarihi geçerli, sırası doğru", "Kod", MESAJ, False),
-    (15, "EK-1, EK-1A", "Staj pazartesi başlıyor ya da başka gün için hoca onayı var", "Kod", DURUR, True),
+    (15, "EK-1, EK-1A", "Staj iş günü başlıyor; pazartesi dışında başlıyorsa sebep yazılmış, karar komisyonda",
+     "Kod", DURUR, True),
     (16, "EK-1, EK-1A", "Gün sayısı 20 iş günü", "Kod", MESAJ, False),
     (17, "EK-1, EK-1A", "Bitiş tarihi; gün sayısı, cumartesi ve resmi tatillerle tutuyor", "Kod", MESAJ, False),
-    (18, "EK-1, EK-1A", "Başvuru, herkes için aynı olan başvuru döneminde yapılmış", "Kod", DURUR, False),
+    (18, "EK-1, EK-1A", "Başvuru, başvuru döneminde yapılmış (yaz: 1 Haziran - 15 Temmuz; dönem içi: ayın 10'una "
+                        "kadar)", "Kod", DURUR, False),
     (19, "EK-1", "Yaz stajı bahar bütünlemesi bittikten sonra başlıyor", "Kod", DURUR, True),
     (20, "EK-1", "Yaz stajı güz dersleri başlamadan bitiyor", "Kod", MESAJ, False),
     (21, "EK-1A", "Haftada en az 3 gün işaretlenmiş", "Kod", MESAJ, False),
@@ -83,7 +85,7 @@ KONTROL_LISTESI: list[tuple[int, str, str, str, str, bool]] = [
     (40, "Vlog", "Defterin son sayfasında bağlantı ve karekod var", "Yapay zeka", MESAJ, False),
     (41, "Vlog", "En az 10 dakika; ilk, orta ve son günden bölümler var", "Hoca", HOCAYA, False),
     (42, "Banka dekontu", "EK-2 veren öğrenci banka dekontunu yüklemiş", "Kod", MESAJ, False),
-    (43, "Genel", "Defter ve sicil fişi süresinde teslim edilmiş", "Kod", HOCAYA, False),
+    (43, "Genel", "Defter ve sicil fişi süresinde (30 gün) teslim edilmiş", "Kod", HOCAYA, False),
     # EK-1 denetim kuralları (docs/denetim_kurallari.html), 18 Aralık 2026
     (44, "EK-1", "Öğrenci no 12 hane, YYYY13709NNN, yıl 2015 ile bu yıl arası", "Kod", MESAJ, False),
     (45, "EK-1", "Ad soyad yalnızca harf ve boşluk, en az iki sözcük, her sözcük en az iki harf", "Kod", MESAJ, False),
@@ -98,12 +100,14 @@ KONTROL_LISTESI: list[tuple[int, str, str, str, str, bool]] = [
     (53, "EK-1", "Yetkili adı harflerden oluşuyor (unvan ve noktalı baş harf kabul), görev unvanı dolu",
      "Kod", MESAJ, False),
     (54, "EK-1", "Onay tarihi yazılmış, yükleme tarihinden sonra değil; yükleme staj başlangıcından en az "
-                 "20 gün önce", "Kod", MESAJ, False),
+                 "10 gün önce, değilse geç başvuru uyarısı ve komisyona işaretli", "Kod", MESAJ, False),
     (55, "EK-1", "\"Yapacağı Staj Türü ve Gün Sayısı\" alanında 20 gün yazıyor", "Kod", MESAJ, False),
 ]
 
 # 18 Aralık 2026'da değişen maddeler (göç bunları var olan dönemlerde de günceller)
 DEGISEN_MADDELER = (1, 20, 24, 25)
+# 23 Aralık 2026 kararlarıyla değişen maddeler
+DEGISEN_MADDELER_23_ARALIK = (15, 18, 43, 54)
 
 
 def maddeleri_yaz(db: Session, donem: Donem) -> None:

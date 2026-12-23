@@ -1,7 +1,8 @@
-"""Hoca ekranlarının arka ucu (app.hoca_api): roller, başvuru listesi, inceleme, karar, izinler.
+"""Hoca ekranlarının arka ucu (app.hoca_api): roller, başvuru listesi, inceleme, karar, geç başvuru.
 
-Kararlar (18 Aralık 2026): danışman ve staj bürosu salt okunur görür, belge açamaz; karar ve
-izin yalnızca komisyon başkanında. Öğrenci hoca uçlarına giremez.
+Kararlar (18 Aralık 2026): danışman ve staj bürosu salt okunur görür, belge açamaz; karar yalnızca
+komisyonda. Öğrenci hoca uçlarına giremez. 23 Aralık 2026: önceden hoca izni ve özel izin kalktı;
+pazartesi dışı başlangıçta öğrencinin sebebi komisyona görünür, geç başvuruya başkan istisna tanır.
 """
 
 import json
@@ -57,8 +58,7 @@ def test_rol_metni(eposta, metin):
     ("get", "/api/hoca/basvurular"),
     ("get", "/api/hoca/basvurular/1"),
     ("post", "/api/hoca/basvurular/1/karar"),
-    ("get", "/api/hoca/izinler"),
-    ("post", "/api/hoca/izinler/1/cevap"),
+    ("post", "/api/hoca/basvurular/1/gec-istisna"),
 ])
 def test_ogrenci_hoca_uclarina_giremez(yontem, yol):
     c = istemci_ac(1)
@@ -238,12 +238,14 @@ def test_bilinmeyen_karar(okuyucu):
     assert baskan().post(f"/api/hoca/basvurular/{bid}/karar", json={"karar": "sil"}).status_code == 422
 
 
-# --- izin istekleri ---------------------------------------------------------------------
 
 
-def _sali_basvurusu(c):
+# --- pazartesi dışı başlangıç ve geç başvuru (23 Aralık 2026) ----------------------------
+
+
+def _sali_basvurusu(c, sebep="İşyeri 5 Temmuz'da kapalı."):
     cevap = c.post("/api/basvurular", json={"staj_turu": "yaz", "kacinci_staj": 1, "baslangic": "2027-07-06",
-                                            "cumartesi": False, "izin_nedeni": "İşyeri 5 Temmuz'da kapalı."})
+                                            "cumartesi": False, "baslangic_sebebi": sebep})
     assert cevap.status_code == 201, cevap.text
     return cevap.json()["id"]
 
@@ -252,76 +254,125 @@ def _durur(d):
     return {k["no"] for k in d["kontroller"] if k["sonuc"] == "durur"}
 
 
-def test_farkli_gun_izni_verilir(okuyucu):
-    c = istemci_ac(4)
-    bid = _sali_basvurusu(c)
-    assert detay(c, bid)["izinler"][0]["durum"] == "bekliyor"
+def test_izin_uclari_kalkti():
     b = baskan()
-    izinler = b.get("/api/hoca/izinler").json()
-    assert len(izinler) == 1 and izinler[0]["tur"] == "farkli_gun"
-    assert izinler[0]["basvuru"]["bitis"] == "2027-08-03" and izinler[0]["aciklama"] == "İşyeri 5 Temmuz'da kapalı."
-    cevap = b.post(f"/api/hoca/izinler/{izinler[0]['id']}/cevap", json={"karar": "onayla"})
-    assert cevap.status_code == 200 and cevap.json()["durum"] == "onaylandi"
-    d = detay(c, bid)
-    assert d["izinler"][0]["durum"] == "onaylandi"
-    assert b.get("/api/hoca/izinler").json() == []
-    # İzin geldi: başlangıç günü kontrolü artık durdurmuyor
-    assert not any(k["sonuc"] == "durur" and "izin" in (k["mesaj"] or "").lower() for k in d["kontroller"])
+    assert b.get("/api/hoca/izinler").status_code == 404
+    assert b.post("/api/hoca/izinler/1/cevap", json={"karar": "onayla"}).status_code == 404
 
 
-def test_farkli_gun_izni_reddedilir_not_ogrenciye_gider():
-    c = istemci_ac(4)
-    bid = _sali_basvurusu(c)
-    b = baskan()
-    izin_id = b.get("/api/hoca/izinler").json()[0]["id"]
-    b.post(f"/api/hoca/izinler/{izin_id}/cevap", json={"karar": "reddet", "not": "Pazartesi başla."})
-    izin = detay(c, bid)["izinler"][0]
-    assert izin["durum"] == "reddedildi" and izin["cevap_notu"] == "Pazartesi başla."
-    # Bir kez cevaplanan istek yeniden cevaplanamaz
-    assert b.post(f"/api/hoca/izinler/{izin_id}/cevap", json={"karar": "onayla"}).status_code == 409
-
-
-def test_danisman_izin_veremez():
-    c = istemci_ac(4)
-    _sali_basvurusu(c)
-    d = danisman()
-    izin_id = d.get("/api/hoca/izinler").json()[0]["id"]
-    assert d.post(f"/api/hoca/izinler/{izin_id}/cevap", json={"karar": "onayla"}).status_code == 403
-
-
-def test_gec_basvuru_izni(okuyucu):
-    saat.bugunu_ayarla(date(2027, 6, 20))           # dönem 14 Haziran'da kapandı
+def test_pazartesi_disi_sebebi_komisyona_gorunur_ve_isaretli_duser(okuyucu):
     c, bid = ornek_basvuru("01", okuyucu)
-    d = detay(c, bid)
-    assert 18 in _durur(d) and d["gec_basvuru_izni_istenebilir"]
-    assert c.post(f"/api/basvurular/{bid}/gec-basvuru-izni", json={"aciklama": "  "}).status_code == 422
-    cevap = c.post(f"/api/basvurular/{bid}/gec-basvuru-izni", json={"aciklama": "Hastaneden yeni çıktım."})
+    cevap = c.put(f"/api/basvurular/{bid}/gunler", json={"kacinci_staj": 1, "baslangic": "2027-07-06",
+                                                          "baslangic_sebebi": "İşyeri pazartesi kapalı."})
     assert cevap.status_code == 200, cevap.text
-    assert not cevap.json()["gec_basvuru_izni_istenebilir"]
-    assert c.post(f"/api/basvurular/{bid}/gec-basvuru-izni", json={"aciklama": "tekrar"}).status_code == 409
+    d = cevap.json()
+    assert d["baslangic_sebebi"] == "İşyeri pazartesi kapalı." and d["bitis"] == "2027-08-03"
+    k15 = next(k for k in d["kontroller"] if k["no"] == 15)
+    assert k15["sonuc"] == "hocaya_duser" and k15["dikkat"]
+    assert "İşyeri pazartesi kapalı." in k15["mesaj"]
+    assert 15 not in _durur(d)
 
     b = baskan()
-    izin = b.get("/api/hoca/izinler").json()[0]
-    assert izin["tur"] == "gec_basvuru" and izin["tur_metni"] == "Geç başvuru (özel izin)"
-    b.post(f"/api/hoca/izinler/{izin['id']}/cevap", json={"karar": "onayla"})
-    d = detay(c, bid)
-    # Dönem maddesi (18) artık durdurmuyor; geç başvuruda başka maddeler (ör. 54, 20 gün önce) yine çalışır.
-    assert 18 not in _durur(d)
-    assert d["izinler"][0]["durum"] == "onaylandi"
+    inceleme = b.get(f"/api/hoca/basvurular/{bid}").json()
+    assert inceleme["baslangic_sebebi"] == "İşyeri pazartesi kapalı."
+    satir = next(x for x in b.get("/api/hoca/basvurular", params={"sekme": "hepsi"}).json()["basvurular"]
+                 if x["id"] == bid)
+    assert satir["isaretli"] and any("İşyeri pazartesi kapalı." in m for m in satir["dikkat"])
 
 
-def test_gec_basvuru_izni_donem_aciksa_istenmez(okuyucu):
-    c, bid = ornek_basvuru("01", okuyucu)
-    assert detay(c, bid)["gec_basvuru_izni_istenebilir"] is False
-    cevap = c.post(f"/api/basvurular/{bid}/gec-basvuru-izni", json={"aciklama": "deneme"})
-    assert cevap.status_code == 409
-
-
-def test_izin_cevabi_islem_kaydina_yazilir(db):
+def test_pazartesi_disi_sebepsiz_kaydedilmez():
     c = istemci_ac(4)
-    _sali_basvurusu(c)
+    cevap = c.post("/api/basvurular", json={"staj_turu": "yaz", "kacinci_staj": 1, "baslangic": "2027-07-06"})
+    assert cevap.status_code == 422
+    assert cevap.json()["detail"]["kod"] == "sebep_gerekli"
+    assert "Sebebini yazman gerekiyor" in cevap.json()["detail"]["mesaj"]
+
+
+def test_pazartesi_secilince_sebep_silinir():
+    c = istemci_ac(4)
+    bid = _sali_basvurusu(c)
+    d = c.put(f"/api/basvurular/{bid}/gunler", json={"kacinci_staj": 1, "baslangic": "2027-07-05"}).json()
+    assert d["baslangic_sebebi"] is None
+
+
+def test_inceleme_sgk_listesi_son_gunu(okuyucu):
+    _, bid = gonderilmis("01", okuyucu)
     b = baskan()
-    izin_id = b.get("/api/hoca/izinler").json()[0]["id"]
-    b.post(f"/api/hoca/izinler/{izin_id}/cevap", json={"karar": "onayla", "not": "Uygun."})
-    kayit = db.scalar(select(IslemKaydi).where(IslemKaydi.islem == "izin_cevap"))
-    assert kayit.yeni == "onaylandi" and "Uygun." in kayit.neden and kayit.kullanici_id is not None
+    assert b.get(f"/api/hoca/basvurular/{bid}").json()["sgk_son_gun"] == "2027-06-30"
+    satir = b.get("/api/hoca/basvurular").json()["basvurular"][0]
+    assert satir["sgk_son_gun"] == "2027-06-30"
+
+
+def test_donem_kapaninca_gonderilemez_ozel_izin_yok(okuyucu):
+    c, bid = ornek_basvuru("01", okuyucu)
+    saat.bugunu_ayarla(date(2027, 7, 17))           # 15 Temmuz ilan, 17 Temmuz 00:00'da kapandı
+    cevap = onayla_gonder(c, bid)
+    assert cevap.status_code == 409
+    assert any(e.startswith("18. madde") and "gönderilemez" in e for e in cevap.json()["detail"]["engeller"])
+    d = detay(c, bid)
+    assert 18 in _durur(d) and "gec_basvuru_izni_istenebilir" not in d
+    assert c.post(f"/api/basvurular/{bid}/gec-basvuru-izni", json={"aciklama": "x"}).status_code == 404
+
+
+def test_ilan_edilen_son_gunden_sonraki_gun_gonderilebilir(okuyucu):
+    c, bid = ornek_basvuru("01", okuyucu)
+    saat.bugunu_ayarla(date(2027, 7, 16))
+    assert onayla_gonder(c, bid).status_code == 200
+
+
+def _gec_basvuru(okuyucu):
+    """EK-1 5 Temmuz başlangıcından 9 gün önce (26 Haziran) yüklenir: geç başvuru."""
+    saat.bugunu_ayarla(date(2027, 6, 26))
+    return ornek_basvuru("01", okuyucu)
+
+
+def test_gec_basvuru_gonderilir_ogrenci_uyarilir_komisyona_isaretli(okuyucu):
+    c, bid = _gec_basvuru(okuyucu)
+    d = detay(c, bid)
+    assert d["gec_basvuru"]
+    k54 = next(k for k in d["kontroller"] if k["no"] == 54)
+    assert k54["sonuc"] == "hocaya_duser" and k54["dikkat"] and "geçersiz sayılabilir" in k54["mesaj"]
+    assert onayla_gonder(c, bid).status_code == 200
+    satir = baskan().get("/api/hoca/basvurular").json()["basvurular"][0]
+    assert satir["isaretli"] and any("Geç başvuru" in m for m in satir["dikkat"])
+
+
+def test_zamaninda_basvuru_gec_sayilmaz(okuyucu):
+    c, bid = ornek_basvuru("01", okuyucu)        # 1 Haziran: 5 Temmuz'dan 34 gün önce
+    d = detay(c, bid)
+    assert not d["gec_basvuru"]
+    assert next(k for k in d["kontroller"] if k["no"] == 54)["sonuc"] == "gecti"
+
+
+def test_baskan_gec_basvuruya_istisna_tanir_ogrenci_gormez(okuyucu, db):
+    c, bid = _gec_basvuru(okuyucu)
+    onayla_gonder(c, bid)
+    once = detay(c, bid)
+    b = baskan()
+    assert b.get(f"/api/hoca/basvurular/{bid}").json()["istisna_taninabilir"]
+    cevap = b.post(f"/api/hoca/basvurular/{bid}/gec-istisna", json={"not": "Belgeyle kanıtladı."})
+    assert cevap.status_code == 200, cevap.text
+    inceleme = cevap.json()
+    assert inceleme["gec_istisna"]["not"] == "Belgeyle kanıtladı." and not inceleme["istisna_taninabilir"]
+    satir = b.get("/api/hoca/basvurular").json()["basvurular"][0]
+    assert not any("Geç başvuru" in m for m in satir["dikkat"])
+    assert "Geç başvuru: komisyon istisna tanıdı." in satir["rutin"]
+    # Öğrencinin gördüğü değişmez
+    sonra = detay(c, bid)
+    assert "gec_istisna" not in sonra and sonra["gec_basvuru"] == once["gec_basvuru"]
+    assert sonra["kontroller"] == once["kontroller"]
+    kayit = db.scalar(select(IslemKaydi).where(IslemKaydi.islem == "gec_istisna"))
+    assert "Belgeyle kanıtladı." in kayit.neden and kayit.kullanici_id is not None
+    # İkinci kez tanınmaz
+    assert b.post(f"/api/hoca/basvurular/{bid}/gec-istisna", json={}).status_code == 409
+
+
+def test_gec_olmayan_basvuruya_istisna_taninmaz(okuyucu):
+    _, bid = gonderilmis("01", okuyucu)
+    assert baskan().post(f"/api/hoca/basvurular/{bid}/gec-istisna", json={}).status_code == 409
+
+
+@pytest.mark.parametrize("istemci", [danisman, buro])
+def test_danisman_ve_buro_istisna_taniyamaz(istemci, okuyucu):
+    _, bid = _gec_basvuru(okuyucu)
+    assert istemci().post(f"/api/hoca/basvurular/{bid}/gec-istisna", json={}).status_code == 403

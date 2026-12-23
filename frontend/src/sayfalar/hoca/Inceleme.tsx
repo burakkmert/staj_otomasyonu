@@ -3,13 +3,12 @@
 // düzeltme ve ret için gerekçe zorunlu. Her durum geçişi kim, ne zaman, neden bilgisiyle altta listelenir.
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import {
-  basvuruIncele, belgeAdresi, kararVer, type DenetimMaddesi, type Inceleme as IncelemeVerisi, type Karar, type Kontrol,
+  basvuruIncele, belgeAdresi, gecIstisnaTani, kararVer, type DenetimMaddesi, type Inceleme as IncelemeVerisi, type Karar, type Kontrol,
 } from "../../api";
 import { gunAy, gunSaat, okunur, tamTarih } from "../../bicim";
 import { BELGE_ADI, type BelgeTuru, type Renk } from "../../durum";
 import { Kutu, Rozet, Yukleniyor } from "../../ortak";
 import { ADRESLER, Bag } from "../../yonlendirme";
-import { IzinIstekleri } from "./IzinIstekleri";
 
 const SONUC: Record<Kontrol["sonuc"], [string, Renk]> = {
   gecti: ["Geçti", "tamam"],
@@ -21,6 +20,54 @@ const SONUC: Record<Kontrol["sonuc"], [string, Renk]> = {
 const DURUM_RENGI: Record<string, Renk> = {
   komisyonda: "bilgi", onaylandi: "tamam", duzeltme_istendi: "uyari", reddedildi: "hata",
 };
+
+/** Geç başvuru (EK-1 staj başlangıcından 10 günden az önce yüklendi): başkan istisna tanıyabilir.
+ *  Öğrenci istisnayı görmez; istisna işlem kaydına yazılır. */
+function GecBasvuru({ veri, degisti }: { veri: IncelemeVerisi; degisti: (v: IncelemeVerisi) => void }) {
+  const [not, setNot] = useState("");
+  const [hata, setHata] = useState("");
+  const [bekle, setBekle] = useState(false);
+  if (!veri.gec_basvuru && !veri.gec_istisna) return null;
+
+  async function tani(e: FormEvent) {
+    e.preventDefault();
+    setBekle(true);
+    setHata("");
+    try {
+      degisti(await gecIstisnaTani(veri.id, not.trim() || null));
+    } catch (err) {
+      setHata((err as Error).message);
+    } finally {
+      setBekle(false);
+    }
+  }
+
+  if (veri.gec_istisna) {
+    return (
+      <Kutu renk="tamam" baslik="Geç başvuruya istisna tanındı">
+        {veri.gec_istisna.veren} · {gunSaat(veri.gec_istisna.zaman)}
+        {veri.gec_istisna.not && <div>Not: “{veri.gec_istisna.not}”</div>}
+      </Kutu>
+    );
+  }
+  return (
+    <Kutu renk="uyari" baslik="Geç başvuru">
+      <p>EK-1 staj başlangıcından en az 10 gün önce yüklenmedi. Öğrenciye “Stajınız geçersiz sayılabilir” uyarısı gösterildi.</p>
+      {veri.istisna_taninabilir && (
+        <form className="duzeltme" onSubmit={tani} noValidate>
+          <label>
+            Not (isteğe bağlı, öğrenci görmez)
+            <textarea rows={2} maxLength={1000} value={not} onChange={(e) => setNot(e.target.value)} />
+          </label>
+          {hata && <Kutu renk="hata">{hata}</Kutu>}
+          <div className="dugmeler">
+            <button type="submit" className="dugme kucuk" disabled={bekle}>İstisna tanı</button>
+          </div>
+        </form>
+      )}
+    </Kutu>
+  );
+}
 
 function Belge({ tur, veri }: { tur: BelgeTuru; veri: IncelemeVerisi }) {
   const belge = veri.belgeler[tur];
@@ -316,7 +363,6 @@ export function Inceleme({ id }: { id: number }) {
   const rutin = veri.kontroller.filter((k) => k.sonuc === "hocaya_duser" && !k.dikkat);
   const ogrencide = veri.kontroller.filter((k) => k.sonuc === "ogrenci_duzeltmeli" || k.sonuc === "durur");
   const ucret = veri.ek3.ucretli ? "ücretli" : "ücretsiz";
-  const bekleyenIzin = veri.izinler.some((i) => i.durum === "bekliyor");
 
   return (
     <>
@@ -327,7 +373,11 @@ export function Inceleme({ id }: { id: number }) {
           {veri.ogrenci.ogrenci_no}, {veri.kacinci_staj}. {veri.staj_turu === "yaz" ? "yaz" : "dönem içi"} stajı, {ucret}.
           {" "}{gunAy(veri.baslangic)} – {tamTarih(veri.bitis)}.
           {veri.gonderim_zamani && ` ${gunSaat(veri.gonderim_zamani)} tarihinde gönderdi.`}
+          {" "}SGK listesi son günü: {tamTarih(veri.sgk_son_gun)}.
         </p>
+        {veri.baslangic_sebebi && (
+          <p><strong>Pazartesi dışı başlangıç sebebi:</strong> “{veri.baslangic_sebebi}”</p>
+        )}
         <div><Rozet renk={DURUM_RENGI[veri.durum] ?? "sade"}>{veri.durum_metni}</Rozet></div>
       </div>
 
@@ -343,7 +393,7 @@ export function Inceleme({ id }: { id: number }) {
           <Maddeler baslik="Rutin bakılacaklar" kontroller={rutin}
             aciklama="Her başvuruda bakılan maddeler." />
           <Maddeler baslik="Öğrencide kalan sorunlar" kontroller={ogrencide} renk="hata" />
-          {bekleyenIzin && <IzinIstekleri baskan={veri.belge_acabilir} degisti={yukle} basvuruId={veri.id} />}
+          <GecBasvuru veri={veri} degisti={setVeri} />
           <KararBolumu veri={veri} degisti={setVeri} />
           <Bilgiler veri={veri} />
           <section className="kart" aria-labelledby="kontrol-baslik">

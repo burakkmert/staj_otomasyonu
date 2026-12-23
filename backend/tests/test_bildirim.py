@@ -13,13 +13,13 @@ from sqlalchemy import select
 from app import giris, saat
 from app.baslangic_verisi import UYDURMA_OGRENCILER
 from app.bildirim import gonderim, kurallar, metinler
-from app.bildirim.eksikler import IZIN_SATIRI, deger_iceriyor, eksik_listesi
+from app.bildirim.eksikler import deger_iceriyor, eksik_listesi
 from app.bildirim.saglayici import GonderimHatasi, Mesaj
 from app.bildirim.saglayici.sahte import ENGELLEYENLER, GIDENLER, HATALI_KANALLAR
 from app.bildirim.saglayici.smtp import SmtpGonderici
 from app.modeller import Basvuru, Bildirim
 from tests.test_basvuru import (  # noqa: F401
-    FORMLAR, _hazirlik, detay, istemci_ac, okuyucu, onayla_gonder, ornek_basvuru,
+    FORMLAR, _hazirlik, detay, guz_ekle, istemci_ac, okuyucu, onayla_gonder, ornek_basvuru,
 )
 from tests.test_hoca import baskan, danisman, gonderilmis
 from tests.test_panel import kaydet, onizle
@@ -232,20 +232,21 @@ def test_aralik_ve_sayi_panelden(okuyucu, db):
     assert giden()[-1].konu == "Hatırlatma (1/1): Staj başvurunda eksik var"
 
 
-def test_izin_bekleyen_basvuruda_bilgi_satiri(okuyucu, db):
+def test_pazartesi_disi_sebepli_basvuruda_gun_eksik_sayilmaz(okuyucu, db):
+    # 23 Aralık 2026: önceden izin yok; sebep yazıldıysa 15. madde komisyona düşer, öğrenciye eksik değildir.
     from tests.test_basvuru import yukle_dosya
     from app import okuma_isi
     c = istemci_ac(4)
     bid = c.post("/api/basvurular", json={"staj_turu": "yaz", "kacinci_staj": 1, "baslangic": "2027-07-06",
-                                          "cumartesi": False, "izin_nedeni": "İşyeri pazartesi kapalı."}).json()["id"]
+                                          "cumartesi": False, "baslangic_sebebi": "İşyeri pazartesi kapalı."}).json()["id"]
     dosya = "EK-1_04_dogum_tarihi_bos.pdf"
     yukle_dosya(c, bid, "EK-1", (FORMLAR / dosya).read_bytes(), dosya)
     okuma_isi.bekleyenleri_isle(okuyucu=okuyucu)
     liste = eksik_listesi(db, db.get(Basvuru, bid))
-    assert IZIN_SATIRI in liste.bilgi and IZIN_SATIRI not in liste.satirlar
+    assert 15 not in liste.maddeler and liste.bilgi == []
     assert liste.var                                  # öğrencinin yapacakları da var
     cikis(c, db)
-    assert "• Başvurun hocanın iznini bekliyor." in giden()[0].metin
+    assert "izin" not in giden()[0].metin.lower()
 
 
 # --- hocanın kararı ---------------------------------------------------------------------------
@@ -313,6 +314,7 @@ def test_panelden_eklenen_sart_mesaj_gonderir_sayac_bastan(okuyucu, db):
 
 
 def test_takvim_hatirlatmalari_bir_kez(okuyucu, db):
+    guz_ekle(db)                                      # güz 27 Eylül: son teslim 30 gün sonra, 27 Ekim
     _, bid = gonderilmis("01", okuyucu)               # 5 Temmuz - 2 Ağustos
     assert tur(db, gun(6, 24))["takvim"] == 0
     assert tur(db, gun(6, 25))["takvim"] == 1          # 10 gün kala, onay yok
@@ -330,12 +332,12 @@ def test_takvim_hatirlatmalari_bir_kez(okuyucu, db):
     assert tur(db, gun(8, 2))["takvim"] == 1           # bitiş günü
     m = giden()[-1]
     assert "Stajın bugün, 2 Ağustos 2027'de bitiyor." in m.metin
-    assert "Staj defterini, vlog bağlantını ve sicil fişini 2 Ekim 2027'ye kadar teslim et." in m.metin
+    assert "Staj defterini, vlog bağlantını ve sicil fişini 27 Ekim 2027'ye kadar teslim et." in m.metin
     assert tur(db, gun(8, 3))["takvim"] == 0
-    assert tur(db, gun(9, 21))["takvim"] == 0
-    assert tur(db, gun(9, 22))["takvim"] == 1          # son teslimden 10 gün önce
+    assert tur(db, gun(10, 16))["takvim"] == 0
+    assert tur(db, gun(10, 17))["takvim"] == 1         # son teslimden 10 gün önce
     assert giden()[-1].metin.split("\n\n")[1].startswith("Teslime 10 gün kaldı.")
-    assert tur(db, gun(9, 23))["takvim"] == 0
+    assert tur(db, gun(10, 18))["takvim"] == 0
     turler = [m.tur for m in mesajlar(db, bid)]
     assert turler == ["hatirlatma_onay", "karar_onay", "hatirlatma_dilekce", "hatirlatma_sgk",
                       "hatirlatma_teslim", "hatirlatma_teslim"]
@@ -349,17 +351,19 @@ def test_onaylanmis_basvuruya_onay_hatirlatmasi_gitmez(okuyucu, db):
 
 
 def test_cumartesi_stajinda_gercek_bitis_ve_son_teslim(okuyucu, db):
+    guz_ekle(db)
     c, bid = ornek_basvuru("02", okuyucu, ek2=True)   # 12 Temmuz, cumartesi çalışılıyor
     assert onayla_gonder(c, bid).status_code == 200
     baskan().post(f"/api/hoca/basvurular/{bid}/karar", json={"karar": "onayla"})
     assert tur(db, gun(8, 4))["takvim"] == 1
     metin = giden()[-1].metin
     assert "Stajın bugün, 4 Ağustos 2027'de bitiyor." in metin
-    assert "9 Ekim 2027'ye kadar teslim et" in metin
-    assert detay(c, bid)["son_teslim"] == "2027-10-09"
+    assert "27 Ekim 2027'ye kadar teslim et" in metin        # yaz stajında güz yarıyılından 30 gün
+    assert detay(c, bid)["son_teslim"] == "2027-10-27"
 
 
 def test_kapali_sart_teslim_mesajina_yazilmaz(okuyucu, db):
+    guz_ekle(db)
     h, d = baskan(), donem_id()
     _, bid = gonderilmis("01", okuyucu)
     h.post(f"/api/hoca/basvurular/{bid}/karar", json={"karar": "onayla"})
@@ -369,7 +373,7 @@ def test_kapali_sart_teslim_mesajina_yazilmaz(okuyucu, db):
     assert "vlog" not in metin.lower() and "Staj defterini ve sicil fişini" in metin
     for sart in ("staj_defteri", "sicil_fisi"):
         assert kaydet(h, d, "ayar", sart, {"acik": False}).status_code == 200
-    assert tur(db, gun(9, 22))["takvim"] == 0          # üçü de kapalı: mesaj yok
+    assert tur(db, gun(10, 17))["takvim"] == 0         # üçü de kapalı: mesaj yok
 
 
 def test_takvim_gunleri_panelden(okuyucu, db):

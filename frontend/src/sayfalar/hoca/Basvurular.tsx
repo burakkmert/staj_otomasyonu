@@ -1,5 +1,5 @@
 // Hoca: başvurular (taslak 5). Dikkat isteyen başvurular üstte ve ayrı; rutin bakılacaklar altta.
-// Durum sekmesine, öğrenciye ve döneme göre süzülür. Altta bekleyen izin istekleri.
+// Durum sekmesine, öğrenciye ve döneme göre süzülür.
 import { useCallback, useEffect, useState } from "react";
 import {
   denetimRaporuAdresi, dosyaIndir, hocaBasvurulari, type HocaListesi, type HocaSatiri, type Kullanici,
@@ -7,7 +7,6 @@ import {
 import { gunAy, gunAyHafta, tamTarih } from "../../bicim";
 import { Kutu, Rozet, Yukleniyor } from "../../ortak";
 import { Bag, incelemeAdresi } from "../../yonlendirme";
-import { IzinIstekleri } from "./IzinIstekleri";
 
 const TURLER: Record<string, string> = { yaz: "yaz", donem_ici: "dönem içi" };
 
@@ -137,7 +136,7 @@ export function HocaBasvurular({ kullanici }: { kullanici: Kullanici }) {
       {hata && <Kutu renk="hata" baslik="Başvurular yüklenemedi">{hata}</Kutu>}
       {!liste?.karar_verebilir && liste && (
         <Kutu renk="bilgi">
-          {kullanici.rol_metni} olarak başvuruları görebilirsin. Belgeyi açmak, onay, düzeltme, ret ve izin kararı
+          {kullanici.rol_metni} olarak başvuruları görebilirsin. Belgeyi açmak, onay, düzeltme, ret ve geç başvuru istisnası
           komisyon başkanındadır.
         </Kutu>
       )}
@@ -184,13 +183,11 @@ export function HocaBasvurular({ kullanici }: { kullanici: Kullanici }) {
             )}
           </div>
           <Tablo baslik="Dikkat isteyenler" satirlar={dikkatli}
-            aciklama="Öğrencinin düzelttiği bilgi, net görülemeyen kaşe ya da imza, yurt dışı stajı ya da bekleyen izin gibi bu başvuruya özgü konular." />
+            aciklama="Öğrencinin düzelttiği bilgi, net görülemeyen kaşe ya da imza, yurt dışı stajı, pazartesi dışı başlangıç ya da geç başvuru gibi bu başvuruya özgü konular." />
           <Tablo baslik="Rutin bakılacaklar" satirlar={rutin}
             aciklama="Yalnızca her başvuruda bakılan maddeler var (ör. 10. madde: işyerinin alanı)." />
         </>
       )}
-
-      <IzinIstekleri baskan={kullanici.rol === "baskan"} degisti={yenile} />
     </>
   );
 }

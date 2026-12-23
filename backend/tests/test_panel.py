@@ -72,8 +72,11 @@ def test_panel_verisi(h):
     assert [s["ad"] for s in d["sartlar"]][:2] == ["staj_defteri", "vlog"]
     assert len(d["maddeler"]) == 55 and d["kapatilabilir"] == 53
     assert {m["no"] for m in d["maddeler"] if m["sabit"]} == {15, 19}
-    assert d["oneri"]["acilis"] == "2027-05-24" and d["oneri"]["kapanis"] == "2027-06-14"
-    assert "5 Temmuz 2027" in d["oneri"]["metin"]
+    # Başvuru tarihleri hesaplanmaz; ilan edilenler girilir (1 Haziran - 15 Temmuz, sistem 1 gün daha açık)
+    assert d["oneri"]["acilis"] == "2027-06-01" and d["oneri"]["kapanis"] == "2027-07-15"
+    assert "17 Temmuz 2027" in d["oneri"]["metin"] and "5 Temmuz 2027" in d["oneri"]["metin"]
+    assert "basvuru_acilis_is_gunu" not in {x["ad"] for x in d["sayilar"]}
+    assert next(x for x in d["sayilar"] if x["ad"] == "teslim_en_az_gun_once")["deger"] == 10
     ek1 = next(f for f in d["formlar"] if f["form"] == "EK-1")
     assert [s["revizyon_no"] for s in ek1["gecerli_surumler"]] == ["00", "01"]
 
@@ -155,17 +158,17 @@ def test_baska_donem_degismez(h, donem_id, okuyucu, db):
 
 
 def test_degisiklik_gecmiste_gorunur_ve_geri_alinir(h, donem_id, db):
-    assert kaydet(h, donem_id, "ayar", "teslim_suresi_ay", {"deger": 3}).status_code == 200
+    assert kaydet(h, donem_id, "ayar", "teslim_suresi_gun", {"deger": 45}).status_code == 200
     son = h.get(f"{PANEL}/panel").json()["gecmis"][0]
-    assert son["etiket"] == "Teslim süresi" and son["eski"] == "2 ay" and son["yeni"] == "3 ay"
+    assert son["etiket"] == "Teslim süresi" and son["eski"] == "30 gün" and son["yeni"] == "45 gün"
     assert son["kim"] == "Komisyon Başkanı (deneme)" and son["zaman"]
 
     onizleme = h.post(f"{PANEL}/gecmis/{son['id']}/geri-al/onizle").json()
-    assert onizleme["yeni"] == "2 ay"
+    assert onizleme["yeni"] == "30 gün"
     assert h.post(f"{PANEL}/gecmis/{son['id']}/geri-al").status_code == 200
-    assert ayarlar.deger(db, donem_id, "teslim_suresi_ay") == 2
+    assert ayarlar.deger(db, donem_id, "teslim_suresi_gun") == 30
     gecmis = h.get(f"{PANEL}/panel").json()["gecmis"]
-    assert gecmis[0]["geri_alma"] is True and gecmis[0]["yeni"] == "2 ay"
+    assert gecmis[0]["geri_alma"] is True and gecmis[0]["yeni"] == "30 gün"
     # Aynı değere ikinci geri alma "değişiklik yok" der
     assert h.post(f"{PANEL}/gecmis/{son['id']}/geri-al").status_code == 409
 

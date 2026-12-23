@@ -22,13 +22,13 @@ def _donem(db, yil):
 def test_2027_ayari_degisince_2026_degismez(db):
     d2026, d2027 = _donem(db, 2026), _donem(db, 2027)
 
-    ayarlar.degistir(db, d2027.id, "teslim_suresi_ay", degistiren_id=None, yeni_deger=3)
+    ayarlar.degistir(db, d2027.id, "teslim_suresi_gun", degistiren_id=None, yeni_deger=45)
     ayarlar.degistir(db, d2027.id, "vlog", degistiren_id=None, yeni_acik=False)
     db.commit()
 
-    assert ayarlar.deger(db, d2027.id, "teslim_suresi_ay") == 3
+    assert ayarlar.deger(db, d2027.id, "teslim_suresi_gun") == 45
     assert ayarlar.acik_mi(db, d2027.id, "vlog") is False
-    assert ayarlar.deger(db, d2026.id, "teslim_suresi_ay") == 2
+    assert ayarlar.deger(db, d2026.id, "teslim_suresi_gun") == 30
     assert ayarlar.acik_mi(db, d2026.id, "vlog") is True
 
 
@@ -61,7 +61,7 @@ def test_baslangic_verisi_donemi_ve_baskani_dogru(db):
     db.commit()
 
     donem = db.scalar(select(Donem))
-    assert (donem.acilis, donem.kapanis) == (date(2027, 5, 24), date(2027, 6, 14))
+    assert (donem.acilis, donem.kapanis) == (date(2027, 6, 1), date(2027, 7, 15))      # ilan edilen tarihler
     baskan = db.scalar(select(Kullanici).where(Kullanici.rol == Rol.baskan))
     assert baskan.eposta == "baskan@ornek.test"
     # Bütün uydurma kullanıcılar @ornek.test adresinde

@@ -5,7 +5,7 @@
 // Metindeki {ad} yer tutucuları dönemin ayarlarından doldurulur (panelde değişince sayfa da değişir):
 //   {basvuru_donemi}, {en_erken} dönemden; diğerleri ayar adlarıdır (zorunlu_staj_sayisi,
 //   staj_suresi_is_gunu, donem_ici_basvuru_son_gun, teslim_en_az_gun_once, ucret_alt_sinir_yuzde,
-//   teslim_suresi_ay, vlog_en_az_dakika).
+//   teslim_suresi_gun, vlog_en_az_dakika).
 // "sart" verilen cümle, o şart panelde kapalıysa görünmez (ek2, staj_defteri, vlog, banka_dekontu, sicil_fisi).
 
 export type Cumle = { metin: string; sart?: string };
@@ -39,10 +39,10 @@ export const STAJ_SURECI: Adim[] = [
     ],
   },
   {
-    baslik: "Pazartesi dışı bir gün istiyorsan önce izin al",
+    baslik: "Pazartesi dışı bir gün seçersen sebebini yaz",
     cumleler: [
-      { metin: "Hafta içi başka bir gün, ancak bütünleme bitmişse ve hoca onay verirse olur. Pazartesi resmi tatilse de başka bir pazartesi seçer ya da izin istersin." },
-      { metin: "İzni EK-1'i işyerine imzalatmadan önce al, form iki kez imzalatılmasın." },
+      { metin: "Hafta içi başka bir iş günü de seçebilirsin; bütünleme bitmiş olmalı. Önceden izin alman gerekmez." },
+      { metin: "Sistem seni uyarır ve sebebini yazmanı ister. Sebebini komisyon görür, kararı komisyon verir." },
     ],
   },
   {
@@ -67,6 +67,7 @@ export const STAJ_SURECI: Adim[] = [
     baslik: "EK-1'i yükle",
     cumleler: [
       { metin: "Formu staj başlangıcından en az {teslim_en_az_gun_once} gün önce yükle." },
+      { metin: "Daha geç yüklersen başvurun yine gider ama stajın geçersiz sayılabilir; kararı komisyon verir." },
       { metin: "Sistem belgeyi okur, boş ya da hatalı alanları hemen gösterir." },
     ],
   },
@@ -118,7 +119,7 @@ export const STAJ_SURECI: Adim[] = [
   {
     baslik: "Staj sonu belgelerini teslim et",
     cumleler: [
-      { metin: "Bitişten sonra {teslim_suresi_ay} ay içinde defterini yükle.", sart: "staj_defteri" },
+      { metin: "Defterini {teslim_suresi_gun} gün içinde yükle: yaz stajında güz yarıyılının başladığı günden, dönem içi stajda bitişten sayılır.", sart: "staj_defteri" },
       { metin: "Vlog bağlantın da defterinle birlikte teslim edilir.", sart: "vlog" },
       { metin: "EK-2 verdiysen banka dekontunu da yükle.", sart: "banka_dekontu" },
       { metin: "Sicil fişini işyeri doldurur; kapalı zarfla elden komisyona teslim edersin, içeriğini göremezsin.", sart: "sicil_fisi" },

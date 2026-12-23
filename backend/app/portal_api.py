@@ -22,7 +22,7 @@ from app.giris import rol_gerekli
 from app.modeller import Donem, Duyuru, IslemKaydi, Kullanici, Rol
 from app.sohbet import parcalar
 from app.takvim import bahar_butunlemesi_son_gun
-from app.tarih import en_erken_baslangic
+from app.tarih import basvuru_acik_mi, en_erken_baslangic
 from app.veritabani import db_oturumu
 from app.yapilandirma import yapilandirma
 
@@ -37,8 +37,15 @@ FORMLAR = (
 )
 # "Staj süreci" sayfasının metinlerine giren ayarlar
 SAYILAR = ("zorunlu_staj_sayisi", "staj_suresi_is_gunu", "donem_ici_basvuru_son_gun", "teslim_en_az_gun_once",
-           "ucret_alt_sinir_yuzde", "teslim_suresi_ay", "vlog_en_az_dakika")
+           "ucret_alt_sinir_yuzde", "teslim_suresi_gun", "vlog_en_az_dakika")
 SARTLAR = ("ek2", "staj_defteri", "vlog", "banka_dekontu", "sicil_fisi")
+
+
+def _ayar(db: Session, donem_id: int, ad: str):
+    try:
+        return ayarlar.deger(db, donem_id, ad)
+    except ayarlar.AyarBulunamadi:
+        return None
 
 
 def _yil() -> int:
@@ -71,7 +78,8 @@ def portal(db: Session = Depends(db_oturumu)) -> dict:
             "yil": donem.yil,
             "acilis": donem.acilis,
             "kapanis": donem.kapanis,
-            "acik": donem.acilis is not None and donem.kapanis is not None and donem.acilis <= bugun <= donem.kapanis,
+            "acik": basvuru_acik_mi(bugun, donem.acilis, donem.kapanis,
+                                    _ayar(db, donem.id, "basvuru_ek_sure_gun") or 0),
             "en_erken_baslangic": en_erken_baslangic(butunleme) if butunleme else None,
         }
         for ad in SAYILAR:

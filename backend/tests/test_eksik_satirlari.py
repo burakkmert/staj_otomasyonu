@@ -10,7 +10,7 @@ import re
 from datetime import date
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from app import okuma_isi, saat
 from app.bildirim.eksikler import eksik_listesi
@@ -123,7 +123,7 @@ def _degistir(cevap: dict, degisiklik: dict) -> dict:
 
 
 def kur(db, *, ek1: dict | None = None, ek2: dict | None = None, ucretli=False, ek2_yukle=True,
-        baslangic: date | None = None, kacinci=1, izin_nedeni=None, ek1_ayrica=None, ek2_ayrica=None,
+        baslangic: date | None = None, kacinci=1, sebep=None, ek1_ayrica=None, ek2_ayrica=None,
         once=None, sonra=None, duzelt=None):
     """Başvuruyu açar, belgeleri sahte okuyucuyla okutur. (satırlar, öğrencide kalan maddeler, okunan değerler).
 
@@ -143,8 +143,8 @@ def kur(db, *, ek1: dict | None = None, ek2: dict | None = None, ucretli=False, 
         once(c)
     istek = {"staj_turu": "yaz", "kacinci_staj": kacinci, "baslangic": (baslangic or bas).isoformat(),
              "cumartesi": cts}
-    if izin_nedeni:
-        istek["izin_nedeni"] = izin_nedeni
+    if sebep:
+        istek["baslangic_sebebi"] = sebep
     cevap = c.post("/api/basvurular", json=istek)
     assert cevap.status_code == 201, cevap.text
     bid = cevap.json()["id"]
@@ -202,6 +202,10 @@ def _bugun(gun: date):
     return degistir
 
 
+def _sebebi_sil(db):
+    db.execute(update(Basvuru).values(baslangic_sebebi=None))
+
+
 def _onceki_basvuru(c):
     """Aynı öğrencinin aynı günlere düşen birinci stajı (23: çakışma)."""
     assert c.post("/api/basvurular", json={"staj_turu": "yaz", "kacinci_staj": 1, "baslangic": "2027-07-05",
@@ -221,9 +225,10 @@ SENARYOLAR = {
     9: dict(kacinci=2, ek1={"onceki_stajlar": None}),
     11: dict(ek1={"muhendis_sayisi_alani": "0"}),
     14: dict(ek1={"staj_baslama": "26.07.2027", "staj_bitis": "20.08.2027"}),   # seçilen gün 5 Temmuz
-    15: dict(baslangic=date(2027, 7, 6), izin_nedeni="İşyeri pazartesi kapalı."),
+    # Sebep yazılmış pazartesi dışı gün komisyona düşer; öğrencide kalan tek durum sebebi olmayan eski kayıt.
+    15: dict(baslangic=date(2027, 7, 6), sebep="İşyeri pazartesi kapalı.", sonra=_sebebi_sil),
     17: dict(ek1={"staj_bitis": "31.12.2031"}),
-    18: dict(sonra=_bugun(date(2027, 6, 20))),                       # başvuru dönemi 14 Haziran'da kapandı
+    18: dict(sonra=_bugun(date(2027, 7, 17))),                       # 15 Temmuz ilan, 17 Temmuz'da kapandı
     19: dict(sonra=_takvim("2026-2027", "bahar_butunlemesi", date(2027, 6, 28), date(2027, 7, 9))),
     20: dict(sonra=_takvim("2027-2028", "guz_yariyili", date(2027, 7, 26), date(2028, 1, 14))),
     23: dict(kacinci=2, ek1={"onceki_stajlar": "20 iş günü yaz stajı"}, once=_onceki_basvuru),

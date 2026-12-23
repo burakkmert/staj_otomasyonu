@@ -146,7 +146,7 @@ def _basvuruyu_dene(db: Session, v: VakaSonucu, formlar: list[dict], veriler: di
     b = ek1["basvuru"]
     ogrenci = db.scalar(select(Kullanici).where(Kullanici.eposta == b["ogrenci"]))
     basvuru = bi.basvuru_olustur(db, ogrenci, "yaz", b["kacinci_staj"], date.fromisoformat(b["baslangic"]),
-                                 b["cumartesi"])
+                                 b["cumartesi"], b.get("baslangic_sebebi"))
     for form in formlar:
         _belgeyi_ekle(db, basvuru, ogrenci, form, (klasor / form["dosya"]).read_bytes(), veriler[form["dosya"]])
     durum = bi.yeniden_kontrol(db, basvuru, None, "Okuma denemesi.")

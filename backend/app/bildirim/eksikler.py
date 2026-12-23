@@ -9,7 +9,6 @@ import re
 from dataclasses import dataclass, field
 from datetime import date
 
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import ayarlar, staj_sonu
@@ -20,11 +19,10 @@ from app.kontrol_listesi import SORU, donem_maddeleri   # SORU: öğrenciye ekra
 from app.ek1_bicim import tarih_bicimi_coz
 from app.kontroller import DUR, OGRENCI, etiket
 from app.metin import tr_kucuk
-from app.modeller import Basvuru, BasvuruDurumu, Izin
+from app.modeller import Basvuru, BasvuruDurumu
 from app.tarih import AY_ADLARI
 
 SORU_SATIRI = "Ekranda cevaplaman gereken bir soru var."
-IZIN_SATIRI = "Başvurun hocanın iznini bekliyor."
 EK1_YOK_SATIRI = "EK-1 yüklenmedi."
 ONAY_SATIRI = "EK-3'ü okuyup onay kutusunu işaretlemelisin."   # öğrenci ekranındaki yazı
 
@@ -32,7 +30,7 @@ ONAY_SATIRI = "EK-3'ü okuyup onay kutusunu işaretlemelisin."   # öğrenci ekr
 @dataclass
 class EksikListesi:
     satirlar: list[str] = field(default_factory=list)   # öğrencinin yapacağı işler
-    bilgi: list[str] = field(default_factory=list)      # bilgi satırları (izin bekleniyor); tek başına mesaj göndermez
+    bilgi: list[str] = field(default_factory=list)      # bilgi satırları; tek başına mesaj göndermez
     maddeler: list[int] = field(default_factory=list)   # kayıt için kontrol numaraları
 
     @property
@@ -148,19 +146,12 @@ def eksik_listesi(db: Session, basvuru: Basvuru) -> EksikListesi:
     if durum.ek1 is None:
         liste.satirlar.append(EK1_YOK_SATIRI)
 
-    izin_bekliyor = db.scalar(select(Izin.id).where(Izin.basvuru_id == basvuru.id, Izin.durum == "bekliyor")
-                              .limit(1)) is not None
     soru_eklendi = False
     for s in durum.sonuclar:
         if s.sonuc not in (OGRENCI, DUR):
             continue
         madde = maddeler.get(s.no)
         if madde is None:
-            continue
-        if s.sonuc == DUR and izin_bekliyor and s.no in (15, 18):
-            if IZIN_SATIRI not in liste.bilgi:
-                liste.bilgi.append(IZIN_SATIRI)
-            liste.maddeler.append(s.no)
             continue
         if madde.sorun_olursa == SORU:
             if not soru_eklendi:

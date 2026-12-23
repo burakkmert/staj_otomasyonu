@@ -30,17 +30,18 @@ VARSAYILAN_AYARLAR: list[tuple[str, Any, bool]] = [
     ("zorunlu_staj_sayisi", 2, True),
     ("staj_suresi_is_gunu", 20, True),
     ("donem_ici_haftalik_en_az_gun", 3, True),
-    # Başvuru dönemi
-    ("basvuru_acilis_is_gunu", 30, True),
-    ("basvuru_kapanis_is_gunu", 15, True),
+    # Başvuru dönemi: tarihler dönemin kendisinde (açılış, kapanış); sistem ilan edilen son günden
+    # sonra bu kadar gün daha açık kalır (2027: 15 Temmuz ilan, 17 Temmuz 00:00'da kapanır)
+    ("basvuru_ek_sure_gun", 1, True),
     ("donem_ici_basvuru_son_gun", 10, True),
     # Belge okuma: alanların bu yüzdesinden fazlası okunamadı ya da emin değilse belge okunamadı sayılır
     ("belge_okunamadi_esik_yuzde", 20, True),
     # Belge yükleme: en büyük dosya (MB)
     ("en_buyuk_dosya_mb", 10, True),
     ("defter_en_buyuk_mb", 50, True),           # staj defteri (yalnızca PDF)
-    # EK-1 yükleme tarihi staj başlangıcından en az bu kadar gün önce olmalı (54. kontrol)
-    ("teslim_en_az_gun_once", 20, True),
+    # EK-1 yükleme tarihi staj başlangıcından en az bu kadar gün önce olmalı (54. kontrol); değilse
+    # geç başvuru: gönderilebilir, öğrenci uyarılır, komisyona işaretli düşer
+    ("teslim_en_az_gun_once", 10, True),
     # Güncel form sürümleri (4. bölüm)
     ("form_surumleri", VARSAYILAN_FORM_SURUMLERI, True),
     # EK-2
@@ -56,7 +57,8 @@ VARSAYILAN_AYARLAR: list[tuple[str, Any, bool]] = [
     ("hatirlatma_sgk_gun_kala", 3, True),       # SGK kaydını e-Devlet'ten kontrol et
     ("hatirlatma_teslim_gun_once", 10, True),   # defter ve sicil fişi: son teslimden önce ikinci hatırlatma
     # Staj sonu
-    ("teslim_suresi_ay", 2, True),
+    # Defter ve sicil fişi: yaz stajında güz yarıyılı başlangıcından, dönem içinde bitişten bu kadar gün
+    ("teslim_suresi_gun", 30, True),
     ("vlog_en_az_dakika", 10, True),
     # Tek tuşla açılıp kapananlar
     ("staj_defteri", None, True),

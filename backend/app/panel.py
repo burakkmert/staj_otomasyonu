@@ -23,7 +23,7 @@ Kurallar:
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
 from typing import Any
 
 from sqlalchemy import func, select
@@ -39,8 +39,8 @@ from app.kontroller import ENGELLEYEN
 from app.modeller import (
     OGRENCIDE_DURUMLAR, AkademikTakvim, Basvuru, BasvuruDurumu, Donem, KontrolMaddesi, Kullanici, PanelGecmisi,
 )
-from app.takvim import bahar_butunlemesi_son_gun, takvimi_yukle
-from app.tarih import basvuru_donemi_oner, en_erken_baslangic, okunur_tarih
+from app.takvim import bahar_butunlemesi_son_gun
+from app.tarih import en_erken_baslangic, okunur_tarih
 
 # --- panelde görünen ayarlar ----------------------------------------------------------------
 
@@ -58,7 +58,8 @@ SARTLAR = [
 # (ad, etiket, birim, en küçük) — taslak 8 "Sayılar"; ilk beşi taslaktakiler
 SAYILAR = [
     ("staj_suresi_is_gunu", "Staj süresi", "iş günü", 1),
-    ("teslim_suresi_ay", "Teslim süresi", "ay", 1),
+    # yaz stajında güz yarıyılı başlangıcından, dönem içinde bitişten sayılır
+    ("teslim_suresi_gun", "Teslim süresi", "gün", 1),
     ("hatirlatma_araligi_gun", "Hatırlatma aralığı", "gün", 1),
     ("en_cok_hatirlatma", "En çok hatırlatma", "kez", 0),
     ("hatirlatma_onay_gun_kala", "Onay gelmediyse hatırlatma, staja", "gün kala", 1),
@@ -69,10 +70,9 @@ SAYILAR = [
     ("net_asgari_ucret", "Net asgari ücret", "TL", 0),
     ("zorunlu_staj_sayisi", "Zorunlu staj sayısı", "staj", 1),
     ("donem_ici_haftalik_en_az_gun", "Dönem içi stajda haftada en az", "gün", 1),
-    ("basvuru_acilis_is_gunu", "Başvuru, en erken başlangıçtan önce açılır", "iş günü", 1),
-    ("basvuru_kapanis_is_gunu", "Başvuru, en erken başlangıçtan önce kapanır", "iş günü", 1),
+    ("basvuru_ek_sure_gun", "Başvuru sistemi, ilan edilen son günden sonra", "gün daha açık", 0),
     ("donem_ici_basvuru_son_gun", "Dönem içi başvuru, her ayın en geç", "günü", 1),
-    ("teslim_en_az_gun_once", "EK-1, staj başlangıcından en az", "gün önce yüklenir", 0),
+    ("teslim_en_az_gun_once", "EK-1, staj başlangıcından en az (değilse geç başvuru)", "gün önce yüklenir", 0),
     ("ucret_alt_sinir_yuzde", "Ücret, net asgari ücretin en az", "yüzdesi", 0),
     ("vlog_en_az_dakika", "Vlog en az", "dakika", 1),
     ("en_buyuk_dosya_mb", "En büyük dosya", "MB", 1),
@@ -448,23 +448,21 @@ def geri_alma_degeri(kayit: PanelGecmisi) -> Any:
 
 
 def oneri(db: Session, donem: Donem) -> dict:
+    """Panelde dönem kutusunun altındaki bilgi: en erken staj başlangıcı ve sistemin kapandığı an.
+    Başvuru tarihleri artık hesaplanmaz; başkan ilan edilen tarihleri girer (23 Aralık 2026)."""
     butunleme = bahar_butunlemesi_son_gun(db, akademik_yil(donem.yil))
-    if butunleme is None:
-        return {"butunleme_son_gun": None, "metin": "Bütünleme tarihi girilmedi; dönem önerilemez."}
-    en_erken = en_erken_baslangic(butunleme)
-    takvim = takvimi_yukle(db)
-    if en_erken.year not in takvim.girilen_yillar:
-        return {"butunleme_son_gun": butunleme, "en_erken": en_erken,
-                "metin": f"{en_erken.year} yılının tatilleri girilmedi; dönem önerilemez."}
-    acilis, kapanis = basvuru_donemi_oner(
-        en_erken, takvim, ayarlar.deger(db, donem.id, "basvuru_acilis_is_gunu"),
-        ayarlar.deger(db, donem.id, "basvuru_kapanis_is_gunu"),
-    )
-    return {
-        "butunleme_son_gun": butunleme, "en_erken": en_erken, "acilis": acilis, "kapanis": kapanis,
-        "metin": (f"Bütünlemeye göre önerilen dönem: {okunur_tarih(acilis)} - {okunur_tarih(kapanis)}. "
-                  f"En erken staj başlangıcı {okunur_tarih(en_erken)} Pazartesi."),
-    }
+    en_erken = en_erken_baslangic(butunleme) if butunleme else None
+    parcalar = []
+    if donem.kapanis is not None:
+        ek = ayarlar.deger(db, donem.id, "basvuru_ek_sure_gun") or 0
+        kapanma = donem.kapanis + timedelta(days=ek + 1)
+        parcalar.append(f"Sistem {okunur_tarih(kapanma)} 00:00'da kapanır.")
+    if en_erken is not None:
+        parcalar.append(f"En erken staj başlangıcı {okunur_tarih(en_erken)}.")
+    else:
+        parcalar.append("Bütünleme tarihi girilmedi; en erken başlangıç hesaplanamaz.")
+    return {"butunleme_son_gun": butunleme, "en_erken": en_erken, "acilis": donem.acilis,
+            "kapanis": donem.kapanis, "metin": " ".join(parcalar)}
 
 
 def gecmis(db: Session, donem: Donem, adet: int = 50) -> list[dict]:

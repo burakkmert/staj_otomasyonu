@@ -36,7 +36,7 @@ export function belgeSorunlari(b: Basvuru, tur: BelgeTuru): Kontrol[] {
   return b.kontroller.filter((k) => k.sonuc === "ogrenci_duzeltmeli" && belgeninMi(k, tur));
 }
 
-/** Belgeyle düzeltilemeyen engeller: sabit kurallar ("durur"; ör. dönem kapalı, izin bekleniyor)
+/** Belgeyle düzeltilemeyen engeller: sabit kurallar ("durur"; ör. dönem kapalı)
  *  ve hiçbir belgeye bağlanamayan maddeler. */
 export function genelSorunlar(b: Basvuru): Kontrol[] {
   return b.kontroller.filter((k) => k.sonuc === "durur"
@@ -90,13 +90,3 @@ export function okumaSuruyor(b: Basvuru): boolean {
   return Object.values(b.belgeler).some((x) => x && (x.okuma_durumu === "sirada" || x.okuma_durumu === "okunuyor" || x.okuma_durumu === "okuma_bekliyor"));
 }
 
-export const bekleyenIzin = (b: Basvuru) => b.izinler.find((i) => i.tur === "farkli_gun" && i.durum === "bekliyor");
-export const reddedilenIzin = (b: Basvuru) =>
-  b.izinler.find((i) => i.tur === "farkli_gun" && i.durum === "reddedildi" && i.istenen_gun === b.baslangic);
-
-/** Geç başvuru (özel izin) isteği: bekleyen ve reddedilen. */
-export const bekleyenGecIzin = (b: Basvuru) => b.izinler.find((i) => i.tur === "gec_basvuru" && i.durum === "bekliyor");
-export const reddedilenGecIzin = (b: Basvuru) =>
-  !b.izinler.some((i) => i.tur === "gec_basvuru" && i.durum !== "reddedildi" && i.durum !== "iptal")
-    ? b.izinler.find((i) => i.tur === "gec_basvuru" && i.durum === "reddedildi")
-    : undefined;

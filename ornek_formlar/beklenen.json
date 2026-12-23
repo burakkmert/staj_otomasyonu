@@ -2654,11 +2654,12 @@
     {
       "dosya": "EK-1_18_izinsiz_sali_baslangici.pdf",
       "belge": "EK-1",
-      "aciklama": "6 Temmuz Salı başlangıcı, hoca izni yok.",
+      "aciklama": "6 Temmuz Salı başlangıcı; öğrenci sebebini yazmış, başvuru komisyona işaretli düşer (23 Aralık 2026: önceden hoca izni kalktı).",
       "vaka": "18",
       "grup": "hatali",
       "basvuru": {
         "ogrenci": "ogrenci17@ornek.test",
+        "baslangic_sebebi": "İşyeri 5 Temmuz'da bakım nedeniyle kapalı.",
         "kacinci_staj": 1,
         "baslangic": "2027-07-06",
         "cumartesi": false

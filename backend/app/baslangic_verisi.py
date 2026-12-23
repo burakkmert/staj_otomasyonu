@@ -6,6 +6,8 @@ Bütün kullanıcılar uydurmadır; başkan dışındakiler @ornek.test adresind
 Çalıştırma: python -m app.baslangic_verisi
 """
 
+from datetime import date
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -20,14 +22,12 @@ from app.modeller import (
     Tatil,
     TatilTuru,
 )
-from app.takvim import bahar_butunlemesi_son_gun, takvimi_yukle
 from app.takvim_verisi import (
     AKADEMIK_TAKVIM_2026_2027,
     AKADEMIK_YIL,
     TAM_TATILLER_2027,
     YARIM_GUNLER_2027,
 )
-from app.tarih import basvuru_donemi_oner, en_erken_baslangic
 from app.veritabani import OturumYap
 from app.yapilandirma import yapilandirma
 
@@ -85,12 +85,11 @@ def yukle(db: Session) -> None:
                 db.add(Tatil(tarih=tarih, tur=tur, ad=ad))
     db.flush()
 
-    # 2027 yaz dönemi. Tarihler kurala göre hesaplanır (24 Mayıs - 14 Haziran, Geçici).
+    # 2027 yaz dönemi: ilan edilen tarihler 1 Haziran - 15 Temmuz (güncel_ayarlar 3. bölüm). Sistem
+    # "basvuru_ek_sure_gun" ayarı kadar gün daha açık kalır. Başkan panelden değiştirebilir.
     donem = db.scalar(select(Donem).where(Donem.yil == 2027, Donem.staj_turu == StajTuru.yaz))
     if donem is None:
-        en_erken = en_erken_baslangic(bahar_butunlemesi_son_gun(db, AKADEMIK_YIL))
-        acilis, kapanis = basvuru_donemi_oner(en_erken, takvimi_yukle(db))
-        donem = Donem(yil=2027, staj_turu=StajTuru.yaz, acilis=acilis, kapanis=kapanis)
+        donem = Donem(yil=2027, staj_turu=StajTuru.yaz, acilis=date(2027, 6, 1), kapanis=date(2027, 7, 15))
         db.add(donem)
         db.flush()
     ayarlar.varsayilanlari_yaz(db, donem)

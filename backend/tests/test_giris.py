@@ -162,7 +162,7 @@ def test_baskan_yonetim_sayfasina_girer(istemci, sabit_kod):
     assert cevap.json()["rol"] == "baskan"
     donemler = istemci.get("/api/yonetim/donemler")
     assert donemler.status_code == 200
-    assert donemler.json()[0]["acilis"] == "2027-05-24"
+    assert donemler.json()[0]["acilis"] == "2027-06-01"
 
 
 def test_cikis_cerezi_siler(istemci, sabit_kod):

@@ -22,7 +22,7 @@ kullanıldı. Her hatalı formda tek hata vardır; böylece neyin kaçtığı g�
 | **Tarih hatası (4)** | | |
 | EK-1_05 | Bitiş 30 Temmuz yazılmış | 17 numaralı kontrol, doğrusu 2 Ağustos |
 | EK-1_17 | Formda 28 Haziran, başvuruda 5 Temmuz | 14 numaralı kontrol |
-| EK-1_18 | 6 Temmuz Salı, izin yok | 15 numaralı kontrol |
+| EK-1_18 | 6 Temmuz Salı, sebep yazılmış | 15 numaralı kontrol (komisyona işaretli düşer) |
 | EK-1A_19 | Haftada iki gün işaretli | 21 numaralı kontrol (şimdilik yalnızca okuma denemesinde) |
 | **İmza (2)** | | |
 | EK-1_06 | İmza var, kaşe yok | 24 numaralı kontrol |

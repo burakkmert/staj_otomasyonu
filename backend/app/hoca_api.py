@@ -1,13 +1,14 @@
-"""Hoca uç noktaları: başvuru listesi, başvuru inceleme, karar ve izin istekleri.
+"""Hoca uç noktaları: başvuru listesi, başvuru inceleme, karar ve geç başvuru istisnası.
 
 Ekranlar (docs/taslaklar): 5 başvurular, 6 başvuru inceleme. Sayfalar frontend/src/sayfalar/hoca.
 
 Kim ne yapar (18 Aralık 2026 kararı):
-- Komisyon başkanı: her şeyi görür, belgeyi açar, onaylar, düzeltme ister, reddeder, izin verir.
+- Komisyon başkanı: her şeyi görür, belgeyi açar, onaylar, düzeltme ister, reddeder, geç başvuruya
+  istisna tanır (öğrenci istisnayı görmez).
 - Danışman ve staj bürosu: listeyi ve okunan bilgileri salt okunur görür; belge açamaz, karar veremez.
 - Öğrenci: bu uçların hiçbirine giremez (403).
 
-Her karar ve izin cevabı işlem kaydına kim, ne zaman, neden bilgisiyle yazılır.
+Her karar ve istisna işlem kaydına kim, ne zaman, neden bilgisiyle yazılır.
 """
 
 from datetime import date
@@ -31,11 +32,11 @@ from app.modeller import (
     Bildirim,
     Donem,
     IslemKaydi,
-    Izin,
     KontrolSonucuKaydi,
     Kullanici,
     Rol,
 )
+from app.tarih import sgk_son_gun
 from app.veritabani import db_oturumu
 
 router = APIRouter(prefix="/api/hoca")
@@ -59,8 +60,6 @@ SEKMELER = {
 }
 SEKME_ADLARI = {"bekleyen": "Bekleyen", "ogrencide": "Öğrencide", "onaylanan": "Onaylanan",
                 "staj_sonu": "Staj sonu", "reddedilen": "Reddedilen"}
-
-IZIN_TURLERI = {"farkli_gun": "Pazartesi dışı başlangıç", "gec_basvuru": "Geç başvuru (özel izin)"}
 
 KARARLAR = {
     "onayla": (BasvuruDurumu.onaylandi, "Başvuru onaylandı."),
@@ -97,19 +96,22 @@ def _duzeltilen_alanlar(basvuru: Basvuru) -> list[str]:
     return cikti
 
 
-def _liste_satiri(db: Session, basvuru: Basvuru, bekleyen_izinler: list[Izin], baskan: bool) -> dict:
+def _liste_satiri(db: Session, basvuru: Basvuru, baskan: bool) -> dict:
     sonuclar = db.scalars(select(KontrolSonucuKaydi).where(
         KontrolSonucuKaydi.basvuru_id == basvuru.id, KontrolSonucuKaydi.sonuc == "hocaya_duser",
     ).order_by(KontrolSonucuKaydi.madde_no)).all()
     if not baskan:          # sicil fişi gizlidir
         sonuclar = [s for s in sonuclar if s.madde_no not in staj_sonu.SICIL_MADDELERI]
     dikkat = [f"{a} bilgisini öğrenci düzeltti" for a in _duzeltilen_alanlar(basvuru)]
-    dikkat += [s.mesaj for s in sonuclar if s.dikkat and s.mesaj]
-    dikkat += [f"İzin bekliyor: {IZIN_TURLERI.get(i.tur, i.tur).lower()}" for i in bekleyen_izinler]
+    istisna = basvuru.gec_istisna_zamani is not None
+    # Geç başvuruya istisna tanındıysa 54. maddenin uyarısı işaret sayılmaz
+    dikkat += [s.mesaj for s in sonuclar if s.dikkat and s.mesaj and not (istisna and s.madde_no == 54)]
     hatirlatma = hocaya_dustu_mu(db, basvuru)
     if hatirlatma:
         dikkat.append(hatirlatma)
     rutin = [s.mesaj for s in sonuclar if not s.dikkat and s.mesaj]
+    if istisna:
+        rutin.append("Geç başvuru: komisyon istisna tanıdı.")
     ogrenci = basvuru.ogrenci
     return {
         "id": basvuru.id,
@@ -117,6 +119,7 @@ def _liste_satiri(db: Session, basvuru: Basvuru, bekleyen_izinler: list[Izin], b
         "donem": {"id": basvuru.donem_id, "yil": basvuru.donem.yil, "staj_turu": basvuru.donem.staj_turu.value},
         "kacinci_staj": basvuru.kacinci_staj,
         "baslangic": basvuru.baslangic, "bitis": basvuru.bitis, "cumartesi": basvuru.cumartesi,
+        "sgk_son_gun": sgk_son_gun(basvuru.baslangic),
         "isyeri": _okunan(basvuru, "EK-1", "isyeri_adi"),
         "durum": basvuru.durum, "durum_metni": bi.DURUM_METINLERI[basvuru.durum],
         "gonderim_zamani": basvuru.gonderim_zamani,
@@ -147,11 +150,7 @@ def basvurular(
     sayilar = {s: sum(BasvuruDurumu(b.durum) in d for b in hepsi) for s, d in SEKMELER.items()}
     secili = hepsi if sekme == "hepsi" else [b for b in hepsi if BasvuruDurumu(b.durum) in SEKMELER[sekme]]
 
-    bekleyen = db.scalars(select(Izin).where(Izin.durum == "bekliyor")).all()
-    izin_basvuruya: dict[int, list[Izin]] = {}
-    for i in bekleyen:
-        izin_basvuruya.setdefault(i.basvuru_id, []).append(i)
-    satirlar = [_liste_satiri(db, b, izin_basvuruya.get(b.id, []), kullanici.rol == Rol.baskan) for b in secili]
+    satirlar = [_liste_satiri(db, b, kullanici.rol == Rol.baskan) for b in secili]
     # İşaretliler üstte; sonra gönderim sırası (önce gönderen önce)
     satirlar.sort(key=lambda s: (
         not s["isaretli"],
@@ -172,7 +171,7 @@ def _gecmis(db: Session, basvuru: Basvuru) -> list[dict]:
     """Durum geçişleri ve kararlar: kim, ne zaman, neden."""
     kayitlar = db.execute(
         select(IslemKaydi, Kullanici).outerjoin(Kullanici, Kullanici.id == IslemKaydi.kullanici_id)
-        .where(IslemKaydi.basvuru_id == basvuru.id, IslemKaydi.islem.in_(("durum", "izin_cevap")))
+        .where(IslemKaydi.basvuru_id == basvuru.id, IslemKaydi.islem.in_(("durum", "gec_istisna")))
         .order_by(IslemKaydi.zaman, IslemKaydi.id)
     ).all()
     return [{
@@ -209,8 +208,9 @@ def basvuru_incele(basvuru_id: int, kullanici: Kullanici = Depends(HOCA),
         "denetim_raporu": denetim_raporu.basvuru_raporu(db, basvuru),
         "belge_acabilir": baskan,
         "karar_verebilir": baskan and basvuru.durum == BasvuruDurumu.komisyonda.value,
-        "izinler": [_izin_bilgisi(db, i) for i in db.scalars(
-            select(Izin).where(Izin.basvuru_id == basvuru.id).order_by(Izin.id))],
+        "sgk_son_gun": sgk_son_gun(basvuru.baslangic),
+        "gec_istisna": _istisna_bilgisi(db, basvuru),
+        "istisna_taninabilir": baskan and detay["gec_basvuru"] and basvuru.gec_istisna_zamani is None,
         "bildirimler": _bildirimler(db, basvuru),
     }
 
@@ -313,62 +313,35 @@ async def sicil_fisi(basvuru_id: int, dosya: UploadFile = File(...), kullanici: 
     return basvuru_incele(basvuru_id, kullanici, db)
 
 
-# --- izin istekleri ------------------------------------------------------------------
+# --- geç başvuru istisnası --------------------------------------------------------------
 
 
-def _izin_bilgisi(db: Session, izin: Izin) -> dict:
-    basvuru = db.get(Basvuru, izin.basvuru_id) if izin.basvuru_id else None
-    ogrenci = db.get(Kullanici, izin.ogrenci_id)
-    cevaplayan = db.get(Kullanici, izin.cevaplayan_id) if izin.cevaplayan_id else None
-    return {
-        "id": izin.id, "tur": izin.tur, "tur_metni": IZIN_TURLERI.get(izin.tur, izin.tur),
-        "durum": izin.durum, "istenen_gun": izin.istenen_gun, "aciklama": izin.aciklama,
-        "olusturma": izin.olusturma, "cevap_notu": izin.cevap_notu, "cevap_zamani": izin.cevap_zamani,
-        "cevaplayan": None if cevaplayan is None else (cevaplayan.ad_soyad or cevaplayan.eposta),
-        "ogrenci": {"ad_soyad": ogrenci.ad_soyad, "ogrenci_no": ogrenci.ogrenci_no},
-        "basvuru": None if basvuru is None else {
-            "id": basvuru.id, "baslangic": basvuru.baslangic, "bitis": basvuru.bitis,
-            "durum_metni": bi.DURUM_METINLERI[basvuru.durum],
-        },
-    }
+def _istisna_bilgisi(db: Session, basvuru: Basvuru) -> dict | None:
+    if basvuru.gec_istisna_zamani is None:
+        return None
+    veren = db.get(Kullanici, basvuru.gec_istisna_veren_id) if basvuru.gec_istisna_veren_id else None
+    return {"zaman": basvuru.gec_istisna_zamani, "not": basvuru.gec_istisna_notu,
+            "veren": None if veren is None else (veren.ad_soyad or veren.eposta)}
 
 
-@router.get("/izinler")
-def izinler(durum: str = "bekliyor", _: Kullanici = Depends(HOCA), db: Session = Depends(db_oturumu)) -> list[dict]:
-    sorgu = select(Izin).order_by(Izin.olusturma, Izin.id)
-    if durum != "hepsi":
-        sorgu = sorgu.where(Izin.durum == durum)
-    return [_izin_bilgisi(db, i) for i in db.scalars(sorgu)]
-
-
-class IzinCevabi(BaseModel):
-    karar: str
+class IstisnaIstegi(BaseModel):
     not_: str | None = Field(default=None, max_length=1000, alias="not")
 
 
-@router.post("/izinler/{izin_id}/cevap")
-def izin_cevapla(izin_id: int, istek: IzinCevabi, kullanici: Kullanici = Depends(BASKAN),
-                 db: Session = Depends(db_oturumu)) -> dict:
-    """İzni kabul eder ya da reddeder; başvurunun kontrolleri yeniden çalışır ve öğrencinin
-    ekranındaki "izin bekleniyor" buna göre değişir."""
-    if istek.karar not in ("onayla", "reddet"):
-        raise HTTPException(422, "Karar onayla ya da reddet olmalı.")
-    izin = db.get(Izin, izin_id)
-    if izin is None:
-        raise HTTPException(404, "İzin isteği bulunamadı.")
-    if izin.durum != "bekliyor":
-        raise HTTPException(409, "Bu izin isteği zaten cevaplandı ya da öğrenci tarafından değiştirildi.")
-    izin.durum = "onaylandi" if istek.karar == "onayla" else "reddedildi"
-    izin.cevaplayan_id = kullanici.id
-    izin.cevap_zamani = saat.simdi()
-    izin.cevap_notu = (istek.not_ or "").strip() or None
-    neden = f"{IZIN_TURLERI.get(izin.tur, izin.tur)}: {'izin verildi' if izin.durum == 'onaylandi' else 'reddedildi'}."
-    if izin.cevap_notu:
-        neden += f" Not: {izin.cevap_notu}"
-    bi.islem_yaz(db, "izin_cevap", kullanici_id=kullanici.id, basvuru_id=izin.basvuru_id, eski="bekliyor",
-                 yeni=izin.durum, neden=neden, ayrinti={"izin_id": izin.id, "tur": izin.tur})
-    db.flush()
-    if izin.basvuru_id:
-        bi.yeniden_kontrol(db, db.get(Basvuru, izin.basvuru_id), kullanici.id, neden)
+@router.post("/basvurular/{basvuru_id}/gec-istisna")
+def gec_istisna(basvuru_id: int, istek: IstisnaIstegi, kullanici: Kullanici = Depends(BASKAN),
+                db: Session = Depends(db_oturumu)) -> dict:
+    """Geç başvuruya (EK-1 staj başlangıcından 10 günden az önce yüklendi) istisna tanır.
+    Öğrenci bunu görmez; listede başvurunun işareti kalkar. İşlem kaydına yazılır."""
+    basvuru = _hoca_basvurusu(db, basvuru_id)
+    if not bi.gec_basvuru(db, basvuru):
+        raise HTTPException(409, "Bu başvuru geç başvuru değil; istisnaya gerek yok.")
+    if basvuru.gec_istisna_zamani is not None:
+        raise HTTPException(409, "Bu başvuruya zaten istisna tanındı.")
+    basvuru.gec_istisna_zamani = saat.simdi()
+    basvuru.gec_istisna_veren_id = kullanici.id
+    basvuru.gec_istisna_notu = (istek.not_ or "").strip() or None
+    neden = "Geç başvuruya istisna tanındı." + (f" Not: {basvuru.gec_istisna_notu}" if basvuru.gec_istisna_notu else "")
+    bi.islem_yaz(db, "gec_istisna", kullanici_id=kullanici.id, basvuru_id=basvuru.id, yeni="istisna", neden=neden)
     db.commit()
-    return _izin_bilgisi(db, izin)
+    return basvuru_incele(basvuru_id, kullanici, db)

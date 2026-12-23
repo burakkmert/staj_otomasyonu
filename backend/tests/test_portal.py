@@ -30,13 +30,13 @@ def test_portal_girissiz_acilir(istemci):
     veri = istemci.get("/api/portal").json()
     assert veri["duyurular"] == []
     assert veri["donem"]["yil"] == 2027
-    assert veri["donem"]["acilis"] == "2027-05-24" and veri["donem"]["kapanis"] == "2027-06-14"
+    assert veri["donem"]["acilis"] == "2027-06-01" and veri["donem"]["kapanis"] == "2027-07-15"
     assert veri["donem"]["acik"] is True                           # bugün 1 Haziran 2027
     assert veri["donem"]["en_erken_baslangic"] == "2027-07-05"
     assert [f["tur"] for f in veri["formlar"]] == ["EK-1", "EK-1A", "EK-2"]
     ek1 = veri["formlar"][0]
     assert ek1["dokuman_no"] == "KDYS.FR.0296" and ek1["revizyon_no"] == "01"
-    assert veri["sayilar"]["staj_suresi_is_gunu"] == 20 and veri["sayilar"]["teslim_suresi_ay"] == 2
+    assert veri["sayilar"]["staj_suresi_is_gunu"] == 20 and veri["sayilar"]["teslim_suresi_gun"] == 30
     assert veri["sartlar"] == {"ek2": True, "staj_defteri": True, "vlog": True, "banka_dekontu": True,
                                "sicil_fisi": True}
 

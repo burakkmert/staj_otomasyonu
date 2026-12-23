@@ -25,7 +25,8 @@ test.describe("01: hatasız, ücretsiz staj (telefon genişliğinde)", () => {
 
     await page.getByRole("link", { name: "Ana sayfaya dön" }).click();
     await expect(page.getByRole("heading", { name: "Belgelerin tamam" })).toBeVisible();
-    await expect(page.getByText("2 Ekim 2027 Cumartesi")).toBeVisible();   // defter ve vlog son günü
+    // Yaz stajında son teslim güz yarıyılından sayılır; 2027-2028 güz tarihi girilmediği için yazmaz
+    await expect(page.getByText("Defter ve vlog için son gün")).toHaveCount(0);
     await page.getByRole("link", { name: "EK-3'ü kontrol et" }).click();
 
     await expect(page.getByRole("heading", { name: "EK-3 öğrenci bilgileri" })).toBeVisible();
@@ -195,7 +196,7 @@ test.describe("portal ve chatbot (telefon genişliğinde)", () => {
   test("ana sayfa ve 17 adım girişsiz açılıyor", async ({ page }) => {
     await page.goto("/");
     await expect(page.getByRole("heading", { name: "Staj Portalı" })).toBeVisible();
-    await expect(page.getByText("24 Mayıs 2027 – 14 Haziran 2027")).toBeVisible();
+    await expect(page.getByText("1 Haziran 2027 – 15 Temmuz 2027")).toBeVisible();
     await expect(page.getByText("Şu an duyuru yok.")).toBeVisible();
     for (const tur of ["EK-1", "EK-1A", "EK-2"]) {
       await expect(page.getByRole("link", { name: `${tur} formunu indir` })).toHaveAttribute("href", `/api/portal/formlar/${tur}`);
@@ -283,20 +284,20 @@ test.describe("komisyon başkanı", () => {
     await page.getByRole("link", { name: "Yönetim paneli" }).click();
     await expect(page.getByRole("heading", { name: "Yönetim paneli" })).toBeVisible();
     const kutu = page.getByRole("textbox", { name: /^Teslim süresi/ });
-    await expect(kutu).toHaveValue("2");
-    await kutu.fill("3");
+    await expect(kutu).toHaveValue("30");
+    await kutu.fill("45");
     await kutu.press("Enter");
     const cubuk = page.getByRole("region", { name: "Kaydedilmemiş değişiklik" });
-    await expect(cubuk.getByText("Teslim süresi: 2 ay → 3 ay")).toBeVisible();
+    await expect(cubuk.getByText("Teslim süresi: 30 gün → 45 gün")).toBeVisible();
     await expect(cubuk.getByText(/başvurunun durumu değişmez/)).toBeVisible();
     await cubuk.getByRole("button", { name: "Kaydet" }).click();
     await expect(page.getByText("Teslim süresi kaydedildi.")).toBeVisible();
 
     const satir = page.getByRole("region", { name: "Son değişiklikler" }).getByRole("row", { name: /Teslim süresi/ });
-    await expect(satir.getByRole("cell", { name: "2 ay" })).toBeVisible();
-    await expect(satir.getByRole("cell", { name: "3 ay" })).toBeVisible();
+    await expect(satir.getByRole("cell", { name: "30 gün" })).toBeVisible();
+    await expect(satir.getByRole("cell", { name: "45 gün" })).toBeVisible();
     await expect(satir.getByText("Komisyon Başkanı (deneme)")).toBeVisible();
-    await expect(page.getByRole("textbox", { name: /^Teslim süresi/ })).toHaveValue("3");
+    await expect(page.getByRole("textbox", { name: /^Teslim süresi/ })).toHaveValue("45");
   });
 
   test("hocaya düşen soruyu cevaplayıp kaynak yapıyor; cevap sonraki soruda kaynak oluyor", async ({ browser }) => {
@@ -339,9 +340,9 @@ test.describe("komisyon başkanı", () => {
     const misafir = await browser.newPage();
     await misafir.goto("/");
     await expect(misafir.getByRole("heading", { name: "Staj defteri teslim yeri" })).toBeVisible();
-    // Panelde teslim süresi 3 ay yapılmıştı; staj süreci sayfası ayardan okur
+    // Panelde teslim süresi 45 gün yapılmıştı; staj süreci sayfası ayardan okur
     await misafir.goto("/staj-sureci");
-    await expect(misafir.getByText("Bitişten sonra 3 ay içinde defterini yükle.")).toBeVisible();
+    await expect(misafir.getByText(/Defterini 45 gün içinde yükle/)).toBeVisible();
     await misafir.close();
 
     // Kapatılan duyuru ana sayfadan kalkar
@@ -444,4 +445,40 @@ test("Telegram: bağlanınca mesaj Telegram'dan gider, bot engellenince bağlant
   await expect(iletisim.getByText("Telegram bağlantın kalktı")).toBeVisible();
   await expect(iletisim.getByRole("button", { name: "Telegram'dan bildirim al" })).toBeVisible();
   await yatayKaydirmaYok(page);
+});
+
+test.describe("geç başvuru ve pazartesi dışı başlangıç", () => {
+  test.afterAll(async ({ request }) => {
+    await bugunuAyarla(request, "2027-06-01");
+  });
+
+  test("10 günden az kala öğrenci uyarılır; pazartesi dışı günde sebep istenir", async ({ page, request }) => {
+    await bugunuAyarla(request, "2027-06-28");
+    await girisYap(page, "ogrenci10@ornek.test");
+    await page.getByRole("link", { name: "Yeni başvuru" }).click();
+    await page.getByRole("button", { name: "5 Temmuz", exact: true }).click();
+    await expect(page.getByText("Stajın son günü")).toBeVisible();
+    const uyari = page.getByText("Stajınız geçersiz sayılabilir", { exact: true });
+    await expect(uyari).toBeVisible();
+    await page.getByRole("button", { name: "19 Temmuz", exact: true }).click();
+    await expect(page.getByText("Stajın son günü")).toBeVisible();
+    await expect(uyari).toHaveCount(0);
+
+    // Pazartesi dışı gün: önceden izin yok, sebep zorunlu
+    await page.getByRole("button", { name: "Başka bir gün seç" }).click();
+    await page.getByLabel("İstediğin başlangıç günü").fill("2027-07-06");
+    await expect(page.getByText("Staj pazartesi başlamıyor", { exact: true })).toBeVisible();
+    await expect(uyari).toBeVisible();
+    await yatayKaydirmaYok(page);
+    await page.getByRole("button", { name: "Günleri kaydet" }).click();
+    await expect(page.getByText("Kaydedilemedi")).toBeVisible();     // sebepsiz kaydedilmez
+    await page.getByLabel("Pazartesi başlamama sebebi (zorunlu)").fill("İşyeri pazartesi kapalı.");
+    await page.getByRole("button", { name: "Günleri kaydet" }).click();
+    await expect(page).toHaveURL(/\/basvurum\/belgeler$/);
+
+    await page.goto("/basvurum");
+    await expect(page.getByText("Stajınız geçersiz sayılabilir", { exact: true })).toBeVisible();
+    await expect(page.getByText("Pazartesi dışı", { exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: /izin iste/i })).toHaveCount(0);
+  });
 });

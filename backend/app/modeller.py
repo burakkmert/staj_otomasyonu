@@ -253,9 +253,15 @@ class Basvuru(Taban):
     # Staj sonu (app.staj_sonu): sicil fişi zarfının başkana elden verildiği gün, öğrencinin vlog bağlantısı
     zarf_teslim: Mapped[date | None] = mapped_column(Date)
     vlog_baglantisi: Mapped[str | None] = mapped_column(String(500))
+    # Pazartesi dışı başlangıçta öğrencinin yazdığı sebep (15. madde; kararı komisyon verir)
+    baslangic_sebebi: Mapped[str | None] = mapped_column(Text)
+    # Geç başvuruya (54. madde, 10 gün kuralı) başkanın tanıdığı istisna; öğrenci görmez
+    gec_istisna_zamani: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    gec_istisna_veren_id: Mapped[int | None] = mapped_column(ForeignKey("kullanicilar.id"))
+    gec_istisna_notu: Mapped[str | None] = mapped_column(Text)
 
     donem: Mapped[Donem] = relationship()
-    ogrenci: Mapped[Kullanici] = relationship()
+    ogrenci: Mapped[Kullanici] = relationship(foreign_keys=[ogrenci_id])
     belgeler: Mapped[list[Belge]] = relationship(back_populates="basvuru", order_by="Belge.id")
 
 
