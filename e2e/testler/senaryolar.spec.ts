@@ -536,6 +536,16 @@ test.describe("komisyon başkanı", () => {
     await ikinci.close();
   });
 
+  test("panelden test e-postası gönderiyor; e-posta posta kutusuna düşüyor", async ({ request }) => {
+    await page.getByRole("link", { name: "Yönetim paneli" }).click();
+    const bolum = page.getByRole("region", { name: "E-posta ayarlarını dene" });
+    await bolum.getByRole("button", { name: "Test e-postası gönder" }).click();
+    await expect(bolum.getByText("Deneme e-postası gönderildi.")).toBeVisible();
+    await expect(bolum.getByText(/Alıcı: baskan@ornek.test · Yöntem: SMTP mailpit-e2e:1025/)).toBeVisible();
+    await expect.poll(async () => (await postalar(request, "baskan@ornek.test")).map((p) => p.konu))
+      .toContain("Staj Yönetim Sistemi: deneme e-postası");
+  });
+
   test("başkan düzeltme isteyince öğrenciye gerekçeyle mesaj gider, incelemede görünür", async ({ request }) => {
     const gerekce = "İşyeri adresini posta koduyla birlikte yaz.";
     await page.goto("/hoca/basvurular");
@@ -601,7 +611,11 @@ test("Telegram: bağlanınca mesaj Telegram'dan gider, bot engellenince bağlant
   const OGRENCI = "ogrenci8@ornek.test";
   const SOHBET = 7000000008;
   await girisYap(page, OGRENCI);
-  const iletisim = page.getByRole("region", { name: "İletişim" });
+  // Bildirim ayarları menüdeki "Bildirimler" sayfasında
+  await page.getByRole("region", { name: "İletişim" }).getByRole("link", { name: /Bildirim ayarları/ }).click();
+  await expect(page.getByRole("heading", { name: "Bildirimler", level: 1 })).toBeVisible();
+  await expect(page.getByText(`Bütün mesajlar ${OGRENCI} adresine gönderilir.`)).toBeVisible();
+  const iletisim = page.getByRole("region", { name: "Telegram" });
   await iletisim.getByRole("button", { name: "Telegram'dan bildirim al" }).click();
   const adres = await iletisim.getByRole("link", { name: "buradan aç" }).getAttribute("href");
   await yatayKaydirmaYok(page);
@@ -614,6 +628,7 @@ test("Telegram: bağlanınca mesaj Telegram'dan gider, bot engellenince bağlant
   const oturum = await page.context().cookies();
 
   // Eksikle çıkınca mesaj Telegram'dan gider, e-posta gitmez
+  await page.getByRole("link", { name: "Başvurum" }).click();
   await gunleriSec(page, "26 Temmuz", false);
   await formuIndir(page, "EK-1_04_dogum_tarihi_bos.pdf");
   await page.reload();
@@ -628,7 +643,7 @@ test("Telegram: bağlanınca mesaj Telegram'dan gider, bot engellenince bağlant
   // Öğrenci botu engeller: bağlantı kalkar, ekran yeniden bağlamayı önerir
   await telegramaYaz(request, SOHBET, { engelle: true });
   await page.context().addCookies(oturum);
-  await page.goto("/basvurum");
+  await page.goto("/bildirimler");
   await expect(iletisim.getByText("Telegram bağlantınız kalktı")).toBeVisible();
   await expect(iletisim.getByRole("button", { name: "Telegram'dan bildirim al" })).toBeVisible();
   await yatayKaydirmaYok(page);

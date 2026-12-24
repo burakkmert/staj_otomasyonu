@@ -99,9 +99,7 @@ class Kullanici(Taban):
     rol: Mapped[Rol] = mapped_column(Enum(Rol, name="rol"))
     ogrenci_no: Mapped[str | None] = mapped_column(String(20))
     telefon: Mapped[str | None] = mapped_column(String(20))
-    # Eski WhatsApp izni; kanal Telegram olunca kullanılmaz oldu (19 Aralık 2026)
-    whatsapp_izni: Mapped[bool] = mapped_column(Boolean, default=False)
-    # Bağlı Telegram sohbeti (bir sohbet tek öğrenciye). Bot engellenince boşalır ve koptu işaretlenir.
+    # Bağlı Telegram sohbeti (bir sohbet tek kullanıcıya; öğrenci ya da komisyon üyesi). Bot engellenince boşalır ve koptu işaretlenir.
     telegram_chat_id: Mapped[int | None] = mapped_column(BigInteger, unique=True)
     telegram_koptu: Mapped[bool] = mapped_column(Boolean, default=False)
     olusturma: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
@@ -536,6 +534,20 @@ class SohbetSorusu(Taban):
     onayli_soru: Mapped["SohbetSorusu | None"] = relationship(remote_side=[id], foreign_keys=[onayli_soru_id])
 
 
+class PushAboneligi(Taban):
+    """Bu cihazda bildirim (web push): tarayıcının bildirim servisindeki aboneliği. Bir kullanıcının
+    birden çok cihazı olabilir; servis "artık yok" derse kayıt silinir (app.bildirim.push)."""
+
+    __tablename__ = "push_abonelikleri"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    kullanici_id: Mapped[int] = mapped_column(ForeignKey("kullanicilar.id", ondelete="CASCADE"), index=True)
+    endpoint: Mapped[str] = mapped_column(String(1000), unique=True)
+    p256dh: Mapped[str] = mapped_column(String(200))
+    auth: Mapped[str] = mapped_column(String(100))
+    olusturma: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 class KaynakBelge(Taban):
     """Soru-cevabın kaynağı olarak komisyonun yüklediği belge (yönerge, el kitabı...). Dosya veri/ altında;
     metni çıkarılıp kaynak parçalarına bölünür."""
@@ -596,7 +608,7 @@ class Bildirim(Taban):
     basvuru_id: Mapped[int | None] = mapped_column(ForeignKey("basvurular.id", ondelete="CASCADE"), index=True)
     tur: Mapped[str] = mapped_column(String(40))
     anahtar: Mapped[str] = mapped_column(String(150), unique=True)
-    kanal: Mapped[str] = mapped_column(String(20))            # telegram ya da eposta (eskilerde whatsapp)
+    kanal: Mapped[str] = mapped_column(String(20))            # telegram ya da eposta (çok eski kayıtlarda whatsapp)
     konu: Mapped[str] = mapped_column(String(200))
     metin: Mapped[str] = mapped_column(Text)
     durum: Mapped[str] = mapped_column(String(20), default="bekliyor")   # bekliyor, gonderildi, hata

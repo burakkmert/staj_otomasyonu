@@ -251,6 +251,18 @@ export const telegramKodu = () =>
 
 export const telegramKaldir = () => istek<Kullanici>("/api/ben/telegram", undefined, "DELETE");
 
+// --- bu cihazda bildirim (web push) ---
+export type PushDurumu = { acik: boolean; genel_anahtar: string | null; abonelik: number };
+export const pushDurumu = () => al<PushDurumu>("/api/ben/push");
+export const pushAboneOl = (a: { endpoint: string; p256dh: string; auth: string }) =>
+  istek<PushDurumu>("/api/ben/push", a);
+export const pushAboneligiKaldir = (endpoint: string) => istek<PushDurumu>("/api/ben/push/kaldir", { endpoint });
+export const pushDene = () => istek<{ gonderilen: number }>("/api/ben/push/dene");
+
+// --- e-posta ayarlarını deneme (başkan) ---
+export type EpostaDenemesi = { gonderildi: boolean; alici: string; yontem: string; mesaj: string };
+export const testEpostasi = () => istek<EpostaDenemesi>("/api/yonetim/test-eposta");
+
 // --- başvuru ---
 
 export const basvuruDonemi = () => al<Donem>("/api/basvuru-donemi");
@@ -469,7 +481,7 @@ export type GidenBildirim = {
   id: number;
   tur: string;
   tur_metni: string;
-  kanal: "eposta" | "telegram" | "whatsapp";
+  kanal: "eposta" | "telegram";
   kanal_metni: string;
   durum: "bekliyor" | "gonderildi" | "hata";
   durum_metni: string;

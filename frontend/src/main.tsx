@@ -12,6 +12,7 @@ import { Giris, IlkGiris } from "./sayfalar/Giris";
 import { HocaBasvurular } from "./sayfalar/hoca/Basvurular";
 import { Inceleme } from "./sayfalar/hoca/Inceleme";
 import { HocaSorular } from "./sayfalar/hoca/Sorular";
+import { Bildirimler } from "./sayfalar/Bildirimler";
 import { TopluIslem } from "./sayfalar/hoca/TopluIslem";
 import { YonetimPaneli } from "./sayfalar/hoca/YonetimPaneli";
 import { Portal } from "./sayfalar/Portal";
@@ -25,16 +26,17 @@ import { ADRESLER, git, HERKESE_ACIK, incelemeNo, useAdres } from "./yonlendirme
 import "./tema.css";
 import "./stil.css";
 
-const OGRENCI_SAYFALARI: string[] = [ADRESLER.anaSayfa, ADRESLER.gunler, ADRESLER.formlar, ADRESLER.belgeler, ADRESLER.ek3, ADRESLER.sonuc,];
+const OGRENCI_SAYFALARI: string[] = [ADRESLER.anaSayfa, ADRESLER.gunler, ADRESLER.formlar, ADRESLER.belgeler, ADRESLER.ek3, ADRESLER.sonuc,
+  ADRESLER.bildirimler];
 
 const hocaSayfasi = (adres: string) =>
   adres === ADRESLER.hocaBasvurular || incelemeNo(adres) !== null || adres === ADRESLER.topluIslem || adres === ADRESLER.yonetim
-  || adres === ADRESLER.hocaSorular;
+  || adres === ADRESLER.hocaSorular || adres === ADRESLER.bildirimler;
 const hocaMi = (k: Kullanici) => HOCA_ROLLERI.includes(k.rol);
 
 /** Hoca sayfasını bu rol açabilir mi? Toplu işlem başkan ve büroda, yönetim paneli yalnızca başkanda. */
 function hocaAcabilir(k: Kullanici, adres: string): boolean {
-  const oge = MENU.find((o) => o.adres === adres);
+  const oge = MENU.find((o) => o.adres === adres && (o.kimin === "hoca" || o.kimin === "baskan"));
   return hocaSayfasi(adres) && (!oge || hocaOgesiAcik(oge, k.rol));
 }
 
@@ -147,6 +149,7 @@ function Uygulama() {
           : adres === ADRESLER.topluIslem ? <TopluIslem kullanici={kullanici} />
           : adres === ADRESLER.yonetim ? <YonetimPaneli />
           : adres === ADRESLER.hocaSorular ? <HocaSorular />
+          : adres === ADRESLER.bildirimler ? <Bildirimler kullanici={kullanici} degisti={setKullanici} />
           : <HocaBasvurular kullanici={kullanici} />}
       </Cerceve>
     );
@@ -167,6 +170,7 @@ function Uygulama() {
   else if (adres === ADRESLER.belgeler) sayfa = <Belgeler />;
   else if (adres === ADRESLER.ek3) sayfa = <Ek3Onayi />;
   else if (adres === ADRESLER.sonuc) sayfa = <Sonuc />;
+  else if (adres === ADRESLER.bildirimler) sayfa = <Bildirimler kullanici={kullanici} degisti={setKullanici} />;
   else sayfa = <AnaSayfa kullanici={kullanici} kullaniciDegisti={setKullanici} />;
 
   return (

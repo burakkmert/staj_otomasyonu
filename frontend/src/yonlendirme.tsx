@@ -18,6 +18,7 @@ export const ADRESLER = {
   topluIslem: "/hoca/toplu-islem",
   yonetim: "/hoca/yonetim",
   hocaSorular: "/hoca/sorular",
+  bildirimler: "/bildirimler",
 } as const;
 
 /** Hoca inceleme ekranının adresi: /hoca/basvurular/12 */

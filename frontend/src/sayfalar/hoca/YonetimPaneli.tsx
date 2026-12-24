@@ -9,6 +9,7 @@ import {
 import { gunSaat } from "../../bicim";
 import { Kutu, Rozet, SayfaBasi, Yukleniyor } from "../../ortak";
 import { Duyurular } from "./Duyurular";
+import { EpostaDenemesi } from "./EpostaDenemesi";
 
 const TURLER: Record<string, string> = { yaz: "yaz", donem_ici: "dönem içi" };
 
@@ -396,6 +397,8 @@ export function YonetimPaneli() {
       </section>
 
       <Duyurular />
+
+      <EpostaDenemesi />
 
       <section className="kart tablo" aria-labelledby="p-gecmis">
         <div className="kart-basi"><h2 id="p-gecmis">Son değişiklikler</h2></div>

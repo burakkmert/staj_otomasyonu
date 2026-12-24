@@ -9,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import okuma_isi, saat
-from app.bildirim import telegram_bagla, telegram_yoklama, zamanlayici as bildirim_zamanlayici
+from app.bildirim import push, telegram_bagla, telegram_yoklama, zamanlayici as bildirim_zamanlayici
 from app.bildirim.saglayici import sahte, telegram_gercek_mi, telegram_gondericisi, telegram_hazir, telegram_sahte
 from app.basvuru_api import router as basvuru_router
 from app.giris import gecerli_kullanici, rol_gerekli, router as giris_router
@@ -18,7 +18,7 @@ from app.toplu_api import router as toplu_router
 from app.panel_api import router as panel_router
 from app.portal_api import router as portal_router
 from app.sohbet_api import router as sohbet_router
-from app.modeller import Donem, Kullanici, Rol
+from app.modeller import KOMISYON_ROLLERI, Donem, Kullanici, Rol
 from app.veritabani import db_oturumu
 from app.yapilandirma import yapilandirma
 
@@ -53,6 +53,10 @@ def saglik() -> dict:
     return {"durum": "çalışıyor", "ortam": yapilandirma().ortam, "bugun": saat.bugun().isoformat()}
 
 
+# Telegram'ı bağlayabilenler: öğrenci ve komisyon (hoca_kararlari 9. bölüm). Danışman ve büro e-posta alır.
+TELEGRAM_ROLLERI = (Rol.ogrenci, *KOMISYON_ROLLERI)
+
+
 def _kullanici_bilgisi(k: Kullanici) -> dict:
     return {
         "eposta": k.eposta,
@@ -60,7 +64,7 @@ def _kullanici_bilgisi(k: Kullanici) -> dict:
         "ogrenci_no": k.ogrenci_no,
         "telefon": k.telefon,
         "telegram": {"bagli": k.telegram_chat_id is not None, "koptu": k.telegram_koptu,
-                     "kullanilabilir": telegram_hazir()},
+                     "kullanilabilir": k.rol in TELEGRAM_ROLLERI and telegram_hazir()},
         "rol": k.rol.value,
         "rol_metni": ROL_METINLERI[k.rol],
         "profil_eksik": k.profil_eksik,
@@ -111,29 +115,83 @@ def profil_doldur(
 
 @app.post("/api/ben/telegram/kod")
 def telegram_kodu(
-    kullanici: Kullanici = Depends(rol_gerekli(Rol.ogrenci)),
+    kullanici: Kullanici = Depends(rol_gerekli(*TELEGRAM_ROLLERI)),
     db: Session = Depends(db_oturumu),
 ) -> dict:
     """Telegram'ı bağlamak için tek kullanımlık, süreli bağlantı üretir. Yeni bağlantı eskisini geçersiz kılar."""
     if not telegram_hazir():
-        raise HTTPException(409, "Telegram şu an kullanılamıyor. Bildirimlerin e-postana gelir.")
+        raise HTTPException(409, "Telegram şu an kullanılamıyor. Bildirimleriniz e-posta adresinize gelir.")
     try:
         baglanti, son = telegram_bagla.kod_uret(db, kullanici)
     except telegram_bagla.ZatenBagli:
-        raise HTTPException(409, "Telegram hesabın zaten bağlı.") from None
+        raise HTTPException(409, "Telegram hesabınız zaten bağlı.") from None
     db.commit()
     return {"baglanti": baglanti, "son_gecerlilik": son, "gecerlilik_dk": yapilandirma().telegram_kod_dk}
 
 
 @app.delete("/api/ben/telegram")
 def telegram_kaldir(
-    kullanici: Kullanici = Depends(rol_gerekli(Rol.ogrenci)),
+    kullanici: Kullanici = Depends(rol_gerekli(*TELEGRAM_ROLLERI)),
     db: Session = Depends(db_oturumu),
 ) -> dict:
-    """Öğrenci Telegram bağlantısını kaldırır; bildirimler e-postayla gider."""
+    """Telegram bağlantısını kaldırır; bildirimler e-postayla gider."""
     telegram_bagla.kaldir(db, kullanici)
     db.commit()
     return _kullanici_bilgisi(kullanici)
+
+
+# --- bu cihazda bildirim (web push) -----------------------------------------------------------
+
+
+class PushAboneligiIstegi(BaseModel):
+    endpoint: str = Field(min_length=1, max_length=1000)
+    p256dh: str = Field(min_length=1, max_length=200)
+    auth: str = Field(min_length=1, max_length=100)
+
+
+class PushKaldirIstegi(BaseModel):
+    endpoint: str = Field(min_length=1, max_length=1000)
+
+
+def _push_durumu(db: Session, kullanici: Kullanici) -> dict:
+    anahtar = push.genel_anahtar()
+    return {"acik": anahtar is not None, "genel_anahtar": anahtar, "abonelik": push.abonelik_sayisi(db, kullanici)}
+
+
+@app.get("/api/ben/push")
+def push_durumu(kullanici: Kullanici = Depends(gecerli_kullanici), db: Session = Depends(db_oturumu)) -> dict:
+    """Bu cihazda bildirim açık mı (sunucuda VAPID anahtarı var mı) ve kaç cihaz abone."""
+    return _push_durumu(db, kullanici)
+
+
+@app.post("/api/ben/push")
+def push_abone_ol(istek: PushAboneligiIstegi, kullanici: Kullanici = Depends(gecerli_kullanici),
+                  db: Session = Depends(db_oturumu)) -> dict:
+    if push.genel_anahtar() is None:
+        raise HTTPException(409, "Bu cihazda bildirim sunucuda açılmamış.")
+    try:
+        push.abone_ol(db, kullanici, istek.endpoint, istek.p256dh, istek.auth)
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from None
+    db.commit()
+    return _push_durumu(db, kullanici)
+
+
+@app.post("/api/ben/push/kaldir")
+def push_kaldir(istek: PushKaldirIstegi, kullanici: Kullanici = Depends(gecerli_kullanici),
+                db: Session = Depends(db_oturumu)) -> dict:
+    push.abonelik_kaldir(db, kullanici, istek.endpoint)
+    db.commit()
+    return _push_durumu(db, kullanici)
+
+
+@app.post("/api/ben/push/dene")
+def push_dene(kullanici: Kullanici = Depends(gecerli_kullanici), db: Session = Depends(db_oturumu)) -> dict:
+    """Kullanıcının bütün cihazlarına bir deneme bildirimi gönderir."""
+    sayi = push.gonder(db, kullanici, push.PushMesaji("Deneme bildirimi", "/bildirimler",
+                                                      "Bu cihazda bildirimler açık."))
+    db.commit()
+    return {"gonderilen": sayi}
 
 
 class TelefonIstegi(BaseModel):

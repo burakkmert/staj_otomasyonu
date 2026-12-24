@@ -1,6 +1,6 @@
 // Öğrencinin ana sayfası: büyük "Sıradaki işiniz" kartı, yedi adımlı çubuk, staj özeti, belgelerin durumu, iletişim.
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { ben, telefonDegistir, telegramKaldir, telegramKodu, type Basvuru, type Donem, type Kullanici } from "../api";
+import { telefonDegistir, type Basvuru, type Donem, type Kullanici } from "../api";
 import { ogrenciAdimlari } from "../adimlar";
 import { AdimCubugu } from "../bilesenler/AdimCubugu";
 import { DugmeBag } from "../bilesenler/Dugme";
@@ -147,99 +147,6 @@ function adimlar(b: Basvuru): Adim[] {
     { ad: "Komisyon onayı", aciklama: "Gönderdikten sonra komisyon inceler.", rozet, renk: renk as Renk }];
 }
 
-/** Telegram bağlama: tek kullanımlık bağlantı açılır, öğrenci Telegram'da Başlat deyince kart kendiliğinden yenilenir. */
-function Telegram({ kullanici, degisti }: { kullanici: Kullanici; degisti: (k: Kullanici) => void }) {
-  const { bagli, koptu, kullanilabilir } = kullanici.telegram;
-  const [bekleyen, setBekleyen] = useState<{ adres: string; bitis: number; dakika: number } | null>(null);
-  const [mesaj, setMesaj] = useState("");
-  const [hata, setHata] = useState("");
-  const [bekle, setBekle] = useState(false);
-
-  useEffect(() => {
-    if (!bekleyen) return;
-    const sayac = window.setInterval(async () => {
-      if (Date.now() > bekleyen.bitis) {
-        setBekleyen(null);
-        setHata("Bağlantının süresi doldu. Yeniden deneyin.");
-        return;
-      }
-      try {
-        const k = await ben();
-        if (!k.telegram.bagli) return;
-        setBekleyen(null);
-        setMesaj("Telegram bağlandı. Bildirimler Telegram'dan gelecek.");
-        degisti(k);
-      } catch {
-        // geçici bağlantı sorunu: sonraki denemede yeniden bakılır
-      }
-    }, 3000);
-    return () => window.clearInterval(sayac);
-  }, [bekleyen, degisti]);
-
-  async function bagla() {
-    setHata("");
-    setMesaj("");
-    setBekle(true);
-    // Sekme tıklama anında açılır; cevap beklendikten sonra açılırsa tarayıcı engelleyebilir
-    const sekme = window.open("", "_blank");
-    try {
-      const { baglanti, gecerlilik_dk } = await telegramKodu();
-      setBekleyen({ adres: baglanti, bitis: Date.now() + gecerlilik_dk * 60_000, dakika: gecerlilik_dk });
-      if (sekme) {
-        sekme.opener = null;
-        sekme.location.href = baglanti;
-      }
-    } catch (err) {
-      sekme?.close();
-      setHata((err as Error).message);
-    } finally {
-      setBekle(false);
-    }
-  }
-
-  async function kaldir() {
-    setHata("");
-    setBekle(true);
-    try {
-      degisti(await telegramKaldir());
-      setMesaj("Telegram bağlantısı kaldırıldı. Bildirimler e-posta adresinize gelecek.");
-    } catch (err) {
-      setHata((err as Error).message);
-    } finally {
-      setBekle(false);
-    }
-  }
-
-  return (
-    <>
-      <div aria-live="polite">
-        {mesaj && <Kutu renk="tamam">{mesaj}</Kutu>}
-        {hata && <Kutu renk="hata">{hata}</Kutu>}
-        {koptu && !bagli && !bekleyen && (
-          <Kutu renk="uyari" baslik="Telegram bağlantınız kalktı">
-            <p>Bota ulaşılamıyor, bot engellenmiş olabilir. Mesajlarınız e-posta adresinize geliyor. Telegram'da botun engelini kaldırıp yeniden bağlayabilirsiniz.</p>
-          </Kutu>
-        )}
-        {bekleyen && (
-          <Kutu renk="bilgi" baslik="Telegram'da Başlat'a basın">
-            <p>Bağlantı {bekleyen.dakika} dakika geçerlidir. Telegram açılmadıysa <a href={bekleyen.adres} target="_blank" rel="noreferrer">buradan aç</a>.</p>
-          </Kutu>
-        )}
-      </div>
-      {bagli ? (
-        <button type="button" className="baglanti" disabled={bekle} onClick={() => void kaldir()}>Telegram bağlantısını kaldır</button>
-      ) : kullanilabilir && (
-        <button type="button" className="ikincil kucuk" disabled={bekle} onClick={() => void bagla()}>Telegram'dan bildirim al</button>
-      )}
-      <p className="ipucu">
-        {bagli
-          ? "Telegram'a ulaşılamazsa ya da komisyon Telegram'ı kapatırsa mesajlar e-posta adresinize gider."
-          : "Telegram bağlı değilken mesajlar e-posta adresinize gider."}
-      </p>
-    </>
-  );
-}
-
 function Telefon({ kullanici, degisti }: { kullanici: Kullanici; degisti: (k: Kullanici) => void }) {
   const [acik, setAcik] = useState(false);
   const [telefon, setTelefon] = useState(kullanici.telefon ?? "");
@@ -267,7 +174,7 @@ function Telefon({ kullanici, degisti }: { kullanici: Kullanici; degisti: (k: Ku
         <div><dt>Öğrenci numarası</dt><dd>{kullanici.ogrenci_no}</dd></div>
         <div><dt>Bildirimler</dt><dd>{kullanici.telegram.bagli ? "Telegram" : "E-posta"}</dd></div>
       </dl>
-      <Telegram kullanici={kullanici} degisti={degisti} />
+      <Bag className="kucuk-yazi" href={ADRESLER.bildirimler}>Bildirim ayarları (Telegram, bu cihazda bildirim)</Bag>
       <div aria-live="polite">{mesaj && <Kutu renk="tamam">{mesaj}</Kutu>}</div>
       {acik ? (
         <form onSubmit={gonder} className="dikey">

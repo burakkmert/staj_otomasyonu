@@ -160,9 +160,14 @@ def test_bot_engellenince_baglanti_hemen_kalkar(db):
     assert c.get("/api/ben").json()["telegram"]["koptu"] is False
 
 
-def test_yalnizca_ogrenci_baglar():
-    assert baskan().post("/api/ben/telegram/kod").status_code == 403
-    assert baskan().delete("/api/ben/telegram").status_code == 403
+def test_ogrenci_ve_komisyon_baglar_danisman_buro_baglayamaz():
+    from tests.test_hoca import buro, danisman, uye
+    assert baskan().post("/api/ben/telegram/kod").status_code == 200
+    assert uye().post("/api/ben/telegram/kod").status_code == 200
+    for istemci in (danisman(), buro()):
+        assert istemci.post("/api/ben/telegram/kod").status_code == 403
+        assert istemci.delete("/api/ben/telegram").status_code == 403
+        assert istemci.get("/api/ben").json()["telegram"]["kullanilabilir"] is False
 
 
 # --- yoklama ------------------------------------------------------------------------------------

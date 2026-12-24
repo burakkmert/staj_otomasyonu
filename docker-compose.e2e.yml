@@ -19,8 +19,8 @@ services:
       OKUMA_BEKLEME_SN: "0"
       SOHBET_KAYNAK_DOSYASI: /docs/güncel_ayarlar.md
       BILDIRIM_EPOSTA: smtp            # e-postalar mailpit-e2e'ye gider (dışarı çıkmaz)
-      BILDIRIM_WHATSAPP: sahte
       BILDIRIM_TELEGRAM: sahte
+      BILDIRIM_PUSH: sahte
       SMTP_SUNUCU: mailpit-e2e
       SMTP_PORT: "1025"
       SITE_ADRESI: http://localhost:5174

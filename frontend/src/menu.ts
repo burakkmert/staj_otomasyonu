@@ -26,11 +26,13 @@ export const MENU: MenuOgesi[] = [
   { ad: "Formlar", adres: ADRESLER.formlar, kimin: "ogrenci", hazir: true, simge: "kalem" },
   { ad: "Belgeler", adres: ADRESLER.belgeler, kimin: "ogrenci", hazir: true, simge: "belge" },
   { ad: "EK-3", adres: ADRESLER.ek3, kimin: "ogrenci", hazir: true, simge: "onayListesi" },
+  { ad: "Bildirimler", adres: ADRESLER.bildirimler, kimin: "ogrenci", hazir: true, simge: "zil" },
 
   { ad: "Başvurular", adres: ADRESLER.hocaBasvurular, kimin: "hoca", hazir: true, simge: "gelen" },
   { ad: "Toplu işlem", adres: ADRESLER.topluIslem, kimin: "hoca", roller: ["baskan", "uye", "buro"], hazir: true, simge: "katman" },
   { ad: "Sorular", adres: ADRESLER.hocaSorular, kimin: "hoca", roller: ["baskan", "uye"], hazir: true, simge: "sohbet" },
   { ad: "Yönetim paneli", adres: ADRESLER.yonetim, kimin: "baskan", hazir: true, simge: "ayar" },
+  { ad: "Bildirimler", adres: ADRESLER.bildirimler, kimin: "hoca", hazir: true, simge: "zil" },
 ];
 
 /** Kullanıcının bu öğeyi görüp açabildiği mi (yalnızca hoca öğeleri için). */
