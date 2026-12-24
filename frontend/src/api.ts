@@ -120,6 +120,27 @@ export type Talep = {
   karar_veren: string | null;
 };
 
+/** Staj sonu belgeleri (app.staj_sonu.bilgi). Sicil fişinden yalnızca zarfın teslim günü gelir. */
+export type StajSonuBelgesi = BelgeBilgisi & { mime_turu: string; sayfa_sayisi: number | null };
+export type StajSonu = {
+  yuklenebilir: boolean;
+  son_teslim: string | null;
+  gecikti: boolean;
+  /** Son teslime kalan gün (sistemin bugünüyle; geçtiyse eksi) */
+  kalan_gun: number | null;
+  /** Sistemin bugünü (geliştirmede sahte tarih olabilir) */
+  bugun: string;
+  staj_gunu: number | null;
+  defter: { istenir: boolean; belge: StajSonuBelgesi | null; teslim: boolean; itirazlar: number[]; en_cok_mb: number };
+  vlog: { istenir: boolean; baglanti: string | null; teslim: boolean; en_az_dakika: number };
+  dekont: { istenir: boolean; belge: StajSonuBelgesi | null; teslim: boolean };
+  sicil: { istenir: boolean; zarf_teslim: string | null };
+  /** Komisyonun defterde istediği düzeltme (gerekçesiyle) */
+  duzeltme: { gerekce: string; zaman: string } | null;
+  /** Komisyonun kararı: stajın kapanışı */
+  sonuc: { sonuc: "basarili" | "basarisiz"; kabul_gun: number | null; notu: string | null; zaman: string } | null;
+};
+
 export type Basvuru = BasvuruOzeti & {
   belgeler: Record<"EK-1" | "EK-2", BelgeBilgisi | null>;
   /** Komisyonun imzaladığı EK-1 (toplu işlemde dağıtılır) */
@@ -134,6 +155,7 @@ export type Basvuru = BasvuruOzeti & {
   duzeltilen_bilgiler: { belge: string; alan: string; okunan: string | null; duzeltilen: string | null }[];
   talep_edilebilir: boolean;
   talepler: Talep[];
+  staj_sonu: StajSonu | null;
 };
 
 export type Donem = {
@@ -281,6 +303,11 @@ export const gunleriKaydet = (id: number, secim: GunSecimi) =>
   istek<Basvuru>(`/api/basvurular/${id}/gunler`, secim, "PUT");
 
 /** Belgeyi yükler; ilerleme (0-1) verilirse yükleme sürerken çağrılır. */
+export const vlogKaydet = (id: number, baglanti: string) =>
+  istek<Basvuru>(`/api/basvurular/${id}/vlog`, { baglanti }, "PUT");
+export const defterItirazi = (id: number, madde: number, itiraz = true) =>
+  istek<Basvuru>(`/api/basvurular/${id}/defter-itirazi`, { madde, itiraz }, "PUT");
+
 export function belgeYukle(id: number, tur: string, dosya: File, ilerleme?: (oran: number) => void) {
   const yol = `/api/basvurular/${id}/belgeler/${tur}`;
   const form = new FormData();
@@ -474,6 +501,21 @@ export type Inceleme = Omit<Basvuru, "belgeler"> & {
   obs_isaretlenebilir: boolean;
   obs: { zaman: string; kim: string | null } | null;
   bildirimler: GidenBildirim[];
+  /** Sicil fişi: yalnızca komisyona gelir; öğrenci göremez */
+  sicil_fisi: SicilFisi | null;
+  staj_sonucu: StajSonu["sonuc"];
+  sonuc_verilebilir: boolean;
+  defter_duzeltme_istenebilir: boolean;
+  staj_gunu: number | null;
+};
+
+export type SicilFisi = {
+  belge: StajSonuBelgesi | null;
+  islem_acik: boolean;
+  okunabildi: boolean | null;
+  alanlar: { alan: string; etiket: string; deger: string | null }[];
+  isaretler: { alan: string; etiket: string; deger: string | null }[];
+  puan: { notlar: Record<string, string>; ortalama: number | null; sinir: number; geciyor: boolean | null } | null;
 };
 
 /** Öğrenciye bu başvuru için giden mesaj (yeniden eskiye) */
@@ -526,6 +568,20 @@ export const talepKarari = (talepId: number, karar: "kabul" | "ret", not: string
   istek<Inceleme>(`/api/hoca/talepler/${talepId}/karar`, { karar, not });
 
 export const obsIsaretle = (id: number) => istek<Inceleme>(`/api/hoca/basvurular/${id}/obs`, {});
+export const zarfIsaretle = (id: number, gun: string | null) =>
+  istek<Inceleme>(`/api/hoca/basvurular/${id}/zarf`, { gun }, "PUT");
+export const defterDuzeltmeIste = (id: number, gerekce: string) =>
+  istek<Inceleme>(`/api/hoca/basvurular/${id}/defter-duzeltme`, { gerekce });
+export const stajSonucuVer = (id: number, sonuc: "basarili" | "basarisiz", kabulGun: number | null, not: string) =>
+  istek<Inceleme>(`/api/hoca/basvurular/${id}/staj-sonucu`, { sonuc, kabul_gun: kabulGun, not: not || null });
+export async function sicilYukle(id: number, dosya: File): Promise<Inceleme> {
+  const form = new FormData();
+  form.append("dosya", dosya);
+  const yanit = await fetch(`/api/hoca/basvurular/${id}/sicil-fisi`, { method: "POST", body: form, credentials: "include" });
+  const veri = await yanit.json().catch(() => null);
+  if (!yanit.ok) throw hataUret(`/api/hoca/basvurular/${id}/sicil-fisi`, yanit.status, veri);
+  return veri as Inceleme;
+}
 
 export const denetimRaporuAdresi = (donemId?: number) =>
   `/api/hoca/denetim-raporu.xlsx${donemId ? `?donem_id=${donemId}` : ""}`;

@@ -16,6 +16,7 @@ import { OnayPenceresi } from "../../bilesenler/OnayPenceresi";
 import { useTost } from "../../bilesenler/Tost";
 import { Kutu, Rozet, SayfaBasi, Yukleniyor } from "../../ortak";
 import { ADRESLER } from "../../yonlendirme";
+import { StajSonuInceleme } from "./StajSonuInceleme";
 
 const SONUC: Record<Kontrol["sonuc"], [string, Renk]> = {
   gecti: ["Geçti", "tamam"],
@@ -246,6 +247,9 @@ function Obs({ veri, degisti }: { veri: IncelemeVerisi; degisti: (v: IncelemeVer
   return (
     <section className="kart" aria-labelledby="obs-baslik">
       <h2 id="obs-baslik">OBS</h2>
+      {veri.staj_sonucu?.sonuc === "basarili" && (
+        <p><b>Staj başarılı</b>: {veri.staj_sonucu.kabul_gun} iş günü kabul edildi.</p>
+      )}
       {veri.obs ? (
         <p>OBS'ye işlendi: {veri.obs.kim} · {gunSaat(veri.obs.zaman)}</p>
       ) : (
@@ -592,6 +596,7 @@ export function Inceleme({ id }: { id: number }) {
                 <Maddeler baslik="Öğrencide kalan sorunlar" kontroller={ogrencide} renk="hata" />
                 <GecBasvuru veri={veri} degisti={setVeri} />
                 <Talepler veri={veri} degisti={setVeri} />
+                <StajSonuInceleme veri={veri} degisti={setVeri} />
                 <Obs veri={veri} degisti={setVeri} />
                 <section className="kart" aria-labelledby="kontrol-baslik">
                   <details>

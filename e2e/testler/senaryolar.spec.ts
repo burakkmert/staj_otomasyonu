@@ -684,3 +684,74 @@ test.describe("geç başvuru ve pazartesi dışı başlangıç", () => {
     await expect(page.getByRole("button", { name: /izin iste/i })).toHaveCount(0);
   });
 });
+
+test.describe("staj sonu (telefon genişliğinde)", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test.afterAll(async ({ request }) => {
+    await bugunuAyarla(request, "2027-06-01");
+  });
+
+  test("öğrenci defteri ve vlogu yüklüyor, komisyon sicil fişini alıp stajı kapatıyor, danışman OBS'ye işliyor", async ({ page, browser, request }) => {
+    // 01'in stajı (5 Temmuz - 2 Ağustos 2027) bitti; zamanlayıcı turu "Belgeler bekleniyor"a alır
+    await bugunuAyarla(request, "2027-08-03");
+    await bildirimTuru(request);
+
+    await girisYap(page, "ogrenci1@ornek.test");
+    await expect(page.getByRole("heading", { name: "Stajınız bitti; staj sonu belgelerini teslim edin" })).toBeVisible();
+    await page.getByRole("link", { name: "Staj sonu belgeleri" }).click();
+    await expect(page).toHaveURL(/\/basvurum\/staj-sonu$/);
+    await expect(page.getByRole("heading", { name: "Stajınız bitti, 3 belgeniz kaldı" })).toBeVisible();
+    // Son gün panelden gelir (önceki senaryo teslim süresini değiştirdi); kalan gün sistemin bugününden
+    await expect(page.getByText(/^Son gün \d+ \S+ 2027 \S+, \d+ gününüz var\.$/)).toBeVisible();
+
+    await yukle(page, "Staj defteri", "Staj defteri PDF dosyası seç", "staj_sonu/defter_01_hatasiz.pdf");
+    await expect(kart(page, "Staj defteri").getByText("Tamam", { exact: true })).toBeVisible();
+    await expect(kart(page, "Staj defteri").getByText("(22 sayfa)")).toBeVisible();
+    await kart(page, "Vlog").getByLabel("Video bağlantısı").fill("https://video.ornek.test/izle/deniz-staj");
+    await kart(page, "Vlog").getByRole("button", { name: "Bağlantıyı kaydet" }).click();
+    await expect(kart(page, "Vlog").getByText("Tamam", { exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Stajınız bitti, 1 belgeniz kaldı" })).toBeVisible();
+    await expect(kart(page, "Sicil fişi").getByText("Teslim edilmedi")).toBeVisible();
+    await yatayKaydirmaYok(page);
+
+    // Komisyon başkanı zarfı teslim alır, sicil fişini yükler; ortalama ve geçme sınırı görünür
+    const baskan = await browser.newPage();
+    await hocaGirisi(baskan, "baskan@ornek.test");
+    await baskan.getByRole("button", { name: /^Hepsi/ }).click();
+    await baskan.getByRole("link", { name: "Deniz Uydurma başvurusunu incele" }).first().click();
+    const stajSonu = kart(baskan, "Staj sonu");
+    await expect(stajSonu.getByRole("link", { name: /Defteri aç \(22 sayfa, 20 staj günü\)/ })).toBeVisible();
+    await expect(stajSonu.getByLabel("Zarfın teslim alındığı gün")).toHaveValue("2027-08-03");
+    await stajSonu.getByRole("button", { name: "Teslim alındı" }).click();
+    await expect(stajSonu.getByText("Zarf 3 Ağustos 2027 günü teslim alındı.")).toBeVisible();
+    await yukle(baskan, "Sicil fişi", "Sicil fişini yükle", "staj_sonu/sicil_01_hatasiz.pdf");
+    await expect(stajSonu.getByText(/Ortalama 3,6 \(A=4, B=3, C=2, D=1\); geçme sınırı 2\. Sınırın üstünde\./)).toBeVisible();
+
+    // Belgeler tamam: komisyon stajı başarılı olarak kapatır
+    await expect(stajSonu.getByLabel("Kabul edilen iş günü")).toHaveValue("20");
+    await stajSonu.getByRole("button", { name: "Stajı kapat" }).click();
+    await baskan.getByRole("dialog").getByRole("button", { name: "Stajı kapat" }).click();
+    await expect(stajSonu.getByText("Staj başarılı: 20 iş günü kabul edildi")).toBeVisible();
+    await expect(stajSonu.getByRole("button", { name: "Stajı kapat" })).toHaveCount(0);
+    await baskan.close();
+
+    // Öğrenci sonucu görür; sicil fişinin içeriği gösterilmez
+    await page.reload();
+    await expect(page.getByRole("heading", { name: "Stajınız başarıyla tamamlandı" })).toBeVisible();
+    await expect(page.getByText("Staj komisyonu stajınızı 20 iş günü olarak kabul etti.")).toBeVisible();
+    await expect(kart(page, "Sicil fişi").getByText("Komisyona ulaştı")).toBeVisible();
+    await expect(page.getByText("Ortalama")).toHaveCount(0);
+    await yatayKaydirmaYok(page);
+
+    // Danışman başarılı stajı görür ve OBS'ye işlendi der
+    const danisman = await browser.newPage();
+    await hocaGirisi(danisman, "danisman@ornek.test");
+    await danisman.getByRole("button", { name: /^Hepsi/ }).click();
+    await danisman.getByRole("link", { name: "Deniz Uydurma başvurusunu incele" }).first().click();
+    await expect(danisman.getByText("iş günü kabul edildi.")).toBeVisible();
+    await danisman.getByRole("button", { name: "OBS'ye işlendi" }).click();
+    await expect(danisman.getByText(/OBS'ye işlendi: Danışman Hoca \(deneme\)/)).toBeVisible();
+    await danisman.close();
+  });
+});

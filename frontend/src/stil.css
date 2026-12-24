@@ -139,6 +139,12 @@ main {
 .kart-aciklama { color: var(--soluk); font-size: 15px; }
 .kart h2 { font-size: 18px; }
 
+.staj-sonu-satiri { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; }
+.staj-sonu-satiri > div { flex: 1 1 100%; min-width: 0; overflow-wrap: anywhere; }
+.staj-sonu-zarf { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: flex-end; }
+.not-tablosu { border-collapse: collapse; width: 100%; max-width: 420px; }
+.not-tablosu th, .not-tablosu td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--cizgi); }
+.kart-izgarasi { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 24px; align-items: start; }
 .iki-sutun { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; }
 .iki-sutun > .genis { flex: 999 1 520px; min-width: 0; display: flex; flex-direction: column; gap: 24px; }
 .iki-sutun > .dar { flex: 1 1 300px; min-width: 0; display: flex; flex-direction: column; gap: 24px; }

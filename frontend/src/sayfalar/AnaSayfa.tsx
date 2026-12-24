@@ -27,6 +27,20 @@ function siradakiIs(b: Basvuru | null): Is {
       dugme: { yazi: "Yeni başvuru", adres: ADRESLER.gunler }, simge: "takvim",
     };
   }
+  if (b.staj_sonu && (b.staj_sonu.yuklenebilir || ["degerlendirmede", "tamamlandi"].includes(b.durum))) {
+    const s = b.staj_sonu;
+    const kapandi = b.durum === "tamamlandi";
+    return {
+      baslik: kapandi ? (s.sonuc?.sonuc === "basarisiz" ? "Stajınız kabul edilmedi" : "Stajınız başarıyla tamamlandı")
+        : b.durum === "degerlendirmede" ? "Staj sonu belgeleriniz komisyonda" : "Stajınız bitti; staj sonu belgelerini teslim edin",
+      metin: kapandi ? "Komisyonun kararını staj sonu sayfasında görebilirsiniz."
+        : b.durum === "degerlendirmede" ? "Komisyon belgelerinizi değerlendiriyor; karar verilince size bildirim gelir."
+        : s.duzeltme ? `Komisyon defterinizde düzeltme istedi: ${s.duzeltme.gerekce}`
+        : "Staj defterini, vlog bağlantısını ve gerekiyorsa banka dekontunu yükleyin; sicil fişini komisyona elden verin.",
+      dugme: { yazi: "Staj sonu belgeleri", adres: ADRESLER.stajSonu }, simge: kapandi ? "tamam" : "kitap",
+      tur: s.duzeltme && !kapandi ? "dikkat" : kapandi && s.sonuc?.sonuc === "basarisiz" ? "hata" : "normal",
+    };
+  }
   if (!OGRENCIDE.has(b.durum)) {
     return {
       baslik: b.siradaki_adim ?? `Başvurunuz: ${b.durum_metni}`,

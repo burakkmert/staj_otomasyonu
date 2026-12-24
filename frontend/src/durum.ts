@@ -89,6 +89,8 @@ export function belgeHali(b: Basvuru, tur: BelgeTuru): BelgeHali {
 
 /** Belgelerden biri hâlâ okunuyorsa ekran kendini yeniler. */
 export function okumaSuruyor(b: Basvuru): boolean {
-  return Object.values(b.belgeler).some((x) => x && (x.okuma_durumu === "sirada" || x.okuma_durumu === "okunuyor" || x.okuma_durumu === "okuma_bekliyor"));
+  const ss = b.staj_sonu;
+  const belgeler = [...Object.values(b.belgeler), ss?.defter.belge ?? null, ss?.dekont.belge ?? null];
+  return belgeler.some((x) => x && (x.okuma_durumu === "sirada" || x.okuma_durumu === "okunuyor" || x.okuma_durumu === "okuma_bekliyor"));
 }
 
