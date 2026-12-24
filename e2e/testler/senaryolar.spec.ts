@@ -883,6 +883,58 @@ test("kişisel e-posta: öğrenci kodu kişisel adresine ister, başvurusu komis
   await baskan.close();
 });
 
+test("personel kişisel e-postası: başkan panelden ekler, hoca bu adresle girer ve kod oraya gider", async ({ page, browser, request }) => {
+  // Uydurma adres; posta mailpit-e2e'ye düşer, dışarı çıkmaz
+  const KISISEL = "danisman.uydurma@example.com";
+  await hocaGirisi(page, "baskan@ornek.test");
+  await page.getByRole("link", { name: "Yönetim paneli" }).click();
+  const kart_ = page.getByRole("region", { name: "Personel e-postaları" });
+  const satir = kart_.getByRole("listitem", { name: "Danışman Hoca (deneme)" });
+  await expect(satir.getByText("Kurum: danisman@ornek.test")).toBeVisible();
+  await expect(satir.getByText("Eklenmedi")).toBeVisible();
+  await satir.getByRole("button", { name: "Danışman Hoca (deneme) kişisel e-postasını değiştir" }).click();
+  await satir.getByRole("textbox", { name: "Kişisel e-posta" }).fill("Danisman.Uydurma@Example.com");
+  await satir.getByRole("button", { name: "Kaydet" }).click();
+  // Onay penceresi değişikliği gösterir
+  const pencere = page.getByRole("dialog");
+  await expect(pencere.getByText(`kişisel e-posta yok → ${KISISEL}`, { exact: false })).toBeVisible();
+  await pencere.getByRole("button", { name: "Kaydet" }).click();
+  await expect(satir.getByText(`Kişisel: ${KISISEL}`)).toBeVisible();
+  await expect(kart_.getByText(`artık ${KISISEL} adresiyle de girebilir`, { exact: false })).toBeVisible();
+  await yatayKaydirmaYok(page);
+
+  // Hoca giriş ekranına kişisel adresini (büyük harfle) yazar; kod bu adrese gider
+  const hoca = await browser.newPage();
+  await hoca.goto("/giris");
+  await hoca.getByLabel("Akademik / İdari personel", { exact: true }).check();
+  const kutu = hoca.getByLabel("E-posta adresiniz");
+  await expect(kutu).toHaveAttribute("placeholder", "ad.soyad@balikesir.edu.tr ya da kişisel adresiniz");
+  await expect(hoca.getByText("Hesabınızda kayıtlı kurum ya da kişisel e-posta.")).toBeVisible();
+  await expect(hoca.getByText("Gelen kutunuzda görünmüyorsa Gereksiz klasörünü kontrol edin.", { exact: false })).toBeVisible();
+  await kutu.fill(KISISEL.toUpperCase());
+  await hoca.getByRole("button", { name: "Doğrulama kodu gönder" }).click();
+  await expect(hoca.getByRole("status").filter({ hasText: `Kodu ${KISISEL} adresine gönderdik.` })).toBeVisible();
+  // Kod kişisel adrese gitti (giriş kodu postaları postalar() yardımcısında sayılmaz; doğrudan posta kutusuna bakılır)
+  await expect.poll(async () => {
+    const liste = await (await request.get(`${process.env.POSTA_KUTUSU ?? "http://localhost:8026"}/api/v1/messages?limit=200`)).json();
+    return liste.messages.some((m: { Subject: string; To: { Address: string }[] }) =>
+      m.Subject === "Staj sistemi giriş kodunuz" && m.To[0]?.Address === KISISEL);
+  }, { message: "giriş kodu personelin kişisel adresine gitmeli" }).toBe(true);
+  await hoca.getByLabel("6 haneli kod").fill("246810");
+  await hoca.getByRole("button", { name: "Giriş yap" }).click();
+  await expect(hoca).toHaveURL(/\/hoca\/basvurular$/);
+  await hoca.close();
+
+  // Kayıtlı olmayan okul dışı adres: bugünkü gibi reddedilir
+  const yabanci = await browser.newPage();
+  await yabanci.goto("/giris");
+  await yabanci.getByLabel("Akademik / İdari personel", { exact: true }).check();
+  await yabanci.getByLabel("E-posta adresiniz").fill("kimse.uydurma@example.com");
+  await yabanci.getByRole("button", { name: "Doğrulama kodu gönder" }).click();
+  await expect(yabanci.getByText("Okul e-posta adresinizle giriş yapın. Öğrenciyseniz öğrenci numaranızla girin.")).toBeVisible();
+  await yabanci.close();
+});
+
 test("Bilgilerim: öğrenci adını düzeltir, indirdiği formu yeniden indirmesi gerektiğini görür", async ({ page }) => {
   await girisYap(page, "ogrenci6@ornek.test");
   await gunleriSec(page, "19 Temmuz", false);

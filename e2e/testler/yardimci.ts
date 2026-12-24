@@ -184,7 +184,7 @@ export async function onaylaVeGonder(page: Page) {
 export async function hocaGirisi(page: Page, eposta: string) {
   await page.goto("/giris");
   await page.getByLabel("Akademik / İdari personel", { exact: true }).check();
-  await page.getByLabel("Kurum e-posta adresi").fill(eposta);
+  await page.getByLabel("E-posta adresiniz").fill(eposta);
   await page.getByRole("button", { name: "Doğrulama kodu gönder" }).click();
   await page.getByLabel("6 haneli kod").fill(GIRIS_KODU);
   await page.getByRole("button", { name: "Giriş yap" }).click();
