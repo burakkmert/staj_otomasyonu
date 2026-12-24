@@ -1,0 +1,67 @@
+# Sunucu (üretim) kurulumu. Ayrıntı: docs/kurulum.md, "Linux sunucuya kurulum".
+#   docker compose -f docker-compose.prod.yml --env-file .env up -d --build
+# Dışarıya hiçbir port açılmaz: web ve API yalnızca 127.0.0.1'e bağlanır, HTTPS'i ve alt alan adını
+# sunucudaki ortak Caddy verir (docker/Caddyfile.sunucu). Aynı sunucudaki başka projelerle çakışmasın
+# diye portlar .env'den değiştirilebilir (WEB_PORTU, API_PORTU). Veritabanı portu hiç açılmaz.
+name: staj
+
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: staj
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD .env içinde olmalı}
+      POSTGRES_DB: staj
+    command: postgres -c shared_buffers=128MB -c max_connections=40
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U staj -d staj"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    mem_limit: 512m
+    cpus: 1.0
+
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      ORTAM: uretim
+      DATABASE_URL: postgresql+psycopg://staj:${POSTGRES_PASSWORD}@db:5432/staj
+      VERI_KLASORU: /veri
+      BOS_FORMLAR_KLASORU: /bos_formlar
+      SOHBET_KAYNAK_DOSYASI: /docs/güncel_ayarlar.md
+      SAHTE_BUGUN: ""
+      E2E_GIRIS_KODU: ""
+    volumes:
+      - ./veri:/veri
+      - ./bos_formlar:/bos_formlar:ro
+      - ./docs/güncel_ayarlar.md:/docs/güncel_ayarlar.md:ro
+    ports:
+      - "127.0.0.1:${API_PORTU:-8091}:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    # Tek işlem: okuma ve bildirim zamanlayıcıları uygulamanın içinde çalışır, iki kez çalışmasın.
+    command: >
+      sh -c "alembic upgrade head &&
+             python -m app.baslangic_verisi &&
+             uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 1"
+    mem_limit: 1g          # LibreOffice (form PDF'i) ve PDF işleme için
+    cpus: 1.5
+
+  web:
+    build:
+      context: ./frontend
+      dockerfile: ../docker/web/Dockerfile
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${WEB_PORTU:-8090}:80"
+    mem_limit: 128m
+    cpus: 0.5
+
+volumes:
+  pgdata:

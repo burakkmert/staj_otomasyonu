@@ -1,0 +1,16 @@
+# docker/web/Dockerfile içindeki Caddy: derlenmiş ön yüzü sunar. HTTPS'i sunucudaki ortak Caddy verir.
+:80 {
+	root * /srv
+	encode gzip
+	# Service worker ve sayfa her açılışta yeniden denetlensin; derlenmiş dosyaların adı içerikten gelir.
+	@yenilenen not path /assets/*
+	header @yenilenen Cache-Control "no-cache"
+	header /assets/* Cache-Control "public, max-age=31536000, immutable"
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		X-Frame-Options SAMEORIGIN
+	}
+	try_files {path} /index.html
+	file_server
+}

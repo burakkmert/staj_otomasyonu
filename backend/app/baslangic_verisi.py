@@ -103,6 +103,8 @@ def yukle(db: Session) -> None:
     maddeleri_yaz(db, donem)
 
     _kullanici(db, yapilandirma().baskan_eposta, "Komisyon Başkanı (deneme)", Rol.baskan)
+    if not yapilandirma().gelistirme:
+        return          # sunucuda yalnızca başkan; diğer hesapları başkan panelden ekler
     _kullanici(db, "uye@ornek.test", "Komisyon Üyesi (deneme)", Rol.uye)
     _kullanici(db, "danisman@ornek.test", "Danışman Hoca (deneme)", Rol.danisman)
     _kullanici(db, "buro@ornek.test", "Staj Bürosu (deneme)", Rol.buro)

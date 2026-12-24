@@ -267,3 +267,19 @@ def test_kabul_gunu_kurallari(okuyucu, db):
     assert c.post(yol, json={"sonuc": "basarili", "kabul_gun": 20}).status_code == 403
     assert danisman().post(yol, json={"sonuc": "basarili", "kabul_gun": 20}).status_code == 403
     assert baskan().post(yol, json={"sonuc": "basarili", "kabul_gun": 18, "not": "İki gün sayılmadı."}).status_code == 200
+
+
+# --- sunucuda hesap açma ----------------------------------------------------------------------
+
+
+def test_hesap_ekle_hoca_hesabi_acar_ve_rolunu_degistirir(db):
+    from app.hesap_ekle import hesap_ekle
+    from app.modeller import Kullanici
+
+    assert hesap_ekle("uye", "Yeni.Uye@ornek.test", "Yeni Üye") == "yeni.uye@ornek.test hesabı açıldı (uye)."
+    assert hesap_ekle("danisman", "yeni.uye@ornek.test", None) == "yeni.uye@ornek.test hesabı güncellendi (danisman)."
+    db.expire_all()
+    k = db.scalar(select(Kullanici).where(Kullanici.eposta == "yeni.uye@ornek.test"))
+    assert getattr(k.rol, "value", k.rol) == "danisman" and k.ad_soyad == "Yeni Üye"
+    with pytest.raises(ValueError):
+        hesap_ekle("ogrenci", "a@ornek.test", None)
