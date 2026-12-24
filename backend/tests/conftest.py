@@ -17,7 +17,6 @@ os.environ["IZINLI_ALAN_ADLARI"] = "balikesir.edu.tr,ogr.balikesir.edu.tr,ornek.
 os.environ["SAHTE_BUGUN"] = ""
 os.environ["OKUMA_ZAMANLAYICI"] = "0"           # testlerde okuma elle çalıştırılır
 os.environ["OKUMA_SAGLAYICI"] = "sahte"         # testler internete çıkmaz
-os.environ["SOHBET_SAGLAYICI"] = "sahte"
 os.environ["BILDIRIM_EPOSTA"] = "sahte"            # e-posta gönderilmez, bellekte tutulur
 os.environ["BILDIRIM_WHATSAPP"] = "sahte"
 os.environ["BILDIRIM_TELEGRAM"] = "sahte"

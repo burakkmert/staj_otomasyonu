@@ -37,7 +37,7 @@ export function SohbetPenceresi() {
             <button type="button" className="ikincil kucuk" onClick={() => { setAcik(false); dugme.current?.focus(); }}>Kapat</button>
           </div>
           <SoruKutusu kisa />
-          <Bag className="kucuk-yazi" href={ADRESLER.soruSor}>Sorularımı gör</Bag>
+          <Bag className="kucuk-yazi" href={ADRESLER.soruSor}>Sorularım ve onaylı cevaplar</Bag>
         </div>
       )}
       <button ref={dugme} type="button" className="dugme sohbet-dugme" aria-expanded={acik} aria-controls="sohbet-penceresi"

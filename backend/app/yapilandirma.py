@@ -32,9 +32,7 @@ class Yapilandirma(BaseSettings):
     okuma_zamanlayici: bool = True
     okuma_kuyruk_aralik_sn: int = 60
     okuma_yeniden_deneme_dk: int = 10
-    # Chatbot (app/sohbet). Sağlayıcı: gemini ya da sahte. Anahtar STAJ_GEMINI_KEY'den okunur.
-    sohbet_saglayici: str = "gemini"
-    sohbet_modeli: str = "gemini-3.5-flash-lite"
+    # Soru-cevap (app/sohbet). Sağlayıcı ve model belge okuyucusuyla aynı: OKUMA_SAGLAYICI, OKUMA_MODELI.
     # Kaynak dosya; kapsayıcıda docs/ klasörü /docs olarak bağlanır
     sohbet_kaynak_dosyasi: str = "../docs/güncel_ayarlar.md"
     # Teknik değerler (19 Aralık 2026, kullanıcı): soru en çok 500 karakter, modele en çok 4 parça,
@@ -43,6 +41,10 @@ class Yapilandirma(BaseSettings):
     sohbet_parca_sayisi: int = 4
     sohbet_dakikada_soru: int = 5
     sohbet_arama_esigi: float = 0.5
+    # Benzer soru: onaylı bir sorunun sözcüklerinin en az bu oranı yeni soruda geçerse modele "aynı mı?" diye
+    # sorulur; modele en çok bu kadar onaylı soru gider.
+    sohbet_benzer_esigi: float = 0.5
+    sohbet_benzer_sayisi: int = 5
     # Bildirim (app/bildirim). E-posta: smtp ya da sahte. Telegram: telegram ya da sahte.
     # WhatsApp: yalnızca sahte, yeni mesajlarda kullanılmaz (19 Aralık 2026 kararı). Geliştirmede SMTP, Mailpit kapsayıcısıdır;
     # e-postalar dışarı çıkmaz, http://localhost:8025 adresinde görünür.

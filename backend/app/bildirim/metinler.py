@@ -255,3 +255,31 @@ def hatirlatma_teslim(ad: str | None, bitis: date, son_teslim: date, defter: boo
         metin += " Sicil fişinizi kapalı zarfla komisyona elden teslim ediniz."
     konu = "Staj belgelerinizi teslim ediniz" if kalan_gun is None else f"Teslime {kalan_gun} gün kaldı"
     return konu, metin + f"\n\n{adres()}"
+
+
+# --- Soru-cevap (hoca_kararlari 10. bölüm) ---------------------------------------------------------------
+
+SORU_NEDENLERI = {
+    "yz_cevabi": "Yapay zekâ kaynaklardan bir cevap verdi ve öğrenciye gösterdi. Cevabı onaylayınız ya da değiştiriniz.",
+    "emin_degil": "Yapay zekâ kaynaklarda kesin bir cevap bulamadı; soru cevabınızı bekliyor.",
+    "gecersiz_kaynak": "Yapay zekâ cevabının kaynağını gösteremedi; soru cevabınızı bekliyor.",
+    "servis_hatasi": "Yapay zekâ şu an cevap veremedi; soru cevabınızı bekliyor.",
+    "ogrenci_iletti": "Öğrenci gösterilen cevaptan tatmin olmadı ve soruyu komisyona iletti.",
+}
+
+
+def soru_komisyona(ad: str | None, soru: str, neden: str, yz_cevabi: str | None) -> tuple[str, str]:
+    """Komisyon üyesine giden bildirim. Soranın kimliği yazılmaz."""
+    konu = "Yeni öğrenci sorusu" if neden != "ogrenci_iletti" else "Öğrenci soruyu komisyona iletti"
+    metin = (f"{_selam(ad)}\n\n{SORU_NEDENLERI.get(neden, SORU_NEDENLERI['emin_degil'])}\n\n"
+             f"Soru: {soru}\n")
+    if yz_cevabi:
+        metin += f"\nYapay zekâ cevabı: {yz_cevabi}\n"
+    return konu, metin + f"\n{adres('/hoca/sorular')}"
+
+
+def soru_cevaplandi(ad: str | None, soru: str, cevap: str) -> tuple[str, str]:
+    """Soran öğrenciye giden bildirim: komisyon cevabı onayladı ya da yazdı."""
+    return ("Sorunuz komisyon tarafından cevaplandı",
+            f"{_selam(ad)}\n\nSorduğunuz soruyu staj komisyonu cevapladı.\n\nSoru: {soru}\n\nCevap: {cevap}\n\n"
+            f"{adres('/soru-sor')}")

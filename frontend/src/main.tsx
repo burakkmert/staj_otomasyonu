@@ -25,7 +25,7 @@ import { ADRESLER, git, HERKESE_ACIK, incelemeNo, useAdres } from "./yonlendirme
 import "./tema.css";
 import "./stil.css";
 
-const OGRENCI_SAYFALARI: string[] = [ADRESLER.anaSayfa, ADRESLER.gunler, ADRESLER.formlar, ADRESLER.belgeler, ADRESLER.ek3, ADRESLER.sonuc];
+const OGRENCI_SAYFALARI: string[] = [ADRESLER.anaSayfa, ADRESLER.gunler, ADRESLER.formlar, ADRESLER.belgeler, ADRESLER.ek3, ADRESLER.sonuc,];
 
 const hocaSayfasi = (adres: string) =>
   adres === ADRESLER.hocaBasvurular || incelemeNo(adres) !== null || adres === ADRESLER.topluIslem || adres === ADRESLER.yonetim
@@ -146,7 +146,7 @@ function Uygulama() {
         {no !== null ? <Inceleme key={no} id={no} />
           : adres === ADRESLER.topluIslem ? <TopluIslem kullanici={kullanici} />
           : adres === ADRESLER.yonetim ? <YonetimPaneli />
-          : adres === ADRESLER.hocaSorular ? <HocaSorular kullanici={kullanici} />
+          : adres === ADRESLER.hocaSorular ? <HocaSorular />
           : <HocaBasvurular kullanici={kullanici} />}
       </Cerceve>
     );

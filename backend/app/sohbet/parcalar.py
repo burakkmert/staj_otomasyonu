@@ -1,11 +1,13 @@
-"""Chatbot'un kaynak parçaları: güncel_ayarlar.md, açık duyurular, hocanın kaynak yaptığı cevaplar.
+"""Soru-cevabın kaynak parçaları: güncel_ayarlar.md, komisyonun yüklediği belgeler (yönetmelik, yönerge,
+el kitabı), açık duyurular ve komisyonun onayladığı cevaplar.
 
 Parçalar kaynak_parcalari tablosunda durur; her parçanın bir arama sütunu vardır (tsvector).
 - güncel_ayarlar.md "## " başlıklarına bölünür. Uzun bölüm, paragraf ya da tablo sınırından
   birkaç parçaya ayrılır; bölüm adı her parçada kalır. Dosyanın özeti saklanır, dosya değişince
   parçalar yeniden kurulur (her soruda bakılır, uygulamayı yeniden başlatmak gerekmez).
 - Duyuru eklenince, düzenlenince ya da kapatılınca duyuru parçaları yeniden kurulur.
-- Hoca bir cevabı "kaynak olsun" diye işaretlerse soru ve cevap bir parça olur.
+- Yüklenen belgenin metni çıkarılır (kaynak_belge.py) ve aynı yolla parçalanır.
+- Komisyonun onayladığı her cevap (soru ve cevap) bir parça olur; "Listeden kaldır" denirse parça kalkar.
 
 Kaynağa girmeyen bölümler yalnızca DISARIDA_KALAN_BOLUMLER listesindedir (19 Aralık 2026 kararı).
 """
@@ -18,18 +20,20 @@ from pathlib import Path
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
-from app.modeller import Duyuru, KaynakParcasi, SohbetSorusu
+from app.modeller import Duyuru, KaynakBelge, KaynakParcasi, SohbetSorusu, SoruDurumu
 from app.sohbet.metin import arama_metni
 from app.yapilandirma import yapilandirma
 
 KAYNAK_AYARLAR = "ayarlar"
+KAYNAK_BELGE = "belge"
 KAYNAK_DUYURU = "duyuru"
 KAYNAK_HOCA = "hoca_cevabi"
 
 KAYNAK_ADLARI = {
-    KAYNAK_AYARLAR: "Güncel ayarlar",
+    KAYNAK_AYARLAR: "Bölüm staj kuralları",
+    KAYNAK_BELGE: "Yüklenen belge",
     KAYNAK_DUYURU: "Duyuru",
-    KAYNAK_HOCA: "Komisyonun cevabı",
+    KAYNAK_HOCA: "Komisyonun onaylı cevabı",
 }
 
 # Dosyanın başındaki not (ilk "## " başlığına kadar olan her şey) de kaynağa girmez.
@@ -136,9 +140,35 @@ def duyurulari_guncelle(db: Session) -> None:
 
 
 def hoca_cevabini_guncelle(db: Session, soru: SohbetSorusu) -> None:
-    """Hoca "kaynak olsun" dediyse soru ve cevabı bir parça olur; demediyse parça kalkar."""
+    """Onaylı ve listede olan cevap (soru ve cevabı) bir parça olur; değilse parça kalkar."""
     db.execute(delete(KaynakParcasi).where(
         KaynakParcasi.kaynak == KAYNAK_HOCA, KaynakParcasi.ref_id == soru.id))
-    if soru.kaynak_olsun and soru.hoca_cevabi:
+    if soru.durum == SoruDurumu.komisyon_cevapladi.value and soru.kaynak_olsun and soru.hoca_cevabi:
         db.add(_parca(KAYNAK_HOCA, soru.soru, soru.hoca_cevabi, 0, ref_id=soru.id))
     db.flush()
+
+
+def belge_parcalari(ad: str, metin: str) -> list[tuple[str, str]]:
+    """Yüklenen belgenin metni: "## " başlıkları varsa onlara, yoksa paragraf sınırından bölünür.
+    Bölüm adı ekranda "Belge adı, başlık" biçiminde görünür."""
+    bolumler = bolumlere_ayir(metin)
+    if not bolumler:
+        bolumler = [Bolum("", metin)]
+    sonuc = []
+    for bolum in bolumler:
+        baslik = f"{ad}, {bolum.baslik}" if bolum.baslik else ad
+        for parca in bolumu_parcala(bolum.metin):
+            sonuc.append((baslik, parca))
+    return sonuc
+
+
+def belgeyi_guncelle(db: Session, belge: KaynakBelge, metin: str | None) -> int:
+    """Belgenin parçalarını yeniden kurar; metin None ise (belge silindi) yalnızca kaldırır."""
+    db.execute(delete(KaynakParcasi).where(KaynakParcasi.kaynak == KAYNAK_BELGE, KaynakParcasi.ref_id == belge.id))
+    adet = 0
+    if metin:
+        for sira, (bolum, parca) in enumerate(belge_parcalari(belge.ad, metin)):
+            db.add(_parca(KAYNAK_BELGE, bolum, parca, sira, ref_id=belge.id))
+            adet += 1
+    db.flush()
+    return adet

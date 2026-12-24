@@ -801,7 +801,12 @@ img.belge-gorunum { height: auto; min-height: 0; }
 .surec { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 14px; max-width: 84ch; }
 .surec > li { display: flex; gap: 18px; align-items: flex-start; }
 .surec > li > div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
-.surec h2 { font-size: 18px; }
+.surec h2, .surec h3 { font-size: 18px; }
+.surec-bolumu { display: flex; flex-direction: column; gap: 12px; margin-top: 8px; }
+.surec-bolumu + .surec-bolumu { margin-top: 24px; }
+.surec-bolumu > h2 { font-size: 15px; font-weight: 700; color: var(--soluk); text-transform: uppercase; letter-spacing: 0.04em; }
+.portal-giris { display: flex; flex-direction: column; gap: 12px; }
+.portal-giris h2 { font-size: 26px; line-height: 1.25; }
 .surec > li.kart > * + * { margin-top: 0; }
 
 .soru-listesi { display: flex; flex-direction: column; gap: 16px; }
@@ -819,6 +824,19 @@ img.belge-gorunum { height: auto; min-height: 0; }
 .sohbet-dugme { box-shadow: var(--golge-yuksek); border-radius: 999px; }
 .sohbet-penceresi { width: min(420px, calc(100vw - 40px)); max-height: calc(100vh - 120px); overflow-y: auto; padding: 20px; box-shadow: var(--golge-yuksek); }
 .sohbet-cevap { background: var(--ana-acik); border-radius: var(--kose-dugme); padding: 16px; display: flex; flex-direction: column; gap: 8px; }
+.sohbet-cevap > .rozet { align-self: flex-start; }
+.sohbet-akisi { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 18px; }
+.sohbet-akisi > li { display: flex; flex-direction: column; gap: 10px; }
+.sohbet-soru { align-self: flex-end; max-width: 85%; background: var(--yuzey-2); border: 1px solid var(--cizgi);
+  border-radius: var(--kose-dugme); padding: 10px 14px; font-weight: 600; overflow-wrap: anywhere; }
+.oneriler { display: flex; flex-wrap: wrap; gap: 8px; }
+.oneriler > .ikincil { white-space: normal; text-align: left; height: auto; }
+.sss { list-style: none; padding: 0; }
+.sss > li { border-top: 1px solid var(--cizgi); }
+.sss > li:first-child { border-top: 0; }
+.sss details > summary { overflow-wrap: anywhere; padding-block: 8px; }
+.sss details > p { margin-top: 4px; }
+.kirilir { overflow-wrap: anywhere; min-width: 0; }
 
 /* --- Dar ekran ---------------------------------------------------------------------------------- */
 

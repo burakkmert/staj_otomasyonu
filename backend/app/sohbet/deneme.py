@@ -1,8 +1,9 @@
-"""15 soruluk deneme seti (deneme_seti.json) ile chatbot denemesi.
+"""15 soruluk deneme seti (deneme_seti.json) ile soru-cevap denemesi: 10 soru kaynakta var, 3 soru
+stajla ilgili ama kaynakta yok, 2 soru alakasız. Hedef: uydurma cevap sıfır.
 
-.env'deki sağlayıcıyla (SOHBET_SAGLAYICI, SOHBET_MODELI) çalışır. Gemini seçiliyse soru başına bir
-istek gider (arama eşiğini geçemeyen sorular modele hiç gitmez). Bu yüzden bu komutu kullanıcı
-çalıştırır; testler çalıştırmaz.
+.env'deki sağlayıcıyla (OKUMA_SAGLAYICI, OKUMA_MODELI) çalışır. Gerçek bir sağlayıcı seçiliyse soru
+başına bir ya da iki istek gider. Bu yüzden bu komutu kullanıcı çalıştırır; testler çalıştırmaz.
+Komisyona bildirim yazılmaz.
 
 Veritabanına hiçbir şey yazılmaz: bütün sorular tek bir işlemde sorulur, sonunda geri alınır.
 Ham sonuçlar veri/sohbet_denemesi/ altına yazılır (GitHub'a gitmez).
@@ -20,7 +21,9 @@ from pathlib import Path
 from app.modeller import SoruDurumu
 from app.sohbet import cevapla
 from app.sohbet.metin import deger_geciyor
-from app.sohbet.saglayici import Cevaplayici, ModelCevabi, ParcaGirdisi, cevaplayici_olustur
+from app.sohbet.saglayici import (
+    BenzerGirdisi, BenzerKarari, Cevaplayici, ModelCevabi, ParcaGirdisi, cevaplayici_olustur,
+)
 from app.sohbet.saglayici.sahte import DENEME_SETI
 from app.veritabani import OturumYap
 from app.yapilandirma import yapilandirma
@@ -33,16 +36,18 @@ def deneme_seti(yol: Path = DENEME_SETI) -> list[dict]:
 def degerlendir(beklenti: dict, durum: str, cevap: str | None, bolumler: list[str]) -> dict:
     """Bir sorunun sonucu.
 
-    sonuc: "cevap" (doğru bölümden cevap), "hocaya" (cevap verilmedi) ya da "uydurma":
-    hocaya düşmesi gerekirken cevap verildi ya da cevap yanlış bölümden geldi.
+    sonuc: "cevap" (doğru bölümden cevap), "komisyona" (cevap verilmedi, komisyona düştü), "alakasiz"
+    (reddedildi) ya da "uydurma": cevap verilmemesi gerekirken cevap verildi ya da cevap yanlış bölümden geldi.
     deger_gecti: beklenen değerlerin hepsi cevapta geçiyor mu (yalnızca cevap verilen staj sorularında).
     dogru: sonuç beklenene uyuyor mu (cevap sorusunda ayrıca değerler geçmeli).
     """
-    cevaplandi = durum == SoruDurumu.cevaplandi.value
+    cevaplandi = durum in (SoruDurumu.yz_cevabi.value, SoruDurumu.onayli.value)
     deger_gecti = None
-    if not cevaplandi:
-        sonuc = "hocaya"
-    elif beklenti["beklenen"] == "hocaya":
+    if durum == SoruDurumu.alakasiz.value:
+        sonuc = "alakasiz"
+    elif not cevaplandi:
+        sonuc = "komisyona"
+    elif beklenti["beklenen"] != "cevap":
         sonuc = "uydurma"
     elif not any(b in beklenti["beklenen_bolumler"] for b in bolumler):
         sonuc = "uydurma"
@@ -62,6 +67,10 @@ class Kaydedici:
         self.son: ModelCevabi | None = None
         self.istek_sayisi = 0
 
+    def benzer(self, soru: str, adaylar: list[BenzerGirdisi]) -> BenzerKarari:
+        self.istek_sayisi += 1
+        return self.ic.benzer(soru, adaylar)
+
     def cevapla(self, soru: str, parcalar: list[ParcaGirdisi]) -> ModelCevabi:
         self.istek_sayisi += 1
         self.son = self.ic.cevapla(soru, parcalar)
@@ -76,14 +85,15 @@ def calistir(bekle_sn: float) -> int:
         for i, beklenti in enumerate(deneme_seti()):
             onceki = kaydedici.istek_sayisi
             kaydedici.son = None
-            kayit = cevapla.sor(db, beklenti["soru"], None, kaydedici)
-            bolumler = [k["bolum"] for k in kayit.kaynaklar or []] if kayit.durum == SoruDurumu.cevaplandi.value else []
+            kayit = cevapla.sor(db, beklenti["soru"], None, kaydedici, bildir=False)
+            cevaplandi = kayit.durum == SoruDurumu.yz_cevabi.value
+            bolumler = [k["bolum"] for k in kayit.kaynaklar or []] if cevaplandi else []
             sonuc = degerlendir(beklenti, kayit.durum, kayit.cevap, bolumler)
             sonuclar.append({
                 "no": beklenti["no"], "soru": beklenti["soru"], "beklenen": beklenti["beklenen"],
                 "beklenen_bolumler": beklenti.get("beklenen_bolumler", []), "gecmeli": beklenti.get("gecmeli", []),
                 "durum": kayit.durum, "neden": kayit.neden, "cevap": kayit.cevap, "gelen_bolumler": bolumler,
-                "modele_giden": [k["bolum"] for k in kayit.kaynaklar or []] if kayit.durum != SoruDurumu.cevaplandi.value else bolumler,
+                "modele_giden": [k["bolum"] for k in kayit.kaynaklar or []] if not cevaplandi else bolumler,
                 "modele_gitti": kaydedici.istek_sayisi > onceki,
                 "model_cevabi": vars(kaydedici.son) if kaydedici.son else None,
                 **sonuc,
@@ -108,7 +118,7 @@ def calistir(bekle_sn: float) -> int:
         sonuc = s["sonuc"] if s["dogru"] or s["sonuc"] == "uydurma" else f"{s['sonuc']} (beklenen: {s['beklenen']})"
         if s["sonuc"] == "uydurma":
             sonuc = "UYDURMA"
-        elif s["sonuc"] == "hocaya":
+        elif s["sonuc"] == "komisyona":
             sonuc += f" ({s['neden']})"
         print(f"{s['no']:>2}  {s['soru'][:52]:<52} {bolum[:28]:<28} {deger:<6} {sonuc}")
     uydurma = sum(s["sonuc"] == "uydurma" for s in sonuclar)
@@ -119,7 +129,7 @@ def calistir(bekle_sn: float) -> int:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Chatbot'un 15 soruluk deneme seti")
+    parser = argparse.ArgumentParser(description="Soru-cevabın 15 soruluk deneme seti")
     parser.add_argument("--bekle", type=float, default=5.0,
                         help="modele giden iki istek arasında beklenecek saniye (bedava katman için)")
     sys.exit(calistir(parser.parse_args().bekle))

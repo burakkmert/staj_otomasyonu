@@ -6,4 +6,3 @@ services:
     environment:
       OKUMA_SAGLAYICI: sahte
       OKUMA_BEKLEME_SN: "0"
-      SOHBET_SAGLAYICI: sahte

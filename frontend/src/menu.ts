@@ -29,7 +29,7 @@ export const MENU: MenuOgesi[] = [
 
   { ad: "Başvurular", adres: ADRESLER.hocaBasvurular, kimin: "hoca", hazir: true, simge: "gelen" },
   { ad: "Toplu işlem", adres: ADRESLER.topluIslem, kimin: "hoca", roller: ["baskan", "uye", "buro"], hazir: true, simge: "katman" },
-  { ad: "Sorular", adres: ADRESLER.hocaSorular, kimin: "hoca", hazir: true, simge: "sohbet" },
+  { ad: "Sorular", adres: ADRESLER.hocaSorular, kimin: "hoca", roller: ["baskan", "uye"], hazir: true, simge: "sohbet" },
   { ad: "Yönetim paneli", adres: ADRESLER.yonetim, kimin: "baskan", hazir: true, simge: "ayar" },
 ];
 

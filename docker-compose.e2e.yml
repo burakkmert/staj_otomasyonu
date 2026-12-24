@@ -17,7 +17,6 @@ services:
       JWT_GIZLI_ANAHTAR: yalnizca-uctan-uca-test-icin-anahtar-xxxxxxxxxxxxxxxxxxxxxxxx
       OKUMA_SAGLAYICI: sahte
       OKUMA_BEKLEME_SN: "0"
-      SOHBET_SAGLAYICI: sahte
       SOHBET_KAYNAK_DOSYASI: /docs/güncel_ayarlar.md
       BILDIRIM_EPOSTA: smtp            # e-postalar mailpit-e2e'ye gider (dışarı çıkmaz)
       BILDIRIM_WHATSAPP: sahte

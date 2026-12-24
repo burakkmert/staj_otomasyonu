@@ -22,7 +22,8 @@ Başvuru tabloları (3. aşama):
 
 Portal ve chatbot (5. aşama):
 - duyurular: başkanın panelden eklediği duyurular. Silinmez, kapatılır.
-- sohbet_sorulari: chatbot'a sorulan her soru, cevabı ve kaynağı; hocaya düşenler ve hocanın cevabı.
+- sohbet_sorulari: soru-cevap bölümüne sorulan her soru, yapay zekânın ya da komisyonun cevabı ve kaynağı.
+- kaynak_belgeler: komisyonun yüklediği yönetmelik, yönerge, el kitabı (soru-cevabın kaynağı).
 - kaynak_parcalari: chatbot'un aradığı parçalar (güncel_ayarlar.md, açık duyurular, hocanın kaynak
   yaptığı cevaplar) ve arama sütunu (tsvector).
 
@@ -496,9 +497,12 @@ class Duyuru(Taban):
 
 
 class SoruDurumu(str, enum.Enum):
-    cevaplandi = "cevaplandi"          # chatbot kaynaktan cevapladı
-    hocada = "hocada"                  # cevap verilmedi, komisyon başkanı bekleniyor
-    hoca_cevapladi = "hoca_cevapladi"
+    """Soru-cevap (hoca_kararlari 10. bölüm)."""
+    onayli = "onayli"                          # daha önce onaylanmış aynı sorunun cevabı gösterildi
+    yz_cevabi = "yz_cevabi"                    # yapay zekâ kaynaklardan cevapladı; komisyon onaylar ya da değiştirir
+    komisyonda = "komisyonda"                  # yapay zekâ emin değildi ya da öğrenci iletti
+    komisyon_cevapladi = "komisyon_cevapladi"  # onaylı cevap; herkese açık listede ve kaynakta
+    alakasiz = "alakasiz"                      # stajla ilgisiz, reddedildi
 
 
 class SohbetSorusu(Taban):
@@ -508,22 +512,44 @@ class SohbetSorusu(Taban):
     soru: Mapped[str] = mapped_column(Text)
     soran_id: Mapped[int | None] = mapped_column(ForeignKey("kullanicilar.id"), index=True)  # boşsa girişsiz
     durum: Mapped[str] = mapped_column(String(20), index=True)
-    # Hocaya neden düştü: kaynak_yok, model_cevaplamadi, gecersiz_kaynak, servis_hatasi
+    # Komisyona neden düştü: emin_degil, gecersiz_kaynak, servis_hatasi, ogrenci_iletti; reddedildiyse alakasiz
     neden: Mapped[str | None] = mapped_column(String(30))
-    cevap: Mapped[str | None] = mapped_column(Text)                       # chatbot'un cevabı
-    # Cevabın geldiği parçalar: [{"parca_id", "kaynak", "bolum"}]; hocaya düştüyse modele gidenler
+    cevap: Mapped[str | None] = mapped_column(Text)                       # yapay zekânın cevabı
+    # Cevabın geldiği parçalar: [{"parca_id", "kaynak", "bolum"}]; komisyona düştüyse modele gidenler
     kaynaklar: Mapped[Any] = mapped_column(JSON, default=list)
     saglayici: Mapped[str | None] = mapped_column(String(20))
     model: Mapped[str | None] = mapped_column(String(100))
     giris_token: Mapped[int] = mapped_column(Integer, default=0)
     cikis_token: Mapped[int] = mapped_column(Integer, default=0)
-    hoca_cevabi: Mapped[str | None] = mapped_column(Text)
+    hoca_cevabi: Mapped[str | None] = mapped_column(Text)                 # komisyonun onayladığı cevap
     cevaplayan_id: Mapped[int | None] = mapped_column(ForeignKey("kullanicilar.id"))
     cevap_zamani: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    kaynak_olsun: Mapped[bool] = mapped_column(Boolean, default=False)   # hoca işaretlerse kaynak olur
+    # Onaylı cevap herkese açık listede ve kaynakta mı (komisyon "Listeden kaldır" derse False)
+    kaynak_olsun: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Gösterilen onaylı cevabın sorusu (durum onayli iken)
+    onayli_soru_id: Mapped[int | None] = mapped_column(ForeignKey("sohbet_sorulari.id", ondelete="SET NULL"))
+    iletildi: Mapped[bool] = mapped_column(Boolean, default=False)        # öğrenci "Komisyona ilet" dedi
+    ice_aktarildi: Mapped[bool] = mapped_column(Boolean, default=False)   # geçmiş yıllardan CSV/Excel ile geldi
     olusturma: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     soran: Mapped[Kullanici | None] = relationship(foreign_keys=[soran_id])
+    onayli_soru: Mapped["SohbetSorusu | None"] = relationship(remote_side=[id], foreign_keys=[onayli_soru_id])
+
+
+class KaynakBelge(Taban):
+    """Soru-cevabın kaynağı olarak komisyonun yüklediği belge (yönerge, el kitabı...). Dosya veri/ altında;
+    metni çıkarılıp kaynak parçalarına bölünür."""
+
+    __tablename__ = "kaynak_belgeler"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    ad: Mapped[str] = mapped_column(String(200))
+    dosya_yolu: Mapped[str] = mapped_column(String(300))
+    mime_turu: Mapped[str] = mapped_column(String(100))
+    boyut: Mapped[int] = mapped_column(Integer)
+    karakter: Mapped[int] = mapped_column(Integer, default=0)    # çıkarılan metnin uzunluğu
+    yukleyen_id: Mapped[int | None] = mapped_column(ForeignKey("kullanicilar.id"))
+    olusturma: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class KaynakParcasi(Taban):
@@ -531,8 +557,8 @@ class KaynakParcasi(Taban):
     __table_args__ = (Index("ix_kaynak_parcalari_arama", "arama", postgresql_using="gin"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    kaynak: Mapped[str] = mapped_column(String(20), index=True)   # ayarlar, duyuru, hoca_cevabi
-    ref_id: Mapped[int | None] = mapped_column(Integer)           # duyuru ya da soru numarası
+    kaynak: Mapped[str] = mapped_column(String(20), index=True)   # ayarlar, belge, duyuru, hoca_cevabi
+    ref_id: Mapped[int | None] = mapped_column(Integer)           # belge, duyuru ya da soru numarası
     bolum: Mapped[str] = mapped_column(Text)                      # ekranda gösterilen bölüm adı
     sira: Mapped[int] = mapped_column(Integer, default=0)
     metin: Mapped[str] = mapped_column(Text)

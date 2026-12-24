@@ -11,7 +11,7 @@ function boyutYazisi(bayt: number) {
   return `${(bayt / 1024 / 1024).toFixed(1).replace(".", ",")} MB`;
 }
 
-export function DosyaYukleme({ etiket, aciklama, ilerleme, mesgul, devreDisi, kucuk, onSec }: {
+export function DosyaYukleme({ etiket, aciklama, ilerleme, mesgul, devreDisi, kucuk, kabul = KABUL, onSec }: {
   /** Girdinin erişilebilir adı (ör. "EK-1 dosyası seç") */
   etiket: string;
   aciklama?: string;
@@ -21,6 +21,8 @@ export function DosyaYukleme({ etiket, aciklama, ilerleme, mesgul, devreDisi, ku
   devreDisi?: boolean;
   /** Belge zaten varken "yeniden yükle" için sade, tek satırlık görünüm */
   kucuk?: boolean;
+  /** Kabul edilen dosya türleri (varsayılan: PDF, JPEG, PNG) */
+  kabul?: string;
   onSec: (dosya: File) => void;
 }) {
   const id = useId();
@@ -58,7 +60,7 @@ export function DosyaYukleme({ etiket, aciklama, ilerleme, mesgul, devreDisi, ku
       onDrop={birak}
     >
       <input
-        ref={girdi} id={id} type="file" accept={KABUL} className="gorunmez-girdi" aria-label={etiket}
+        ref={girdi} id={id} type="file" accept={kabul} className="gorunmez-girdi" aria-label={etiket}
         disabled={devreDisi || mesgul}
         onChange={(e) => { sec(e.target.files?.[0]); e.target.value = ""; }}
       />
@@ -73,7 +75,7 @@ export function DosyaYukleme({ etiket, aciklama, ilerleme, mesgul, devreDisi, ku
       </label>
       {secilen && (mesgul || yuzde != null) && (
         <div className="yukleme-dosya">
-          {onizleme ? <img src={onizleme} alt="" className="yukleme-onizleme" /> : <span className="pdf-karo" aria-hidden="true">PDF</span>}
+          {onizleme ? <img src={onizleme} alt="" className="yukleme-onizleme" /> : <span className="pdf-karo" aria-hidden="true">{(secilen.name.split(".").pop() ?? "").toUpperCase().slice(0, 4) || "PDF"}</span>}
           <div className="yukleme-dosya-yazi">
             <b>{secilen.name}</b>
             <span className="ipucu">{boyutYazisi(secilen.size)}{yuzde != null && ` · %${yuzde}`}</span>

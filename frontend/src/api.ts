@@ -672,6 +672,7 @@ export type Duyuru = {
 
 export type PortalFormu = {
   tur: string;
+  ad: string;
   aciklama: string;
   adres: string;
   dokuman_no: string | null;
@@ -681,7 +682,7 @@ export type PortalFormu = {
 
 export type Portal = {
   duyurular: Duyuru[];
-  donem: { yil: number; acilis: string | null; kapanis: string | null; acik: boolean; en_erken_baslangic: string | null } | null;
+  donem: { yil: number; acilis: string | null; kapanis: string | null; acik: boolean; acilmadi: boolean; en_erken_baslangic: string | null } | null;
   formlar: PortalFormu[];
   /** Staj süreci sayfasındaki sayılar (dönemin ayarları) */
   sayilar: Partial<Record<string, number>>;
@@ -693,37 +694,71 @@ export const portalGetir = () => al<Portal>("/api/portal");
 
 export type SoruKaynagi = { kaynak: string; kaynak_adi: string; bolum: string };
 
+export type SoruDurumu = "onayli" | "yz_cevabi" | "komisyonda" | "komisyon_cevapladi" | "alakasiz";
+
 export type Soru = {
   id: number;
   soru: string;
-  durum: "cevaplandi" | "hocada" | "hoca_cevapladi";
+  durum: SoruDurumu;
   durum_metni: string;
   cevap: string | null;
-  cevaplayan: "chatbot" | "komisyon" | null;
+  cevaplayan: "yapay_zeka" | "komisyon" | null;
+  /** Yapay zekâ notu, "komisyona iletildi" ya da "yalnızca staj soruları" */
+  mesaj: string | null;
+  /** Öğrenci "Komisyona ilet" diyebilir mi */
+  iletilebilir: boolean;
+  iletildi: boolean;
   kaynaklar: SoruKaynagi[];
   olusturma: string;
   cevap_zamani: string | null;
 };
 
-export type SoruCevabi = Soru & { mesaj: string | null; girisli: boolean };
+export type SoruCevabi = Soru & { girisli: boolean };
 
 export const soruSor = (soru: string) => istek<SoruCevabi>("/api/sohbet/sor", { soru });
 export const sorularim = () => al<Soru[]>("/api/sohbet/sorularim");
+export const komisyonaIlet = (id: number) => istek<Soru>(`/api/sohbet/sorular/${id}/ilet`);
+
+export type OnayliSoru = { id: number; soru: string; cevap: string; tarih: string | null };
+export const sikSorulanlar = (ara = "") =>
+  al<OnayliSoru[]>(`/api/sohbet/sss${ara ? `?ara=${encodeURIComponent(ara)}` : ""}`);
 
 export type HocaSorusu = Soru & {
   soran: string | null;
   neden: string | null;
   neden_metni: string | null;
-  chatbot_cevabi: string | null;
+  yz_cevabi: string | null;
   bakilan_bolumler: { kaynak_adi: string; bolum: string }[];
-  hoca_cevabi: string | null;
-  kaynak_olsun: boolean;
+  komisyon_cevabi: string | null;
+  listede: boolean;
+  ice_aktarildi: boolean;
 };
 
-export const hocaSorulari = (durum: string) =>
-  al<{ sorular: HocaSorusu[]; bekleyen: number }>(`/api/hoca/sorular?durum=${durum}`);
-export const soruCevapla = (id: number, cevap: string, kaynakOlsun: boolean) =>
-  istek<HocaSorusu>(`/api/hoca/sorular/${id}/cevap`, { cevap, kaynak_olsun: kaynakOlsun });
+export type SoruSekmesi = "bekleyen" | "cevaplanan" | "alakasiz" | "hepsi";
+
+export const hocaSorulari = (durum: SoruSekmesi) =>
+  al<{ sorular: HocaSorusu[]; bekleyen: number; sayilar: Record<SoruSekmesi, number> }>(`/api/hoca/sorular?durum=${durum}`);
+export const soruCevapla = (id: number, cevap: string) => istek<HocaSorusu>(`/api/hoca/sorular/${id}/cevap`, { cevap });
+export const soruAlakasiz = (id: number) => istek<HocaSorusu>(`/api/hoca/sorular/${id}/alakasiz`);
+export const soruListedenKaldir = (id: number) => istek<HocaSorusu>(`/api/hoca/sorular/${id}/kaldir`);
+export const SORU_SABLONU = "/api/hoca/sorular/sablon.csv";
+
+export type IceAktarmaSonucu = { eklenen: number; atlanan: number; notlar: string[] };
+export function soruCevapIceAktar(dosya: File) {
+  const form = new FormData();
+  form.append("dosya", dosya);
+  return istek<IceAktarmaSonucu>("/api/hoca/sorular/ice-aktar", form);
+}
+
+export type KaynakBelgesi = { id: number; ad: string; boyut: number; karakter: number; parca: number; olusturma: string };
+export const kaynakBelgeleri = () => al<KaynakBelgesi[]>("/api/hoca/kaynaklar");
+export function kaynakBelgeYukle(dosya: File, ad: string) {
+  const form = new FormData();
+  form.append("dosya", dosya);
+  form.append("ad", ad);
+  return istek<KaynakBelgesi>("/api/hoca/kaynaklar", form);
+}
+export const kaynakBelgeSil = (id: number) => istek<{ silindi: number }>(`/api/hoca/kaynaklar/${id}`, undefined, "DELETE");
 
 export const duyurulariGetir = () => al<Duyuru[]>("/api/yonetim/duyurular");
 export const duyuruEkle = (baslik: string, metin: string) => istek<Duyuru>("/api/yonetim/duyurular", { baslik, metin });
