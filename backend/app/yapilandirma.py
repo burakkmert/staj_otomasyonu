@@ -18,7 +18,7 @@ class Yapilandirma(BaseSettings):
     staj_openrouter_key: SecretStr = SecretStr("")
     # TC kimlik no ve IBAN'ı veritabanında şifreleyen anahtar (app.sifreleme)
     staj_sifreleme_anahtari: SecretStr = SecretStr("")
-    # Okuma sağlayıcısı: gemini, anthropic (eski adı claude), openrouter ya da sahte
+    # Okuma sağlayıcısı: gemini, anthropic (eski adı claude), openrouter, ollama (yerel) ya da sahte
     okuma_saglayici: str = "gemini"
     okuma_modeli: str = "gemini-3.5-flash-lite"
     # Boşsa modelin varsayılanı kullanılır (minimal, low, medium, high)
@@ -32,6 +32,17 @@ class Yapilandirma(BaseSettings):
     okuma_zamanlayici: bool = True
     okuma_kuyruk_aralik_sn: int = 60
     okuma_yeniden_deneme_dk: int = 10
+    # Yerel model (isteğe bağlı; OKUMA_SAGLAYICI=ollama ile seçilir, docs/kurulum.md "Yerel model").
+    # OKUMA_MODELI yerine OLLAMA_MODEL kullanılır; soru-cevap modeli boşsa okuma modeliyle aynıdır.
+    # Zaman aşımı uzun: görsel model ekran kartı olmadan bir sayfayı dakikalarca okuyabilir.
+    ollama_adres: str = "http://ollama:11434"
+    ollama_model: str = "qwen2.5vl:3b"
+    ollama_sohbet_model: str = ""
+    ollama_zaman_asimi_sn: float = 900.0
+    ollama_sohbet_zaman_asimi_sn: float = 120.0
+    # PDF sayfaları ve fotoğraflar bu genişlikte görüntüye çevrilir; bağlam (num_ctx) görüntüleri almalı
+    ollama_goruntu_genisligi: int = 1024
+    ollama_baglam: int = 16384
     # Soru-cevap (app/sohbet). Sağlayıcı ve model belge okuyucusuyla aynı: OKUMA_SAGLAYICI, OKUMA_MODELI.
     # Kaynak dosya; kapsayıcıda docs/ klasörü /docs olarak bağlanır
     sohbet_kaynak_dosyasi: str = "../docs/güncel_ayarlar.md"
@@ -115,3 +126,7 @@ def _kume(metin: str) -> set[str]:
 @lru_cache
 def yapilandirma() -> Yapilandirma:
     return Yapilandirma()
+
+
+def ollama_sohbet_modeli(ayar: Yapilandirma) -> str:
+    return ayar.ollama_sohbet_model.strip() or ayar.ollama_model

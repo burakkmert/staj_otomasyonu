@@ -1,8 +1,9 @@
 """Belge okuma modülü. Sağlayıcıya bağlanan bütün kod bu klasördedir.
 
 Hangi sağlayıcı ve model kullanılacağı .env'den gelir:
-OKUMA_SAGLAYICI (gemini / anthropic / openrouter / sahte) ve OKUMA_MODELI. "claude", "anthropic"in
-eski adıdır. Yerel model yok.
+OKUMA_SAGLAYICI (gemini / anthropic / openrouter / ollama / sahte) ve OKUMA_MODELI. "claude",
+"anthropic"in eski adıdır. ollama yerel modeldir (isteğe bağlı): adresi ve modeli OLLAMA_ADRES,
+OLLAMA_MODEL'den gelir, OKUMA_MODELI kullanılmaz.
 """
 
 from app.okuma.temel import Okuyucu, OkumaHatasi
@@ -29,9 +30,14 @@ def okuyucu_olustur(ayar: Yapilandirma | None = None) -> Okuyucu:
         from app.okuma.openrouter import OpenRouterOkuyucu
 
         return OpenRouterOkuyucu(ayar.staj_openrouter_key.get_secret_value(), ayar.okuma_modeli)
+    if saglayici == "ollama":
+        from app.okuma.ollama import OllamaOkuyucu
+
+        return OllamaOkuyucu(ayar.ollama_adres, ayar.ollama_model, zaman_asimi=ayar.ollama_zaman_asimi_sn,
+                             goruntu_genisligi=ayar.ollama_goruntu_genisligi, baglam=ayar.ollama_baglam)
     if saglayici == "sahte":
         from app.okuma.sahte import SahteOkuyucu, ornek_defter_cevaplayici, ornek_form_cevaplayici
 
         return SahteOkuyucu(ornek_form_cevaplayici(ayar.ornek_formlar_klasoru),
                             defterci=ornek_defter_cevaplayici(ayar.ornek_formlar_klasoru))
-    raise OkumaHatasi(f"Bilinmeyen okuma sağlayıcısı: {saglayici!r} (gemini, anthropic, openrouter ya da sahte olmalı).")
+    raise OkumaHatasi(f"Bilinmeyen okuma sağlayıcısı: {saglayici!r} (gemini, anthropic, openrouter, ollama ya da sahte olmalı).")

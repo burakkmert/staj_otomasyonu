@@ -15,6 +15,7 @@ from app.bildirim.saglayici import eposta_yontemi
 from app.bildirim.zamanlayici import hemen_gonder
 from app.giris import rol_gerekli
 from app.modeller import Donem, Kullanici, PanelGecmisi, Rol
+from app.okuma.baglanti import baglantiyi_dene, saglayici_bilgisi
 from app.veritabani import db_oturumu
 
 router = APIRouter(prefix="/api/yonetim")
@@ -122,3 +123,15 @@ def test_epostasi(kullanici: Kullanici = Depends(BASKAN), db: Session = Depends(
     """E-posta ayarlarını dener: başkanın kendi adresine hemen bir deneme e-postası gönderir."""
     gonderildi, mesaj = deneme_epostasi_gonder(db, kullanici)
     return {"gonderildi": gonderildi, "alici": kullanici.eposta, "yontem": eposta_yontemi(), "mesaj": mesaj}
+
+
+@router.get("/yapay-zeka")
+def yapay_zeka_bilgisi(_: Kullanici = Depends(BASKAN)) -> dict:
+    """Kullanılan sağlayıcı ve model (salt okunur; .env'den değişir). Dışarıya istek gitmez."""
+    return saglayici_bilgisi()
+
+
+@router.post("/yapay-zeka/dene")
+def yapay_zeka_dene(_: Kullanici = Depends(BASKAN)) -> dict:
+    """Seçili sağlayıcıya küçük bir deneme isteği atar; belge ya da kişi bilgisi gitmez."""
+    return baglantiyi_dene()

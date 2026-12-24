@@ -46,6 +46,10 @@ class MesajliOkuyucu:
     saglayici = ""
     adres = ""
     anahtar_degiskeni = ""
+    # Yeniden deneme sayısı ve zaman aşımında yeniden denenip denenmeyeceği (yerel modelde uzun
+    # süren bir okuma hemen yinelenmez; belge "okuma bekliyor"a geçer, zamanlayıcı sonra dener).
+    en_cok_yeniden_deneme = EN_COK_YENIDEN_DENEME
+    zaman_asiminda_yeniden_dene = True
 
     def __init__(self, anahtar: str, model: str, istemci: httpx.Client | None = None,
                  uyu: Callable[[float], None] = time.sleep, zaman_asimi: float = 180.0):
@@ -73,6 +77,9 @@ class MesajliOkuyucu:
         """Cevaptan JSON verisini ve kullanımı çıkarır."""
         raise NotImplementedError
 
+    def _hata_denetle(self, durum: int, mesaj: str) -> None:
+        """Sağlayıcıya özgü hata durumları (ör. yerel modelin indirilmemiş olması). Varsayılan: yok."""
+
     # --- okuma ---
 
     def oku(self, belge: Belge, tanim: BelgeTanimi) -> OkumaSonucu:
@@ -96,31 +103,39 @@ class MesajliOkuyucu:
              dogrula: Callable[[object], list[str]]) -> OkumaSonucu:
         govde = self._govde(sistem, parcalar, sema)
         deneme, baslangic = 0, time.monotonic()
+        en_cok = self.en_cok_yeniden_deneme
         while True:
             deneme += 1
-            son_deneme = deneme > EN_COK_YENIDEN_DENEME
+            son_deneme = deneme > en_cok
             try:
                 yanit = self._istemci.post(self.adres, json=govde, headers=self._basliklar())
-            except (httpx.TimeoutException, httpx.TransportError) as e:
+            except httpx.TimeoutException as e:
+                if son_deneme or not self.zaman_asiminda_yeniden_dene:
+                    raise ServisHatasi(f"{self.saglayici} servisi zamanında cevap vermedi ({type(e).__name__}); "
+                                       "belge daha sonra yeniden okunacak.") from None
+                self._uyu(SUNUCU_BEKLEMELERI[deneme - 1])
+                continue
+            except httpx.TransportError as e:
                 if son_deneme:
                     raise ServisHatasi(f"{self.saglayici} servisine ulaşılamadı ({type(e).__name__}), "
-                                       f"{EN_COK_YENIDEN_DENEME} yeniden denemede de sürdü.") from None
+                                       f"{en_cok} yeniden denemede de sürdü.") from None
                 self._uyu(SUNUCU_BEKLEMELERI[deneme - 1])
                 continue
             if yanit.status_code == 200:
                 break
             mesaj = _hata_mesaji(yanit)
+            self._hata_denetle(yanit.status_code, mesaj)
             if yanit.status_code == 429:
                 if "daily" in mesaj.lower() or "per day" in mesaj.lower():
                     raise GunlukSinirDoldu(f"{self.saglayici} günlük kotası doldu: {mesaj}")
                 if son_deneme:
-                    raise OkumaHatasi(f"429 hatası {EN_COK_YENIDEN_DENEME} yeniden denemede de sürdü: {mesaj}")
+                    raise OkumaHatasi(f"429 hatası {en_cok} yeniden denemede de sürdü: {mesaj}")
                 self._uyu(_bekleme(yanit, BEKLEMELER[deneme - 1]))
                 continue
             if yanit.status_code in SUNUCU_HATALARI:
                 if son_deneme:
                     raise ServisHatasi(f"{self.saglayici} {yanit.status_code} döndü, "
-                                       f"{EN_COK_YENIDEN_DENEME} yeniden denemede de sürdü: {mesaj}")
+                                       f"{en_cok} yeniden denemede de sürdü: {mesaj}")
                 self._uyu(_bekleme(yanit, SUNUCU_BEKLEMELERI[deneme - 1]))
                 continue
             raise OkumaHatasi(f"{self.saglayici} {yanit.status_code} döndü: {mesaj}")
