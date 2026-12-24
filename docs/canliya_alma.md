@@ -210,6 +210,16 @@ nano .env
 | `SMTP_KULLANICI` | uygulama şifresini aldığınız Gmail adresi |
 | `SMTP_SIFRE` | 16 harfli uygulama şifresi, **boşluksuz** |
 | `STAJ_GEMINI_KEY` | Gemini API anahtarı |
+| `KOMISYON_YANIT_ADRESI_KULLAN` | `0` (Reply-To eklenmez) |
+| `EPOSTA_HTML` | `0` (yalnızca düz metin) |
+
+Son iki satır okulun e-posta filtresine takılma ihtimalini azaltır; dosyada `KOMISYON_YANIT_ADRESI_KULLAN=1`
+yazıyorsa `0` yapın:
+
+```
+KOMISYON_YANIT_ADRESI_KULLAN=0
+EPOSTA_HTML=0
+```
 
 Gmail satırları hazırdır (`smtp.gmail.com`, `587`, `SMTP_TLS=1`); değiştirmeyin. `KOMISYON_EPOSTA` hazır
 (`ceng@balikesir.edu.tr`). Kaydetmek: **Ctrl+O**, **Enter**; çıkmak: **Ctrl+X**.
@@ -262,7 +272,12 @@ Başkan hesabı `BASKAN_EPOSTA`'dan ilk açılışta kendiliğinden açılır (u
 ```
 
 Başkanı sonradan değiştirmek ya da ikinci başkan eklemek: `./sunucu/staj.sh baskan <eposta> "<Ad Soyad>"`.
-Öğrenci hesabı ilk girişte kendiliğinden açılır.
+Hoca hesabı istenen adresle açılabilir (kişisel adres de olur); okul dışındaki bir adresle yalnızca bu komutla
+açılmış hesap girebilir. Öğrenci hesabı ilk girişte kendiliğinden açılır.
+
+Kod bir hocaya hiç ulaşmıyorsa (acil durum): `./sunucu/staj.sh kod-uret <eposta>`. Sunucu 30 dakika geçerli, tek
+kullanımlık bir kod yazar, e-posta göndermez; üretildiği kayda geçer. Kişi giriş ekranında her zamanki gibi
+"Doğrulama kodu gönder"e basar ve bu kodu yazar.
 
 ✔ **Bunu görmelisin:** her komut için `<eposta> hesabı açıldı (uye).` gibi bir satır.
 
@@ -410,8 +425,23 @@ cd /opt/staj
 ./sunucu/staj.sh yedek          # elle yedek (~/yedek/staj)
 ./sunucu/staj.sh geri-yukle ~/yedek/staj/veritabani_<zaman>.dump ~/yedek/staj/veri_<zaman>.tar.gz
 ./sunucu/staj.sh push-anahtari  # isteğe bağlı: "bu cihazda bildirim" için VAPID anahtarları
+./sunucu/staj.sh kod-uret <eposta>  # acil durum: 30 dakikalık giriş kodu ekrana (e-posta gitmez)
 ./sunucu/staj.sh caddy-gunluk   # sertifika sorunları
 ```
+
+---
+
+## Neden kişisel e-posta?
+
+Okulun Microsoft 365 e-posta filtresi dışarıdan (Gmail SMTP) gelen doğrulama kodlarını bazı öğrencilerde
+Gereksiz klasörüne atıyor, bazılarında hiç teslim etmiyor (denendi; Reply-To'suz ve yalnızca düz metinle de).
+Kişisel adreslere (Gmail vb.) sorunsuz gidiyor. Bu yüzden öğrenci giriş ekranında kodu okul e-postası yerine
+kişisel e-postasına da isteyebilir (`KISISEL_EPOSTA_GIRISI=1`, panelden de açılıp kapanır).
+
+Önlemler: okul e-postası varsayılan ve her zaman kabul edilir; bir numaraya bağlanan kişisel adres sonra
+değiştirilemez (başkan panelden sıfırlar); okul e-postasıyla hiç girmemiş öğrencinin başvurusu komisyonda
+"Okul e-postası doğrulanmadı" etiketiyle görünür; ıslak imzalı EK-1 elden teslim edilir. Okul bir gönderici
+adresi (ör. bölümün kendi SMTP hesabı) verirse bu ayar kapatılabilir.
 
 ---
 

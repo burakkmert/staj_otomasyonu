@@ -106,8 +106,9 @@ Başvuru akışı (komisyon başkanının 23 Aralık akşamı kararı):
 
 **Giriş** (hepsi **Karar**):
 
-- Öğrencinin kullanıcı adı öğrenci numarasıdır. Öğrenci hesabını kendisi açar. Giriş kodu `{numara}@ogr.balikesir.edu.tr` adresine gider.
-- Komisyon üyeleri, danışman ve staj bürosu e-posta adresleriyle girer; bu hesapları sistem kendiliğinden açmaz.
+- Öğrencinin kullanıcı adı öğrenci numarasıdır. Öğrenci hesabını kendisi açar. Giriş kodu varsayılan olarak `{numara}@ogr.balikesir.edu.tr` adresine gider.
+- Kişisel e-posta (24 Aralık 2026): okulun e-posta filtresi kodları bazı öğrencilerde tutuyor. Öğrenci "Kodu nereye gönderelim?" sorusunda okul e-postasını (varsayılan) ya da kişisel e-postasını seçer; kişisel adres her alan adından olabilir. Bir numaraya ilk kez kişisel e-postayla girilince o adres numaraya bağlanır, sonra yalnızca o adres kabul edilir; başkan panelden sıfırlar. Okul e-postasıyla giriş her zaman kabul edilir ve hesap "okul e-postası doğrulandı" olur. Okul e-postasıyla hiç girmemiş öğrencinin başvurusu komisyonda "Okul e-postası doğrulanmadı" etiketiyle görünür (bilgi, engel değil). Ayar panelden ve `.env`'den (`KISISEL_EPOSTA_GIRISI`) açılıp kapanır; varsayılan açık.
+- Komisyon üyeleri, danışman ve staj bürosu e-posta adresleriyle girer; bu hesapları sistem kendiliğinden açmaz. Hesaplar sunucuda komutla, istenen adresle (kişisel de olabilir) açılır; izinli alan adları dışındaki adresle yalnızca böyle açılmış hesap girer. E-posta ulaşmazsa sunucuda 30 dakika geçerli, tek kullanımlık acil durum kodu üretilir (`kod-uret`).
 - Giriş yalnızca e-postaya gelen kodla olur. Okul, Microsoft (Teams) hesabıyla girişe izin vermiyor. Sistem okul hesabıyla girişi (OpenID Connect) destekler, ama ayarı yapılmadıkça bu seçenek görünmez.
 - OBS ile bağlantı yoktur.
 
@@ -225,7 +226,7 @@ KVKK değerlendirmesi şimdilik ertelendi; proje gerçek öğrencilere açılmad
 | Kullanılmayanlar | Teams'e doğrudan gönderim (okul izin vermiyor) ve WhatsApp | Karar |
 | Telegram bağlama | Siteden alınan tek kullanımlık bağlantıyla, bir kez; kod 10 dakika geçerli, yeni kod eskisini geçersiz kılar | Karar |
 | Bot engellenirse | Bağlantı kalkar, mesajlar e-postayla gider | Karar |
-| Giriş kodu | Her zaman e-postayla gider | Karar |
+| Giriş kodu | Her zaman e-postayla gider (öğrenci okul ya da kişisel e-postasını seçer); acil durum kodu yalnızca sunucuda üretilir | Karar |
 | Mesaj düzeni | Bütün eksikler tek mesajda; TC kimlik no ve belge içeriği yazılmaz | Karar |
 | Ne zaman gider | Öğrenci eksikle çıkarsa; ekrandayken eksik ekranda gösterilir | Karar |
 | Hatırlatma aralığı | 2 gün | Karar |
