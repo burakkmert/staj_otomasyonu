@@ -162,7 +162,7 @@ OGRENCI_ALAN_ADLARI=ogr.balikesir.edu.tr
 BASKAN_EPOSTA=<başkanın kurum e-postası>
 KOMISYON_EPOSTA=<komisyonun ortak adresi>
 
-# Okuma ve soru-cevap sağlayıcısı
+# Okuma ve soru-cevap sağlayıcısı (kurum dışına çıkmayan yerel model için 3. bölüm)
 OKUMA_SAGLAYICI=gemini
 OKUMA_MODELI=gemini-3.5-flash-lite
 STAJ_GEMINI_KEY=<anahtar>
@@ -273,3 +273,114 @@ tar -xzf /yedek/staj/veri_<zaman>.tar.gz -C /opt/staj
 Site HTTPS ile açılınca telefonda "Ana ekrana ekle" çıkar (Android Chrome'da menüden, iPhone Safari'de
 Paylaş → Ana Ekrana Ekle). Simge ve ad `frontend/public/manifest.webmanifest`'ten gelir. Bildirim izni
 **Bildirimler** sayfasındaki "Bu cihazda bildirimleri aç" düğmesiyle istenir.
+
+## 3. Yerel model (Ollama)
+
+İsteğe bağlıdır. Varsayılan sağlayıcı Gemini'dir; Ollama yalnızca `.env`'de `OKUMA_SAGLAYICI=ollama`
+yazılınca kullanılır. Amaç: komisyon ekran kartlı (GPU) bir makineye geçerse belgeler ve sorular kurum
+dışına çıkmadan okunabilsin. İstek, aynı makinede (ya da kurum ağında) çalışan Ollama'ya gider; anahtar
+gerekmez.
+
+Nasıl çalışır:
+- Okuma talimatı, alan listesi, JSON şeması ve doğrulama Gemini'yle aynıdır; cevap şemaya uymazsa
+  okuma kabul edilmez.
+- Ollama PDF okumaz: her PDF sayfası `OLLAMA_GORUNTU_GENISLIGI` piksel genişliğinde JPEG'e çevrilir,
+  fotoğraflar da aynı genişliğe küçültülür.
+- Görsel modeller yavaştır. Bir okumanın en uzun süresi `OLLAMA_ZAMAN_ASIMI_SN` (varsayılan 900 sn =
+  15 dakika). Aşılırsa ya da Ollama kapalıysa belge **okuma bekliyor**da kalır, öğrenciden yeni dosya
+  istenmez; zamanlayıcı `OKUMA_YENIDEN_DENEME_DK` dakika sonra yeniden dener. Model indirilmemişse de
+  belge bekler (`ollama pull` sonrası kendiliğinden okunur).
+- Soru-cevap aynı Ollama'yı kullanır; model `OLLAMA_SOHBET_MODEL` (boşsa `OLLAMA_MODEL`). Kullanıcı
+  beklediği için zaman aşımı kısadır (`OLLAMA_SOHBET_ZAMAN_ASIMI_SN`, varsayılan 120 sn); cevap
+  gelmezse soru komisyona düşer.
+- Yönetim paneli → **Yapay zekâ** kartı kullanılan sağlayıcıyı ve modelleri gösterir;
+  **Bağlantıyı dene** Ollama'daki modellerin indirilip indirilmediğine bakar ve küçük bir soru gönderir.
+
+### 3.1 GPU'lu makinede kurulum
+
+Gerekenler: NVIDIA ekran kartı ve güncel sürücüsü. Linux'ta ayrıca NVIDIA Container Toolkit
+(`nvidia-ctk`); Windows'ta Docker Desktop (WSL 2) ekran kartını kendisi verir. Denemek için:
+
+```
+docker run --rm --gpus all ubuntu nvidia-smi
+```
+
+Ollama servisi `ollama` profiliyle açılır; varsayılan `docker compose up`'ta ve
+`docker-compose.prod.yml`'de çalışmaz:
+
+```
+docker compose --profile ollama up -d
+docker compose exec ollama ollama pull qwen2.5vl:3b
+docker compose exec ollama ollama list
+```
+
+Modeller `ollama_modeller` biriminde saklanır, bir kez indirilir. Ekran kartı yoksa (ya da Container
+Toolkit kurulu değilse) GPU isteğini kaldıran dosya eklenir, model işlemcide çalışır:
+
+```
+docker compose -f docker-compose.yml -f docker-compose.ollama-cpu.yml --profile ollama up -d
+```
+
+Modelin ekran kartında çalıştığını görmek için: `docker compose exec ollama ollama ps` (PROCESSOR
+sütununda "100% GPU").
+
+### 3.2 6 GB ekran belleğine sığan görsel modeller
+
+Belge okumak için modelin görüntü alabilmesi (vision) gerekir. Boyutlar 4 bitlik (varsayılan) sürümlerin
+yaklaşık indirme boyutudur; görüntüler ve bağlam için ayrıca 1-2 GB pay gerekir. Güncel adlar ve
+boyutlar için: https://ollama.com/library
+
+| Model | Yaklaşık boyut | Not |
+|---|---|---|
+| `qwen2.5vl:3b` | 3,2 GB | Varsayılan. Belge ve tablo okumada küçük boyuna göre iyi, Türkçe karakterleri okur. |
+| `gemma3:4b` | 3,3 GB | Görsel ve çok dilli; soru-cevap için de kullanılabilir. |
+| `minicpm-v:8b` | 5,5 GB | Daha iyi okur ama 6 GB'a sınırda sığar; bağlamı küçültmek gerekebilir. |
+| `qwen2.5vl:7b` | 6 GB | 6 GB kartta bir kısmı işlemciye taşar, yavaşlar; 8 GB ve üstü için. |
+
+Soru-cevap için yalnızca metin modeli yeter (ör. `qwen3:4b`, `gemma3:4b`). Okuma ve soru-cevap modeli
+farklıysa ikisi aynı anda belleğe sığmayabilir; Ollama sırası gelince modeli değiştirir (ilk istek
+gecikir). 6 GB kartta tek model (`OLLAMA_SOHBET_MODEL` boş) önerilir.
+
+### 3.3 `.env` satırları
+
+```
+OKUMA_SAGLAYICI=ollama
+OLLAMA_ADRES=http://ollama:11434
+OLLAMA_MODEL=qwen2.5vl:3b
+# Boşsa OLLAMA_MODEL kullanılır
+OLLAMA_SOHBET_MODEL=
+OLLAMA_ZAMAN_ASIMI_SN=900
+OLLAMA_SOHBET_ZAMAN_ASIMI_SN=120
+# Sayfa görüntüsünün genişliği ve modelin bağlam uzunluğu (num_ctx); görüntüler bağlama sığmalı
+OLLAMA_GORUNTU_GENISLIGI=1024
+OLLAMA_BAGLAM=16384
+# Gemini'nin dakikalık sınırı için konan bekleme yerel modelde gerekmez
+OKUMA_BEKLEME_SN=0
+```
+
+`.env` değişince backend yeniden başlatılır: `docker compose up -d backend`. Sunucuda Ollama başka bir
+makinedeyse `OLLAMA_ADRES` o makinenin kurum ağı içindeki adresi olur (ör. `http://10.0.0.5:11434`);
+Ollama'nın portu internete açılmamalıdır (kimlik doğrulaması yoktur).
+
+Üretimde (`docker-compose.prod.yml`) Ollama yoktur. GPU'lu sunucuda ayrı çalıştırılıp projenin ağına
+bağlanır:
+
+```
+docker run -d --gpus all --name ollama --network staj_default --restart unless-stopped -v ollama:/root/.ollama ollama/ollama
+docker exec ollama ollama pull qwen2.5vl:3b
+```
+
+### 3.4 GPU'suz sunucuda neden önerilmez
+
+- **Hız:** görsel model bir sayfanın görüntüsünü binlerce token olarak işler. İşlemcide bu, sayfa başına
+  birkaç dakika sürer; EK-1 iki bakışla okunduğu için (form + imza/kaşe kutuları) bir başvuru 10 dakikayı
+  geçebilir. Başvuru döneminde kuyruk birikir, öğrenci sonucu saatler sonra görür. Soru-cevap da
+  120 saniyede cevap veremez, sorular komisyona düşer.
+- **Bellek:** 3-4 milyarlık bir model ve 16K bağlam 5-6 GB RAM ister. 2-4 GB'lık paylaşımlı bir sunucuda
+  (bkz. 2.6) uygulamanın ve diğer projelerin belleğini tüketir.
+- **İşlemci:** okuma sırasında bütün çekirdekler dolar; aynı sunucudaki site ve veritabanı yavaşlar.
+- **Doğruluk:** GPU'suz makineye sığan küçük modeller, imza/kaşe ve bulanık fotoğrafta Gemini'den daha
+  çok "emin değil" der; komisyonun elle baktığı belge artar.
+
+Bu yüzden GPU'suz sunucuda Gemini (yalnızca uydurma ya da izinli belgelerle) ya da sahte okuyucu kalır;
+Ollama ekran kartlı bir makine olunca seçilir.
