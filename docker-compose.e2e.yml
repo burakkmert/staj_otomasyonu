@@ -23,6 +23,8 @@ services:
       BILDIRIM_PUSH: sahte
       SMTP_SUNUCU: mailpit-e2e
       SMTP_PORT: "1025"
+      # Mailpit hesap istemez; From satırı buradan gelir (SMTP_KULLANICI boş)
+      BILDIRIM_GONDEREN: "Staj Komisyonu <staj.komisyonu@ornek.test>"
       SITE_ADRESI: http://localhost:5174
       E2E_GIRIS_KODU: "246810"
       SAHTE_BUGUN: "2027-06-01"          # 2027 yaz başvuru dönemi açık (24 Mayıs - 14 Haziran)

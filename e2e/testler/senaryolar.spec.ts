@@ -769,3 +769,66 @@ test.describe("staj sonu (telefon genişliğinde)", () => {
     await danisman.close();
   });
 });
+
+test("kişisel e-posta: öğrenci kodu kişisel adresine ister, başvurusu komisyonda etiketli görünür", async ({ page, browser, request }) => {
+  // Uydurma, kayıtlı olmayan numara ve uydurma kişisel adres; posta mailpit-e2e'ye düşer, dışarı çıkmaz
+  const NUMARA = "202313709090";
+  const KISISEL = "kisisel.uydurma@example.com";
+  await page.goto("/giris");
+  // Uyarı: okul e-postası Gereksiz'e düşebilir; gelmezse kişisel e-posta
+  await expect(page.getByText("Hiç gelmezse kişisel e-postanızı seçin.", { exact: false })).toBeVisible();
+  await page.getByLabel("Öğrenci numarası").fill(NUMARA);
+  const yer = page.getByRole("group", { name: "Kodu nereye gönderelim?" });
+  await expect(yer.getByLabel(/Okul e-postam/)).toBeChecked();                          // varsayılan
+  await expect(yer.getByText(`${NUMARA}@ogr.balikesir.edu.tr`)).toBeVisible();
+  await yer.getByLabel("Kişisel e-postam").check();
+  await page.getByLabel("Kişisel e-posta adresi").fill(KISISEL);
+  await page.getByRole("button", { name: "Doğrulama kodu gönder" }).click();
+  await expect(page.getByRole("status").filter({ hasText: `Kodu ${KISISEL} adresine gönderdik.` })).toBeVisible();
+  // Kod kişisel adrese gitti (giriş kodu postası)
+  await expect.poll(async () => {
+    const liste = await (await request.get(`${process.env.POSTA_KUTUSU ?? "http://localhost:8026"}/api/v1/messages?limit=200`)).json();
+    return liste.messages.some((m: { Subject: string; To: { Address: string }[] }) =>
+      m.Subject === "Staj sistemi giriş kodunuz" && m.To[0]?.Address === KISISEL);
+  }, { message: "giriş kodu kişisel adrese gitmeli" }).toBe(true);
+  await page.getByLabel("6 haneli kod").fill("246810");
+  await page.getByRole("button", { name: "Giriş yap" }).click();
+
+  // İlk giriş: profil
+  await expect(page.getByRole("heading", { name: "İlk giriş" })).toBeVisible();
+  await page.getByLabel("Ad soyad").fill("Kişisel Uydurmaoğlu");
+  await page.getByLabel("Öğrenci numarası").fill(NUMARA);
+  await page.getByLabel("Cep telefonu").fill("0555 000 00 90");
+  await page.getByRole("button", { name: "Kaydet ve devam et" }).click();
+  await page.goto("/basvurum");
+  await gunleriSec(page, "12 Temmuz", false);
+
+  // Komisyon: başvuru "Öğrencide", sakin etiketle; inceleme ekranında da var
+  const baskan = await browser.newPage();
+  await hocaGirisi(baskan, "baskan@ornek.test");
+  await baskan.getByRole("button", { name: /^Öğrencide/ }).click();
+  const satir = baskan.getByRole("row").filter({ hasText: "Kişisel Uydurmaoğlu" });
+  await expect(satir.getByText("Okul e-postası doğrulanmadı")).toBeVisible();
+  await expect(baskan.getByRole("row").filter({ hasText: "Deniz Uydurma" }).getByText("Okul e-postası doğrulanmadı")).toHaveCount(0);
+  await baskan.getByRole("link", { name: "Kişisel Uydurmaoğlu başvurusunu incele" }).click();
+  await expect(baskan.getByText("Okul e-postası doğrulanmadı")).toBeVisible();
+  await expect(baskan.getByText(`Öğrenci yalnızca kişisel e-postasıyla giriş yaptı (${KISISEL}).`)).toBeVisible();
+  await yatayKaydirmaYok(baskan);
+
+  // Yönetim paneli: başkan hesaba bağlı kişisel e-postayı görür
+  await baskan.getByRole("link", { name: "Yönetim paneli" }).click();
+  const kart_ = baskan.getByRole("region", { name: "Öğrenci girişi", exact: true });
+  await expect(kart_.getByRole("switch", { name: /Kişisel e-postayla öğrenci girişi/ })).toBeChecked();
+  await kart_.getByLabel("Öğrenci numarası").fill(NUMARA);
+  await kart_.getByRole("button", { name: "Hesabı göster" }).click();
+  const kisiselSatir = kart_.locator("dd").filter({ hasText: KISISEL });
+  await expect(kisiselSatir).toBeVisible();
+  await expect(kart_.getByText("Doğrulanmadı", { exact: true })).toBeVisible();
+  // Başkan kişisel e-postayı sıfırlar (onay penceresiyle)
+  await kisiselSatir.getByRole("button", { name: "Kişisel e-postayı sıfırla" }).click();
+  await baskan.getByRole("dialog").getByRole("button", { name: "Sıfırla" }).click();
+  await expect(kart_.getByText("Bağlı değil")).toBeVisible();
+  await expect(kart_.getByText("Kişisel e-posta kaldırıldı.", { exact: false })).toBeVisible();
+  await yatayKaydirmaYok(baskan);
+  await baskan.close();
+});
