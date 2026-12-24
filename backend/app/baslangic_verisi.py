@@ -1,7 +1,8 @@
 """Başlangıç verisi: takvim, tatiller, 2027 yaz dönemi, ayarlar ve uydurma kullanıcılar.
 
 Kaç kez çalıştırılırsa çalıştırılsın aynı sonucu verir: var olan kaydı tekrar eklemez.
-Bütün kullanıcılar uydurmadır; başkan dışındakiler @ornek.test adresindedir.
+Geliştirmede bütün kullanıcılar uydurmadır; başkan dışındakiler @ornek.test adresindedir.
+Üretimde (ORTAM=uretim) uydurma hesap açılmaz; yalnızca BASKAN_EPOSTA'daki gerçek adres açılır.
 
 Çalıştırma: python -m app.baslangic_verisi
 """
@@ -31,7 +32,7 @@ from app.takvim_verisi import (
     YARIM_GUNLER_2027,
 )
 from app.veritabani import OturumYap
-from app.yapilandirma import yapilandirma
+from app.yapilandirma import uydurma_adres_mi, yapilandirma
 
 # ornek_formlar/beklenen.json'daki formların kişileri (ogrenci9-20: 10-21 numaralı vakalar). Ad ve numara formdakiyle aynı
 # olmalı; yoksa 6 numaralı kontrol (hesapla aynı mı) hep hata verir.
@@ -102,9 +103,18 @@ def yukle(db: Session) -> None:
     ayarlar.varsayilanlari_yaz(db, donem)
     maddeleri_yaz(db, donem)
 
-    _kullanici(db, yapilandirma().baskan_eposta, "Komisyon Başkanı (deneme)", Rol.baskan)
-    if not yapilandirma().gelistirme:
-        return          # sunucuda yalnızca başkan; diğer hesapları başkan panelden ekler
+    ayar = yapilandirma()
+    if not ayar.gelistirme:
+        # Üretim: uydurma hesap açılmaz. Yalnızca BASKAN_EPOSTA (gerçek bir adresse) açılır;
+        # diğer hoca hesapları "python -m app.hesap_ekle" ile eklenir.
+        baskan = ayar.baskan_eposta.strip()
+        if baskan and not uydurma_adres_mi(baskan):
+            _kullanici(db, baskan, "Komisyon Başkanı", Rol.baskan)
+        else:
+            print("UYARI: BASKAN_EPOSTA boş ya da uydurma; başkan hesabı açılmadı.")
+        return
+    if ayar.baskan_eposta.strip():
+        _kullanici(db, ayar.baskan_eposta, "Komisyon Başkanı (deneme)", Rol.baskan)
     _kullanici(db, "uye@ornek.test", "Komisyon Üyesi (deneme)", Rol.uye)
     _kullanici(db, "danisman@ornek.test", "Danışman Hoca (deneme)", Rol.danisman)
     _kullanici(db, "buro@ornek.test", "Staj Bürosu (deneme)", Rol.buro)
@@ -117,6 +127,11 @@ def main() -> None:
         yukle(db)
         db.commit()
     print("Başlangıç verisi hazır.")
+    if not yapilandirma().gelistirme:
+        # Açılışı durdurmaz; yalnızca unutulan ayarları günlüğe yazar
+        from app.uretim_denetimi import denetle, yazdir
+
+        yazdir(denetle())
 
 
 if __name__ == "__main__":

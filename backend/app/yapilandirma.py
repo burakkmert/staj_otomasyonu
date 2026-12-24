@@ -65,7 +65,8 @@ class Yapilandirma(BaseSettings):
     bildirim_push: str = "kapali"
     vapid_genel_anahtar: str = ""
     vapid_gizli_anahtar: SecretStr = SecretStr("")
-    vapid_iletisim: str = "mailto:staj.komisyonu@ornek.test"
+    # Boşsa "mailto:" + KOMISYON_EPOSTA kullanılır (vapid_iletisim_adresi)
+    vapid_iletisim: str = ""
     telegram_bot_token: SecretStr = SecretStr("")
     telegram_bot_adi: str = ""
     # Telegram bağlama kodu kaç dakika geçerli (19 Aralık 2026, kullanıcı)
@@ -76,9 +77,11 @@ class Yapilandirma(BaseSettings):
     smtp_sifre: SecretStr = SecretStr("")
     smtp_tls: bool = False          # 587: STARTTLS
     smtp_ssl: bool = False          # 465: baştan şifreli bağlantı
-    bildirim_gonderen: str = "Staj Portalı <staj.komisyonu@ornek.test>"
+    # Boşsa "Staj Komisyonu <SMTP_KULLANICI>" kullanılır (gonderen); Gmail gibi sunucular gönderenin
+    # giriş yapılan hesap olmasını ister.
+    bildirim_gonderen: str = ""
     # Mesajlardaki komisyon adresi ve site bağlantısı
-    komisyon_eposta: str = "staj.komisyonu@ornek.test"
+    komisyon_eposta: str = "ceng@balikesir.edu.tr"
     site_adresi: str = "http://localhost:5173"
     # Teknik değerler (19 Aralık 2026, kullanıcı): öğrenci "Çıkış yap"a basmazsa son işleminden
     # 30 dakika sonra "eksikle çıktı" sayılır. Zamanlayıcı kaç dakikada bir bakar; gönderilemeyen
@@ -90,12 +93,13 @@ class Yapilandirma(BaseSettings):
     ornek_formlar_klasoru: str = "../ornek_formlar"
     bos_formlar_klasoru: str = "../bos_formlar"
     jwt_gizli_anahtar: str
-    izinli_alan_adlari: str = "ornek.test"
+    izinli_alan_adlari: str = "balikesir.edu.tr,ogr.balikesir.edu.tr"
     # Bu alan adlarından gelen kayıtsız kişinin hesabı, kod doğrulanınca öğrenci olarak açılır.
-    ogrenci_alan_adlari: str = "ogr.balikesir.edu.tr,ornek.test"
+    ogrenci_alan_adlari: str = "ogr.balikesir.edu.tr"
     # Öğrenci numarasıyla girişte kodun gittiği adres: {numara}@bu alan adı
     ogrenci_numara_alan_adi: str = "ogr.balikesir.edu.tr"
-    baskan_eposta: str = "baskan@ornek.test"
+    # Boşsa başkan hesabı açılmaz; üretimde uydurma adres (ör. @ornek.test) de açılmaz
+    baskan_eposta: str = ""
     sahte_bugun: date | None = None
     veri_klasoru: str = "../veri"
     # Yalnızca uçtan uca testlerde (e2e/): giriş kodu hep bu olur. Üretimde yok sayılır.
@@ -111,12 +115,33 @@ class Yapilandirma(BaseSettings):
         return self.ortam == "gelistirme"
 
     @property
+    def gonderen(self) -> str:
+        """E-postanın From satırı."""
+        if self.bildirim_gonderen.strip():
+            return self.bildirim_gonderen.strip()
+        return f"Staj Komisyonu <{self.smtp_kullanici.strip() or self.komisyon_eposta.strip()}>"
+
+    @property
+    def vapid_iletisim_adresi(self) -> str:
+        return self.vapid_iletisim.strip() or f"mailto:{self.komisyon_eposta.strip()}"
+
+    @property
     def alan_adlari(self) -> set[str]:
         return _kume(self.izinli_alan_adlari)
 
     @property
     def ogrenci_alan_adlari_kumesi(self) -> set[str]:
         return _kume(self.ogrenci_alan_adlari) & self.alan_adlari
+
+
+# Uydurma (deneme) adreslerin alan adları: üretimde bu adreslerle hesap açılmaz.
+UYDURMA_ALAN_ADLARI = ("ornek.test", "example.com", "example.org", "localhost")
+
+
+def uydurma_adres_mi(eposta: str) -> bool:
+    ad, _, alan = eposta.strip().lower().rpartition("@")
+    return not ad or not alan or alan.endswith(".test") or any(
+        alan == a or alan.endswith("." + a) for a in UYDURMA_ALAN_ADLARI)
 
 
 def _kume(metin: str) -> set[str]:

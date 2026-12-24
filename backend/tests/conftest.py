@@ -14,7 +14,9 @@ os.environ["ORTAM"] = "gelistirme"
 os.environ.setdefault("JWT_GIZLI_ANAHTAR", "yalnizca-test-icin-anahtar-" + "x" * 32)
 os.environ["BASKAN_EPOSTA"] = "baskan@ornek.test"
 os.environ["IZINLI_ALAN_ADLARI"] = "balikesir.edu.tr,ogr.balikesir.edu.tr,ornek.test"
+os.environ["OGRENCI_ALAN_ADLARI"] = "ogr.balikesir.edu.tr,ornek.test"
 os.environ["SAHTE_BUGUN"] = ""
+os.environ["KOMISYON_EPOSTA"] = "staj.komisyonu@ornek.test"   # uydurma, yalnızca testler
 os.environ["OKUMA_ZAMANLAYICI"] = "0"           # testlerde okuma elle çalıştırılır
 os.environ["OKUMA_SAGLAYICI"] = "sahte"         # testler internete çıkmaz
 os.environ["BILDIRIM_EPOSTA"] = "sahte"            # e-posta gönderilmez, bellekte tutulur

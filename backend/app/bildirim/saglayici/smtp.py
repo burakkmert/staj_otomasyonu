@@ -4,9 +4,15 @@ Kullanıcı adı ve parola .env'den gelir; parola günlüğe ve ekrana yazılmaz
 
 import smtplib
 from email.message import EmailMessage
-from email.utils import formatdate, make_msgid
+from email.utils import formatdate, make_msgid, parseaddr
 
 from app.bildirim.saglayici.temel import GonderimHatasi, Mesaj
+
+
+def _alan_adi(gonderen: str) -> str | None:
+    """Message-ID'nin alan adı gönderen adresinden gelir; adres yoksa sunucunun adı kullanılır."""
+    alan = parseaddr(gonderen)[1].rpartition("@")[2].strip()
+    return alan or None
 
 
 class SmtpGonderici:
@@ -27,7 +33,7 @@ class SmtpGonderici:
         eposta["To"] = mesaj.alici
         eposta["Subject"] = mesaj.konu
         eposta["Date"] = formatdate(localtime=False)
-        eposta["Message-ID"] = make_msgid(domain="staj.ornek.test")
+        eposta["Message-ID"] = make_msgid(domain=_alan_adi(self.gonderen))
         eposta.set_content(mesaj.metin)
         try:
             sinif = smtplib.SMTP_SSL if self.ssl else smtplib.SMTP

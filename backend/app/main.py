@@ -1,9 +1,11 @@
 """Uygulamanın giriş noktası. Uç noktalar /api altında; belgesi /docs adresinde."""
 
+import logging
 from contextlib import asynccontextmanager
 from datetime import date
 
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -39,6 +41,26 @@ async def omur(_: FastAPI):
 
 
 app = FastAPI(title="Staj otomasyonu", lifespan=omur)
+
+log = logging.getLogger("uvicorn.error")
+# Üretimde API belgesi (/docs) kapalıdır; geliştirmede http://localhost:8000/docs
+BELGE_ADRESLERI = {"/docs", "/docs/oauth2-redirect", "/redoc", "/openapi.json"}
+GENEL_HATA = "Beklenmeyen bir hata oluştu. Lütfen biraz sonra yeniden deneyin."
+
+
+@app.middleware("http")
+async def uretimde_belge_kapali(request: Request, call_next):
+    if request.url.path in BELGE_ADRESLERI and not yapilandirma().gelistirme:
+        return JSONResponse({"detail": "Not Found"}, status_code=404)
+    return await call_next(request)
+
+
+@app.exception_handler(Exception)
+async def beklenmeyen_hata(request: Request, hata: Exception) -> JSONResponse:
+    """Hatanın ayrıntısı (iz, sınıf, mesaj) yalnızca sunucu günlüğüne yazılır; kullanıcı genel mesajı görür."""
+    log.error("Beklenmeyen hata: %s %s", request.method, request.url.path, exc_info=hata)
+    return JSONResponse({"detail": GENEL_HATA}, status_code=500)
+
 app.include_router(giris_router)
 app.include_router(basvuru_router)
 app.include_router(hoca_router)

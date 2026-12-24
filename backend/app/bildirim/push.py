@@ -146,7 +146,7 @@ def _gonder_bir(abone: PushAboneligi, bildirim: PushMesaji, ayar: Yapilandirma, 
         "Content-Encoding": "aes128gcm", "Content-Type": "application/octet-stream", "TTL": str(TTL_SN),
         "Urgency": "normal",
         "Authorization": vapid_basligi(abone.endpoint, ayar.vapid_gizli_anahtar.get_secret_value().strip(),
-                                       ayar.vapid_genel_anahtar.strip(), ayar.vapid_iletisim),
+                                       ayar.vapid_genel_anahtar.strip(), ayar.vapid_iletisim_adresi),
     }
     kendi = istemci is None
     istemci = istemci or httpx.Client(timeout=10)

@@ -19,9 +19,10 @@ def eposta_gondericisi(ayar: Yapilandirma | None = None) -> Gonderici:
     if secim == "sahte":
         return SahteGonderici("eposta")
     if secim == "gunluk" or (secim == "smtp" and not ayar.smtp_sunucu.strip()):
-        return GunlukGonderici()
+        # Üretimde mesaj metni (giriş kodu dahil) terminale yazılmaz; gönderim hata sayılır.
+        return GunlukGonderici(metni_yaz=ayar.gelistirme)
     if secim == "smtp":
-        return SmtpGonderici(ayar.smtp_sunucu.strip(), ayar.smtp_port, ayar.bildirim_gonderen, ayar.smtp_kullanici,
+        return SmtpGonderici(ayar.smtp_sunucu.strip(), ayar.smtp_port, ayar.gonderen, ayar.smtp_kullanici,
                              ayar.smtp_sifre.get_secret_value(), ayar.smtp_tls, ssl=ayar.smtp_ssl)
     raise ValueError(f"Bilinmeyen e-posta sağlayıcısı: {ayar.bildirim_eposta} (gunluk, smtp ya da sahte olmalı)")
 
@@ -31,6 +32,8 @@ def eposta_yontemi(ayar: Yapilandirma | None = None) -> str:
     ayar = ayar or yapilandirma()
     g = eposta_gondericisi(ayar)
     if isinstance(g, GunlukGonderici):
+        if not g.metni_yaz:
+            return "E-posta ayarlı değil: gönderilmiyor (BILDIRIM_EPOSTA=smtp ve SMTP_* gerekli)"
         return "Geliştirme: e-posta gönderilmez, terminale yazılır"
     if isinstance(g, SmtpGonderici):
         return f"SMTP {g.sunucu}:{g.port}" + (" (SSL)" if g.ssl else " (STARTTLS)" if g.tls else "")
