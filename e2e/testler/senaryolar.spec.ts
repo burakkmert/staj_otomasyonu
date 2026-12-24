@@ -777,26 +777,49 @@ test("kişisel e-posta: öğrenci kodu kişisel adresine ister, başvurusu komis
   await page.goto("/giris");
   // Uyarı: okul e-postası Gereksiz'e düşebilir; gelmezse kişisel e-posta
   await expect(page.getByText("Hiç gelmezse kişisel e-postanızı seçin.", { exact: false })).toBeVisible();
-  await page.getByLabel("Öğrenci numarası").fill(NUMARA);
+  const form = page.locator("form");
+  const kutular = form.getByRole("textbox");
   const yer = page.getByRole("radiogroup", { name: "Kod nereye gelsin?" });
   const okul = yer.getByRole("radio", { name: "Okul e-postam" });
   const kisisel = yer.getByRole("radio", { name: "Kişisel e-postam" });
+  // Tek kutu: okulda numara ve sabit "@ogr..." eki
   await expect(okul).toBeChecked();                                                     // varsayılan
-  await expect(page.getByText(`Kod ${NUMARA}@ogr.balikesir.edu.tr adresine gönderilecek`)).toBeVisible();
-  await expect(page.getByLabel("Kişisel e-posta adresi")).toBeHidden();
-  // Seçim değişince alanın yüksekliği aynı kalır (sayfa kaymaz); ok tuşlarıyla da seçilir
-  const alan = page.locator(".kod-yeri-alan");
-  const ilkYukseklik = (await alan.boundingBox())!.height;
+  await expect(kutular).toHaveCount(1);
+  const okulKutusu = page.getByLabel("Okul e-postanız");
+  await expect(okulKutusu).toHaveAttribute("inputmode", "numeric");
+  await expect(form.getByText("@ogr.balikesir.edu.tr", { exact: true })).toBeVisible();
+  await okulKutusu.fill("12ab34");
+  await expect(okulKutusu).toHaveValue("1234");                                         // yalnız rakam
+  // Görünen kutu: okulda ekli çerçeve, kişiselde girdinin kendisi
+  const gorunenKutu = page.locator(".tek-kutu .ekli-girdi, .tek-kutu input[type=email]");
+  const ilk = (await gorunenKutu.boundingBox())!;
+  // Ok tuşlarıyla seçilir, odak grupta kalır; kutu temizlenir, yeri ve yüksekliği değişmez
   await okul.focus();
   await page.keyboard.press("ArrowRight");
   await expect(kisisel).toBeChecked();
   await expect(kisisel).toBeFocused();
-  expect((await alan.boundingBox())!.height).toBe(ilkYukseklik);
+  const kisiselKutu = page.getByLabel("Kişisel e-postanız");
+  await expect(kisiselKutu).toHaveValue("");
+  await expect(kisiselKutu).toHaveAttribute("type", "email");
+  await expect(kutular).toHaveCount(1);
+  const ikinciKutu = (await gorunenKutu.boundingBox())!;
+  expect([ikinciKutu.y, ikinciKutu.height]).toEqual([ilk.y, ilk.height]);
   await page.keyboard.press("ArrowLeft");
   await expect(okul).toBeChecked();
+  // Tıklayınca odak kutuya geçer
   await kisisel.click();
-  await expect(page.getByText("İlk girişte bu adres numaranıza bağlanır.")).toBeVisible();
-  await page.getByLabel("Kişisel e-posta adresi").fill(KISISEL);
+  await expect(kisiselKutu).toBeFocused();
+  await kisiselKutu.fill(KISISEL);
+  await page.getByRole("button", { name: "Doğrulama kodu gönder" }).click();
+  // Adres henüz bağlı değil: kutunun yerinde numara adımı, yine tek kutu
+  await expect(page.getByText("Bu e-posta henüz bir numaraya bağlı değil. Öğrenci numaranızı yazın.")).toBeVisible();
+  await expect(kutular).toHaveCount(1);
+  await expect(yer).toHaveCount(0);
+  // Geri dönülebilir; adres kutuda durur
+  await page.getByRole("button", { name: "Geri" }).click();
+  await expect(kisiselKutu).toHaveValue(KISISEL);
+  await page.getByRole("button", { name: "Doğrulama kodu gönder" }).click();
+  await page.getByLabel("Öğrenci numarası").fill(NUMARA);
   await page.getByRole("button", { name: "Doğrulama kodu gönder" }).click();
   await expect(page.getByRole("status").filter({ hasText: `Kodu ${KISISEL} adresine gönderdik.` })).toBeVisible();
   // Kod kişisel adrese gitti (giriş kodu postası)
@@ -816,6 +839,19 @@ test("kişisel e-posta: öğrenci kodu kişisel adresine ister, başvurusu komis
   await page.getByRole("button", { name: "Kaydet ve devam et" }).click();
   await page.goto("/basvurum");
   await gunleriSec(page, "12 Temmuz", false);
+
+  // Sonraki giriş: yalnız kişisel e-postayla (numara sorulmaz; büyük harfle yazılsa da olur)
+  const ikinci = await browser.newPage();
+  await ikinci.goto("/giris");
+  await ikinci.getByRole("radio", { name: "Kişisel e-postam" }).click();
+  await ikinci.getByLabel("Kişisel e-postanız").fill(KISISEL.toUpperCase());
+  await ikinci.getByRole("button", { name: "Doğrulama kodu gönder" }).click();
+  await expect(ikinci.getByRole("status").filter({ hasText: `Kodu ${KISISEL} adresine gönderdik.` })).toBeVisible();
+  await ikinci.getByLabel("6 haneli kod").fill("246810");
+  await ikinci.getByRole("button", { name: "Giriş yap" }).click();
+  await expect(ikinci).not.toHaveURL(/\/giris/);
+  await expect(ikinci.getByRole("heading", { name: "İlk giriş" })).toHaveCount(0);
+  await ikinci.close();
 
   // Komisyon: başvuru "Öğrencide", sakin etiketle; inceleme ekranında da var
   const baskan = await browser.newPage();

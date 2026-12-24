@@ -22,7 +22,7 @@ export const ogrenciNo = (eposta: string) => `2023137090${eposta.match(/^ogrenci
 export async function girisYap(page: Page, eposta: string) {
   await page.goto("/basvurum");
   await expect(page).toHaveURL(/\/giris/);
-  await page.getByLabel("Öğrenci numarası").fill(ogrenciNo(eposta));
+  await page.getByLabel("Okul e-postanız").fill(ogrenciNo(eposta));
   await page.getByRole("button", { name: "Doğrulama kodu gönder" }).click();
   // Kod bekleme ekranı: sakin bilgi kutusu ve geri sayımlı tekrar gönder düğmesi
   await expect(page.getByRole("status").filter({ hasText: "adresine gönderdik" })).toBeVisible();
