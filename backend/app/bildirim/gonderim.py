@@ -82,7 +82,7 @@ def kuyruga_ekle(db: Session, *, kullanici: Kullanici, tur: str, anahtar: str, k
 def _alici(kanal: str, kullanici: Kullanici) -> str | None:
     if kanal == TELEGRAM:
         return str(kullanici.telegram_chat_id) if kullanici.telegram_chat_id is not None else None
-    return kullanici.eposta
+    return kullanici.kisisel_eposta or kullanici.eposta   # kişisel e-posta bağlıysa ona (okul filtresi)
 
 
 def _gondericiler() -> dict:

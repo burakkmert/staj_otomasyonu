@@ -108,6 +108,9 @@ class Yapilandirma(BaseSettings):
     ogrenci_alan_adlari: str = "ogr.balikesir.edu.tr"
     # Öğrenci numarasıyla girişte kodun gittiği adres: {numara}@bu alan adı
     ogrenci_numara_alan_adi: str = "ogr.balikesir.edu.tr"
+    # Öğrenci kodu okul adresi yerine kişisel e-postasına isteyebilir mi (okulun e-posta filtresi kodları
+    # tutabiliyor). 0: kapalı, panelden de açılamaz. 1: açık; başkan panelden kapatabilir.
+    kisisel_eposta_girisi: bool = True
     # Boşsa başkan hesabı açılmaz; üretimde uydurma adres (ör. @ornek.test) de açılmaz
     baskan_eposta: str = ""
     sahte_bugun: date | None = None

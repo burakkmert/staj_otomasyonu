@@ -58,6 +58,7 @@ from sqlalchemy import (
     Text,
     Index,
     UniqueConstraint,
+    true as sa_true,
     func,
 )
 from sqlalchemy.dialects.postgresql import TSVECTOR
@@ -98,6 +99,12 @@ class Kullanici(Taban):
     ad_soyad: Mapped[str | None] = mapped_column(String(200))
     rol: Mapped[Rol] = mapped_column(Enum(Rol, name="rol"))
     ogrenci_no: Mapped[str | None] = mapped_column(String(20))
+    # Öğrencinin kişisel e-postası (okul adresine kod ulaşmayanlar için): numaraya ilk kez kişisel e-postayla
+    # girilince bağlanır, sonra yalnızca bu adres kabul edilir. Başkan panelden sıfırlayabilir.
+    kisisel_eposta: Mapped[str | None] = mapped_column(String(255), unique=True)
+    # Okul e-postasına gelen kodla en az bir kez girildi mi? Değilse komisyon "Okul e-postası doğrulanmadı" görür.
+    # Yalnızca kişisel e-postayla açılan hesap yanlış başlar; okul e-postasıyla girince doğru olur.
+    okul_dogrulandi: Mapped[bool] = mapped_column(Boolean, default=True, server_default=sa_true())
     telefon: Mapped[str | None] = mapped_column(String(20))
     # Bağlı Telegram sohbeti (bir sohbet tek kullanıcıya; öğrenci ya da komisyon üyesi). Bot engellenince boşalır ve koptu işaretlenir.
     telegram_chat_id: Mapped[int | None] = mapped_column(BigInteger, unique=True)
@@ -125,6 +132,22 @@ class GirisKodu(Taban):
     yanlis_deneme: Mapped[int] = mapped_column(Integer, default=0)
     kullanildi: Mapped[bool] = mapped_column(Boolean, default=False)
     iptal: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Kişisel e-postayla girişte kodun istendiği öğrenci numarası (kod yalnızca o numaraya giriş açar)
+    ogrenci_no: Mapped[str | None] = mapped_column(String(20))
+    # "eposta": e-postayla gönderildi; "komut": sunucuda kod-uret komutuyla üretildi (e-posta gitmedi)
+    kaynak: Mapped[str] = mapped_column(String(10), default="eposta", server_default="eposta")
+
+
+class SistemAyari(Taban):
+    """Döneme bağlı olmayan, panelden açılıp kapanan ayarlar (ör. kişisel e-postayla öğrenci girişi).
+    Kayıt yoksa ayar açıktır; .env'de kapalıysa paneldeki değer ne olursa olsun kapalıdır."""
+
+    __tablename__ = "sistem_ayarlari"
+
+    ad: Mapped[str] = mapped_column(String(50), primary_key=True)
+    acik: Mapped[bool] = mapped_column(Boolean)
+    degistiren_id: Mapped[int | None] = mapped_column(ForeignKey("kullanicilar.id"))
+    zaman: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class Donem(Taban):
