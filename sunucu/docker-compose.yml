@@ -1,0 +1,32 @@
+# Sunucudaki ortak Caddy (iki projenin önündeki tek ters vekil). Ayrıntı: docs/canliya_alma.md
+#   docker compose -f sunucu/docker-compose.yml up -d
+# Ayarlar sunucu/.env'den (SUNUCU_IP, ACME_EPOSTA); örnek: sunucu/.env.ornek. sunucu/kur.sh oluşturur.
+# Projeler "ortak_ag" ağına katılır ve dışarıya port açmaz; 80 ve 443'ü yalnızca bu Caddy tutar.
+name: caddy
+
+services:
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"      # HTTP/3
+    env_file: .env
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_veri:/data           # sertifikalar burada; silinirse yeniden alınır (sınır var, silmeyin)
+      - caddy_ayar:/config
+    networks:
+      - ortak
+    mem_limit: 256m
+    cpus: 0.5
+
+networks:
+  ortak:
+    external: true
+    name: ortak_ag
+
+volumes:
+  caddy_veri:
+  caddy_ayar:

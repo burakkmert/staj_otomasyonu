@@ -1,0 +1,43 @@
+# Sunucudaki ortak Caddy: iki projenin (staj ve game jam) önünde tek başına 80 ve 443'ü tutar.
+# HTTPS sertifikasını Let's Encrypt'ten kendisi alır ve yeniler (otomatik HTTPS).
+# Projelere "ortak_ag" Docker ağı üzerinden servis adlarıyla ulaşır; projeler dışarıya port açmaz.
+#
+# Alan adı yok: adresler sslip.io ile kurulur. staj.<IP>.sslip.io, DNS'te kendiliğinden <IP>'ye çözülür.
+# SUNUCU_IP ve ACME_EPOSTA sunucu/.env dosyasından gelir (sunucu/kur.sh yazar).
+# Değiştirdikten sonra: ./sunucu/staj.sh caddy-yenile
+
+{
+	# Sertifika süresi ve sorunlarıyla ilgili uyarılar bu adrese gelir
+	email {$ACME_EPOSTA}
+}
+
+# --- Staj otomasyonu ---------------------------------------------------------------------------
+staj.{$SUNUCU_IP}.sslip.io {
+	encode zstd gzip
+	# Belge yüklemeleri için üst sınır (paneldeki "en büyük dosya" ve defter sınırından büyük olsun)
+	request_body {
+		max_size 60MB
+	}
+	# /api doğrudan arka uca gider; arka uç ziyaretçinin IP'sini X-Forwarded-For'dan okur
+	handle /api/* {
+		reverse_proxy staj-backend:8000
+	}
+	handle {
+		reverse_proxy staj-web:80
+	}
+	header Strict-Transport-Security "max-age=31536000"
+}
+
+# --- Game jam sitesi (ÖRNEK; o proje kurulunca açılır) -------------------------------------------
+# Aşağıdaki satırların başındaki "# " işaretlerini kaldırın ve GAMEJAM_SERVISI:PORT yerine o projenin
+# ortak_ag ağına bağlanan servisinin adını (ya da ağdaki takma adını) ve kapsayıcı içindeki portunu
+# yazın; ör. gamejam-web:3000. Bu değerler game jam projesi kurulurken yazılacak (docs/canliya_alma.md, 13. adım).
+#
+# gamejam.{$SUNUCU_IP}.sslip.io {
+# 	encode zstd gzip
+# 	request_body {
+# 		max_size 200MB
+# 	}
+# 	reverse_proxy GAMEJAM_SERVISI:PORT
+# 	header Strict-Transport-Security "max-age=31536000"
+# }
