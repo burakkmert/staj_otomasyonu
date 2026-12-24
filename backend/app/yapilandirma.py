@@ -78,13 +78,6 @@ class Yapilandirma(BaseSettings):
     # Öğrenci numarasıyla girişte kodun gittiği adres: {numara}@bu alan adı
     ogrenci_numara_alan_adi: str = "ogr.balikesir.edu.tr"
     baskan_eposta: str = "baskan@ornek.test"
-    # Microsoft (Entra ID, okul hesabı) girişi, OpenID Connect. Üçü de doluysa giriş ekranında
-    # "Microsoft ile giriş" düğmesi görünür; boşsa görünmez. Kurulum: docs/durum.md.
-    ms_giris_kiraci: str = ""            # tenant id ya da alan adı (ör. balikesir.edu.tr)
-    ms_giris_istemci_id: str = ""        # uygulama (client) id
-    ms_giris_istemci_sirri: SecretStr = SecretStr("")
-    # Microsoft'un dönüş adresi; boşsa site_adresi + /api/giris/microsoft/donus
-    ms_giris_donus_adresi: str = ""
     sahte_bugun: date | None = None
     veri_klasoru: str = "../veri"
     # Yalnızca uçtan uca testlerde (e2e/): giriş kodu hep bu olur. Üretimde yok sayılır.

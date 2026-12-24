@@ -2,7 +2,7 @@
 
 Öğrenci öğrenci numarasıyla (12 hane) hesap açar ve girer; kod {numara}@ogr.balikesir.edu.tr adresine
 gider (geliştirmede terminale ve Mailpit'e). Numarası kayıtlı öğrencinin kodu kayıtlı e-postasına gider.
-Komisyon, danışman ve büro e-postayla girer. Microsoft (okul hesabı) girişi app.microsoft_giris'tedir.
+Komisyon, danışman ve büro e-postayla girer.
 
 Akış:
 1. Kullanıcı numarasını ya da e-postasını yazar. Alan adı izinli olmalı. Kod şu iki durumda üretilir:

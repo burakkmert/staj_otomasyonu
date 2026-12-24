@@ -237,8 +237,6 @@ export const kodIste = (kimlik: GirisKimligi) => istek<KodCevabi>("/api/giris/ko
 export const kodGir = (kimlik: GirisKimligi, kod: string) =>
   istek<{ ad_soyad: string; rol: string }>("/api/giris/kod-gir", { ...kimlik, kod });
 
-export const girisSecenekleri = () => al<{ microsoft: boolean }>("/api/giris/secenekler");
-
 export const cikis = () => istek("/api/giris/cikis");
 
 export const ben = () => al<Kullanici>("/api/ben");

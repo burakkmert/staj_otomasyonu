@@ -1,8 +1,8 @@
-// Giriş (öğrenci numarası ya da kurum e-postasıyla gelen kodla, isteğe bağlı Microsoft okul hesabıyla) ve
+// Giriş (öğrenci numarası ya da kurum e-postasıyla gelen kodla) ve
 // ilk girişte profil doldurma ekranları. Giriş ekranı iki parçalıdır: solda kurumsal tanıtım, sağda form;
 // telefonda yalnızca form görünür.
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { ApiHatasi, ben, girisSecenekleri, kodGir, kodIste, profilDoldur, type Kullanici } from "../api";
+import { ApiHatasi, ben, kodGir, kodIste, profilDoldur, type Kullanici } from "../api";
 import { Dugme } from "../bilesenler/Dugme";
 import { FormAlani } from "../bilesenler/FormAlani";
 import { Simge } from "../bilesenler/Simge";
@@ -77,14 +77,6 @@ function KodBilgisi({ adres, dakika }: { adres: string; dakika: number }) {
 
 const sureYazisi = (sn: number) => `${Math.floor(sn / 60)}:${String(sn % 60).padStart(2, "0")}`;
 
-const MICROSOFT_HATALARI: Record<string, string> = {
-  microsoft_iptal: "Microsoft girişi tamamlanmadı.",
-  microsoft_durum: "Microsoft girişinin süresi doldu. Yeniden deneyin.",
-  microsoft_dogrulama: "Microsoft hesabınız doğrulanamadı. Yeniden deneyin ya da kodla giriş yapın.",
-  microsoft_alan_adi: "Okul hesabınızla giriş yapın.",
-  microsoft_kayitsiz: "Bu hesap sistemde kayıtlı değil. Komisyon başkanına başvurun.",
-};
-
 export function Giris({ girdi, uyari }: { girdi: (k: Kullanici) => void; uyari?: string }) {
   // Öğrenci numarasıyla, akademik ve idari personel (komisyon, danışman, büro) e-postayla girer. Rolü sunucu belirler.
   const [rol, setRol] = useState<"ogrenci" | "ogretmen">("ogrenci");
@@ -95,13 +87,7 @@ export function Giris({ girdi, uyari }: { girdi: (k: Kullanici) => void; uyari?:
   const [kalan, setKalan] = useState(0);
   const [hata, setHata] = useState("");
   const [bekle, setBekle] = useState(false);
-  const [microsoft, setMicrosoft] = useState(false);
   const [tema, temaDegistir] = useTema();
-  const msHatasi = new URLSearchParams(window.location.search).get("hata");
-
-  useEffect(() => {
-    girisSecenekleri().then((s) => setMicrosoft(s.microsoft)).catch(() => setMicrosoft(false));
-  }, []);
 
   // "Tekrar gönder (0:45)" geri sayımı
   useEffect(() => {
@@ -196,9 +182,6 @@ export function Giris({ girdi, uyari }: { girdi: (k: Kullanici) => void; uyari?:
               </p>
             </div>
             {uyari && asama === "kimlik" && <Kutu renk="uyari">{uyari}</Kutu>}
-            {msHatasi && MICROSOFT_HATALARI[msHatasi] && asama === "kimlik" && (
-              <Kutu renk="uyari">{MICROSOFT_HATALARI[msHatasi]}</Kutu>
-            )}
             <form onSubmit={gonder} noValidate={false}>
               <fieldset className="rol-secim" data-secim={rol} disabled={asama === "kod"}>
                 <legend>Giriş türü</legend>
@@ -285,9 +268,6 @@ export function Giris({ girdi, uyari }: { girdi: (k: Kullanici) => void; uyari?:
                     {rol === "ogrenci" ? "Numarayı değiştir" : "E-posta adresini değiştir"}
                   </button>
                 </div>
-              )}
-              {microsoft && asama === "kimlik" && (
-                <a className="ikincil ms-giris" href="/api/giris/microsoft">Microsoft (okul hesabı) ile giriş</a>
               )}
             </form>
             {asama === "kimlik" && (
