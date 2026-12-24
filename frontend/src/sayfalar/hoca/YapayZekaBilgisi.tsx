@@ -51,7 +51,7 @@ export function YapayZekaBilgisi() {
         </dl>
       )}
       <div>
-        <Dugme tur="ikincil" simge="donen" yukleniyor={bekle} onClick={() => void dene()}>Bağlantıyı dene</Dugme>
+        <Dugme tur="ikincil" simge="gonder" yukleniyor={bekle} onClick={() => void dene()}>Bağlantıyı dene</Dugme>
       </div>
       <div aria-live="polite">
         {hata && <Uyari tur="hata">{hata}</Uyari>}
