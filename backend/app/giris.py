@@ -5,6 +5,8 @@
   kabul edilir; giriş yapınca hesap "okul e-postası doğrulandı" diye işaretlenir.
 - Kişisel e-posta (okulun e-posta filtresi kodu tutabiliyor): her alan adından olabilir. Numaraya ilk kez kişisel
   e-postayla girilince o adres numaraya bağlanır; sonra yalnızca o adres kabul edilir. Başkan panelden sıfırlar.
+  Öğrenci önce yalnız kişisel e-postasını yazar: adres bir numaraya bağlıysa kod o hesaba gider; bağlı değilse
+  cevapta "numara_gerekli" döner, öğrenci numarasını da yazıp yeniden ister (bağlama kuralları aynı).
   .env'de (KISISEL_EPOSTA_GIRISI) ya da panelde kapatılabilir; kapalıyken yalnızca okul e-postası.
 Komisyon, danışman ve büro e-postayla girer: alan adı IZINLI_ALAN_ADLARI'nda olmalı ya da hesap sunucuda komutla
 (app.hesap_ekle) o adresle açılmış olmalı.
@@ -35,7 +37,7 @@ from datetime import timedelta
 import jwt
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Response, status
 from pydantic import BaseModel
-from sqlalchemy import or_, select, update
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.orm import Session
 
 from app import saat
@@ -66,6 +68,7 @@ KISISEL_AYAR = "kisisel_eposta_girisi"
 BASKA_ADRES = "Bu numara başka bir e-postayla kayıtlı; okul e-postanızı kullanın ya da komisyona yazın."
 ADRES_BASKA_HESAPTA = "Bu e-posta adresi başka bir hesapta kayıtlı; okul e-postanızı kullanın ya da komisyona yazın."
 KISISEL_KAPALI = "Kişisel e-postayla giriş şu anda kapalı; okul e-postanızı kullanın."
+NUMARA_GEREKLI = "Bu e-posta henüz bir numaraya bağlı değil. Öğrenci numaranızı yazın."
 
 router = APIRouter(prefix="/api/giris", tags=["giriş"])
 
@@ -143,10 +146,55 @@ def _numara(metin: str | None) -> str | None:
 
 @dataclass
 class Hedef:
-    """Kodun gideceği adres; numarayla girişte numara ve kişisel e-posta mı seçildiği."""
+    """Kodun gideceği adres; numarayla girişte numara ve kişisel e-posta mı seçildiği.
+    numara_gerekli: yalnız kişisel e-posta yazıldı ve adres hiçbir numaraya bağlı değil (kod üretilmez)."""
     eposta: str
     numara: str | None = None
     kisisel: bool = False
+    numara_gerekli: bool = False
+
+
+def _eposta_sahibi(db: Session, adres: str) -> Kullanici | None:
+    """Adresi hesap e-postası ya da bağlı kişisel e-postası olan hesap (büyük/küçük harf duyarsız)."""
+    return db.scalar(select(Kullanici).where(
+        or_(func.lower(Kullanici.eposta) == adres, func.lower(Kullanici.kisisel_eposta) == adres),
+    ).order_by(Kullanici.id).limit(1))
+
+
+def _hesabin_numarasi(kullanici: Kullanici) -> str | None:
+    """Öğrenci hesabının numarası: yazılıysa o, değilse okul adresinden ({numara}@...)."""
+    if kullanici.ogrenci_no:
+        return kullanici.ogrenci_no
+    ad, _, alan = kullanici.eposta.partition("@")
+    if alan == yapilandirma().ogrenci_numara_alan_adi and OGRENCI_NO_DUZENI.fullmatch(ad):
+        return ad
+    return None
+
+
+def _kisisel_adres(db: Session, metin: str, numara: str | None) -> str:
+    """Kişisel e-posta seçilince ortak denetimler: ayar açık, adres geçerli ve okul adresi değil."""
+    if not kisisel_giris_acik(db):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, KISISEL_KAPALI)
+    adres = metin.strip().lower()
+    if not EPOSTA_DUZENI.fullmatch(adres):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Geçerli bir kişisel e-posta adresi yazın.")
+    if (numara is not None and adres == numara_adresi(numara)) or ogrenci_alan_adi_mi(adres):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST,
+                            "Bu bir okul adresi; kişisel e-posta yerine \"Okul e-postam\" seçeneğini kullanın.")
+    return adres
+
+
+def _yalniz_kisisel(db: Session, istek: "KodIstegi") -> Hedef:
+    """Numarasız kişisel e-posta: adres bir öğrenci numarasına bağlıysa o hesabın girişi, değilse numara istenir.
+    Adres bir hocanın ya da başka bir hesabın e-postasıysa numarayla girişteki gibi 409."""
+    adres = _kisisel_adres(db, istek.kisisel_eposta, None)
+    sahibi = _eposta_sahibi(db, adres)
+    if sahibi is None:
+        return Hedef(adres, kisisel=True, numara_gerekli=True)
+    numara = _hesabin_numarasi(sahibi) if sahibi.rol == Rol.ogrenci else None
+    if numara is None or (sahibi.kisisel_eposta or "").lower() != adres:
+        raise HTTPException(status.HTTP_409_CONFLICT, ADRES_BASKA_HESAPTA)
+    return Hedef(adres, numara, kisisel=True)
 
 
 def _hedef(db: Session, istek: "KodIstegi") -> Hedef:
@@ -154,24 +202,18 @@ def _hedef(db: Session, istek: "KodIstegi") -> Hedef:
     adresine; hesap kod doğrulanınca açılır) gider. Kişisel e-posta seçilince yazılan adrese; o numaraya başka bir
     kişisel adres bağlıysa ya da adres başka bir hesapta kayıtlıysa kod gönderilmez."""
     numara = _numara(istek.ogrenci_no)
+    if numara is None and istek.kanal == KISISEL:
+        return _yalniz_kisisel(db, istek)
     if numara is None:
         return Hedef(istek.eposta.strip().lower())
     kayitli = numara_hesabi(db, numara)
     if istek.kanal != KISISEL:
         return Hedef(kayitli.eposta if kayitli else numara_adresi(numara), numara)
 
-    if not kisisel_giris_acik(db):
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, KISISEL_KAPALI)
-    adres = istek.kisisel_eposta.strip().lower()
-    if not EPOSTA_DUZENI.fullmatch(adres):
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Geçerli bir kişisel e-posta adresi yazın.")
-    if adres == numara_adresi(numara) or ogrenci_alan_adi_mi(adres):
-        raise HTTPException(status.HTTP_400_BAD_REQUEST,
-                            "Bu bir okul adresi; kişisel e-posta yerine \"Okul e-postam\" seçeneğini kullanın.")
-    if kayitli is not None and kayitli.kisisel_eposta and kayitli.kisisel_eposta != adres:
+    adres = _kisisel_adres(db, istek.kisisel_eposta, numara)
+    if kayitli is not None and kayitli.kisisel_eposta and kayitli.kisisel_eposta.lower() != adres:
         raise HTTPException(status.HTTP_409_CONFLICT, BASKA_ADRES)
-    sahibi = db.scalar(select(Kullanici).where(
-        or_(Kullanici.eposta == adres, Kullanici.kisisel_eposta == adres)).limit(1))
+    sahibi = _eposta_sahibi(db, adres)
     if sahibi is not None and sahibi is not kayitli:
         raise HTTPException(status.HTTP_409_CONFLICT, ADRES_BASKA_HESAPTA)
     return Hedef(adres, numara, kisisel=True)
@@ -227,7 +269,13 @@ def _kod_cevabi(hedef: Hedef, tekrar_sn: int) -> dict:
     return {
         "mesaj": GENEL_MESAJ, "adres": _gosterilen_adres(hedef),
         "gecerlilik_dk": int(KOD_GECERLILIK.total_seconds() // 60), "tekrar_sn": tekrar_sn,
+        "numara_gerekli": False,
     }
+
+
+def _numara_gerekli_cevabi(hedef: Hedef) -> dict:
+    """Yalnız kişisel e-posta yazıldı ve adres bağlı değil: aynı alanlar, kod üretilmedi, numara isteniyor."""
+    return {**_kod_cevabi(hedef, 0), "mesaj": NUMARA_GEREKLI, "numara_gerekli": True}
 
 
 def personel_mi(kullanici: Kullanici | None) -> bool:
@@ -243,6 +291,8 @@ def secenekler(db: Session = Depends(db_oturumu)) -> dict:
 @router.post("/kod-iste")
 def kod_iste(istek: KodIstegi, db: Session = Depends(db_oturumu)) -> dict:
     hedef = _hedef(db, istek)
+    if hedef.numara_gerekli:
+        return _numara_gerekli_cevabi(hedef)
     eposta, numara = hedef.eposta, hedef.numara
     # E-postayla giriş (hocalar): alan adı izinli olmalı ya da hesap sunucuda o adresle açılmış olmalı.
     if numara is None and not alan_adi_izinli(eposta) and not personel_mi(_kullanici_bul(db, eposta)):
@@ -309,6 +359,8 @@ def kod_gir(istek: KodGirisi, response: Response, db: Session = Depends(db_oturu
     hedef = _hedef(db, istek)
     eposta, numara = hedef.eposta, hedef.numara
     hata = HTTPException(status.HTTP_400_BAD_REQUEST, "Kod yanlış ya da süresi dolmuş. Yeni kod isteyin.")
+    if hedef.numara_gerekli:
+        raise hata
 
     kayit = db.scalar(
         select(GirisKodu)

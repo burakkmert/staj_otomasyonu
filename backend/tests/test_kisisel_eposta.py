@@ -347,3 +347,120 @@ def test_kod_uret_ogrencinin_kisisel_adresi_icin(istemci, db):
 def test_kod_uret_bilinmeyen_adres():
     with pytest.raises(ValueError, match="kayıtlı hesap yok"):
         kod_uret.kod_uret("yok@ornek.test")
+
+
+# --- yalnız kişisel e-postayla giriş (numara yazılmadan) ----------------------------------------
+
+
+def _istek_e(c, adres=KISISEL):
+    return c.post("/api/giris/kod-iste", json={"kanal": "kisisel", "kisisel_eposta": adres})
+
+
+def _gir_e(c, adres=KISISEL, kod=KOD):
+    return c.post("/api/giris/kod-gir", json={"kanal": "kisisel", "kisisel_eposta": adres, "kod": kod})
+
+
+def _bagla(c):
+    """NO numarasına KISISEL adresini bağlar ve çıkar."""
+    assert _istek(c).status_code == 200
+    assert _gir(c).status_code == 200
+    c.post("/api/giris/cikis")
+    sahte.sifirla()
+
+
+def test_bagli_olmayan_adres_numara_ister_kod_uretmez(istemci, db):
+    cevap = _istek_e(istemci)
+    assert cevap.status_code == 200
+    govde = cevap.json()
+    assert govde["numara_gerekli"] is True
+    assert govde["mesaj"] == "Bu e-posta henüz bir numaraya bağlı değil. Öğrenci numaranızı yazın."
+    assert govde["adres"] == KISISEL
+    assert db.scalars(select(GirisKodu)).all() == []
+    assert _alicilar() == []
+
+
+def test_cevap_bicimi_hep_ayni(istemci, db):
+    numara_gerekli = _istek_e(istemci).json()
+    _bagla(istemci)
+    kod_gitti = _istek_e(istemci).json()
+    okul = _istek(istemci, numara=NO2, kanal="okul").json()
+    assert set(numara_gerekli) == set(kod_gitti) == set(okul)
+    assert kod_gitti["numara_gerekli"] is False and okul["numara_gerekli"] is False
+
+
+def test_ilk_giris_numarayla_baglanir_sonra_yalniz_epostayla_girilir(istemci, db):
+    assert _istek_e(istemci).json()["numara_gerekli"] is True
+    _bagla(istemci)                                                   # ikinci adım: numarayla, bugünkü kurallar
+    cevap = _istek_e(istemci)
+    assert cevap.status_code == 200 and cevap.json()["adres"] == KISISEL
+    assert _alicilar() == [KISISEL]                                   # kod bağlı hesabın kişisel adresine
+    kayit = db.scalars(select(GirisKodu).order_by(GirisKodu.id.desc())).first()
+    assert kayit.eposta == KISISEL and kayit.ogrenci_no == NO
+    assert _gir_e(istemci).status_code == 200
+    ben = istemci.get("/api/ben").json()
+    assert ben["ogrenci_no"] == NO
+    assert len(db.scalars(select(Kullanici).where(Kullanici.ogrenci_no == NO)).all()) == 1   # yeni hesap açılmadı
+
+
+def test_yalniz_epostada_buyuk_kucuk_harf_farketmez(istemci, db):
+    _bagla(istemci)
+    buyuk = "Deneme.Ogrenci@GMAIL.com"
+    cevap = _istek_e(istemci, adres=buyuk)
+    assert cevap.status_code == 200 and cevap.json()["numara_gerekli"] is False
+    assert _alicilar() == [KISISEL]
+    assert _gir_e(istemci, adres=buyuk).status_code == 200
+    assert _hesap(db).kisisel_eposta == KISISEL
+
+
+def test_eski_buyuk_harfli_kayit_da_bulunur(istemci, db):
+    # Sütunda büyük harfle kalmış bir adres de (elle düzeltilmiş eski kayıt) aynı hesaba götürür
+    _bagla(istemci)
+    hesap = _hesap(db)
+    hesap.kisisel_eposta = "Deneme.Ogrenci@Gmail.com"
+    db.commit()
+    assert _istek_e(istemci).json()["numara_gerekli"] is False
+    assert _istek(istemci, numara=NO2).status_code == 409             # başka numaraya da bağlanamaz
+
+
+def test_yalniz_epostada_hiz_siniri_ayni(istemci, db):
+    _bagla(istemci)
+    assert _istek_e(istemci).status_code == 200
+    ikinci = _istek_e(istemci)
+    assert ikinci.status_code == 429 and 0 < ikinci.json()["detail"]["tekrar_sn"] <= 60
+    assert _istek(istemci).status_code == 429                          # numarayla istemek de aynı sınıra takılır
+    assert _alicilar() == [KISISEL]
+
+
+def test_numara_gerekli_durumunda_kod_girilemez(istemci, db):
+    _istek_e(istemci)
+    assert _gir_e(istemci).status_code == 400
+
+
+def test_yalniz_epostada_baska_hesabin_adresi_reddedilir(istemci, db):
+    hesap_ekle.hesap_ekle("uye", "hoca.uydurma@gmail.com", "Uydurma Hoca")
+    cevap = _istek_e(istemci, adres="HOCA.uydurma@gmail.com")
+    assert cevap.status_code == 409 and "başka bir hesapta" in cevap.json()["detail"]
+    assert _alicilar() == []
+
+
+@pytest.mark.parametrize("adres", ["", "gmail.com", "a@b", f"{NO}@ogr.balikesir.edu.tr"])
+def test_yalniz_epostada_gecersiz_ya_da_okul_adresi(istemci, adres):
+    assert _istek_e(istemci, adres=adres).status_code == 400
+
+
+def test_yalniz_epostada_ayar_kapaliysa_reddedilir(istemci, monkeypatch):
+    monkeypatch.setattr(yapilandirma(), "kisisel_eposta_girisi", False)
+    cevap = _istek_e(istemci)
+    assert cevap.status_code == 400 and "kapalı" in cevap.json()["detail"]
+
+
+def test_sifirlaninca_yalniz_eposta_yine_numara_ister(istemci, db):
+    _bagla(istemci)
+    baskan().post("/api/yonetim/ogrenci-hesabi/kisisel-eposta-sifirla", json={"ogrenci_no": NO})
+    assert _istek_e(istemci).json()["numara_gerekli"] is True
+
+
+def test_kod_uret_kodu_yalniz_epostayla_girilir(istemci, db):
+    _bagla(istemci)
+    kod, _ = kod_uret.kod_uret(KISISEL)
+    assert _gir_e(istemci, kod=kod).status_code == 200
