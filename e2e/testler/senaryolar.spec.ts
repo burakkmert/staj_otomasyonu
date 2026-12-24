@@ -778,10 +778,24 @@ test("kişisel e-posta: öğrenci kodu kişisel adresine ister, başvurusu komis
   // Uyarı: okul e-postası Gereksiz'e düşebilir; gelmezse kişisel e-posta
   await expect(page.getByText("Hiç gelmezse kişisel e-postanızı seçin.", { exact: false })).toBeVisible();
   await page.getByLabel("Öğrenci numarası").fill(NUMARA);
-  const yer = page.getByRole("group", { name: "Kodu nereye gönderelim?" });
-  await expect(yer.getByLabel(/Okul e-postam/)).toBeChecked();                          // varsayılan
-  await expect(yer.getByText(`${NUMARA}@ogr.balikesir.edu.tr`)).toBeVisible();
-  await yer.getByLabel("Kişisel e-postam").check();
+  const yer = page.getByRole("radiogroup", { name: "Kod nereye gelsin?" });
+  const okul = yer.getByRole("radio", { name: "Okul e-postam" });
+  const kisisel = yer.getByRole("radio", { name: "Kişisel e-postam" });
+  await expect(okul).toBeChecked();                                                     // varsayılan
+  await expect(page.getByText(`Kod ${NUMARA}@ogr.balikesir.edu.tr adresine gönderilecek`)).toBeVisible();
+  await expect(page.getByLabel("Kişisel e-posta adresi")).toBeHidden();
+  // Seçim değişince alanın yüksekliği aynı kalır (sayfa kaymaz); ok tuşlarıyla da seçilir
+  const alan = page.locator(".kod-yeri-alan");
+  const ilkYukseklik = (await alan.boundingBox())!.height;
+  await okul.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(kisisel).toBeChecked();
+  await expect(kisisel).toBeFocused();
+  expect((await alan.boundingBox())!.height).toBe(ilkYukseklik);
+  await page.keyboard.press("ArrowLeft");
+  await expect(okul).toBeChecked();
+  await kisisel.click();
+  await expect(page.getByText("İlk girişte bu adres numaranıza bağlanır.")).toBeVisible();
   await page.getByLabel("Kişisel e-posta adresi").fill(KISISEL);
   await page.getByRole("button", { name: "Doğrulama kodu gönder" }).click();
   await expect(page.getByRole("status").filter({ hasText: `Kodu ${KISISEL} adresine gönderdik.` })).toBeVisible();
