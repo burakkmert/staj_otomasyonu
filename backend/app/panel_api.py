@@ -16,6 +16,7 @@ from app.bildirim.zamanlayici import hemen_gonder
 from app.giris import KISISEL_AYAR, kisisel_giris_durumu, numara_hesabi, rol_gerekli
 from app.modeller import Donem, GirisKodu, IslemKaydi, Kullanici, PanelGecmisi, Rol, SistemAyari
 from app.okuma.baglanti import baglantiyi_dene, saglayici_bilgisi
+from app.personel_eposta import AdresHatasi, kisisel_eposta_degistir
 from app.veritabani import db_oturumu
 
 router = APIRouter(prefix="/api/yonetim")
@@ -225,3 +226,41 @@ def ogrenci_bilgilerini_duzelt(istek: OgrenciBilgileriIstegi, kullanici: Kullani
         raise _hata(e)
     db.commit()
     return {**_hesap_bilgisi(ogrenci), "eskiyen_formlar": eskiyen}
+
+
+# --- Personelin kişisel e-postası ------------------------------------------------------------
+
+
+class PersonelEpostaIstegi(BaseModel):
+    kullanici_id: int
+    kisisel_eposta: str = Field(default="", max_length=255)    # boş: siler
+
+
+def _personel_bilgisi(k: Kullanici) -> dict:
+    return {"id": k.id, "ad_soyad": k.ad_soyad, "rol": k.rol.value, "eposta": k.eposta,
+            "kisisel_eposta": k.kisisel_eposta}
+
+
+@router.get("/personel")
+def personel_listesi(_: Kullanici = Depends(BASKAN), db: Session = Depends(db_oturumu)) -> list[dict]:
+    """Personel hesapları (başkan, üye, danışman, büro): kurum ve kişisel e-postası."""
+    hesaplar = db.scalars(select(Kullanici).where(Kullanici.rol != Rol.ogrenci)
+                          .order_by(Kullanici.ad_soyad, Kullanici.eposta)).all()
+    return [_personel_bilgisi(k) for k in hesaplar]
+
+
+@router.post("/personel/kisisel-eposta")
+def personel_kisisel_eposta(istek: PersonelEpostaIstegi, kullanici: Kullanici = Depends(BASKAN),
+                            db: Session = Depends(db_oturumu)) -> dict:
+    """Personelin kişisel e-postasını yazar ya da siler (boş). Eski adrese gönderilmiş kodlar iptal olur;
+    değişiklik işlem kaydına yazılır."""
+    personel = db.get(Kullanici, istek.kullanici_id)
+    if personel is None or personel.rol == Rol.ogrenci:
+        raise HTTPException(404, "Personel hesabı bulunamadı.")
+    try:
+        kisisel_eposta_degistir(db, personel, istek.kisisel_eposta, kullanici)
+    except AdresHatasi as e:
+        db.rollback()
+        raise HTTPException(400, str(e))
+    db.commit()
+    return _personel_bilgisi(personel)

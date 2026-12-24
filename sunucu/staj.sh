@@ -32,8 +32,10 @@ Kullanım: ./sunucu/staj.sh <komut>
   gunluk [backend|web|db]     Günlükleri izler (çıkmak için Ctrl+C); varsayılan backend
   saglik                      Sağlık kontrolü: kapsayıcılar, API, ayar denetimi, dış HTTPS adresi
   denetle                     Yalnızca .env ayar denetimi (unutulan değerler)
-  baskan <eposta> "<Ad Soyad>"          Komisyon başkanı hesabı açar
-  hesap <rol> <eposta> "<Ad Soyad>"     Hoca hesabı açar; rol: baskan, uye, danisman, buro
+  baskan <eposta> "<Ad Soyad>" [kişisel_eposta]        Komisyon başkanı hesabı açar
+  hesap <rol> <eposta> "<Ad Soyad>" [kişisel_eposta]   Personel hesabı açar; rol: baskan, uye, danisman, buro
+                              (eposta okul dışı da olabilir; kişisel e-posta yazılırsa iki adresle de girer)
+  personel-eposta <eposta> <kişisel|->  Personelin kişisel e-postasını ekler/değiştirir; "-" siler
   eposta-dene [--goster] [--yanitsiz] <adres>  Deneme e-postası; --goster başlıklar, --yanitsiz Reply-To'suz
   kod-uret <eposta>                    Acil durum: 30 dakikalık tek kullanımlık giriş kodu (e-posta gitmez)
   guncelle                    git pull + yeniden derleme + sağlık kontrolü
@@ -118,11 +120,14 @@ case "$komut" in
   saglik) saglik ;;
   denetle) "${DC[@]}" exec -T backend python -m app.uretim_denetimi ;;
   baskan)
-    [ $# -ge 1 ] || hata 'Kullanım: ./sunucu/staj.sh baskan ad.soyad@balikesir.edu.tr "Ad Soyad"'
+    [ $# -ge 1 ] && [ $# -le 3 ] || hata 'Kullanım: ./sunucu/staj.sh baskan ad.soyad@balikesir.edu.tr "Ad Soyad" [kisisel@gmail.com]'
     "${DC[@]}" exec -T backend python -m app.hesap_ekle baskan "$@" ;;
   hesap)
-    [ $# -ge 2 ] || hata 'Kullanım: ./sunucu/staj.sh hesap uye ad.soyad@balikesir.edu.tr "Ad Soyad"'
+    [ $# -ge 2 ] && [ $# -le 4 ] || hata 'Kullanım: ./sunucu/staj.sh hesap uye ad.soyad@balikesir.edu.tr "Ad Soyad" [kisisel@gmail.com]'
     "${DC[@]}" exec -T backend python -m app.hesap_ekle "$@" ;;
+  personel-eposta)
+    [ $# -eq 2 ] || hata 'Kullanım: ./sunucu/staj.sh personel-eposta ad.soyad@balikesir.edu.tr kisisel@gmail.com  (silmek için: -)'
+    "${DC[@]}" exec -T backend python -m app.personel_eposta "$1" "$2" ;;
   kod-uret)
     [ $# -eq 1 ] || hata "Kullanım: ./sunucu/staj.sh kod-uret ad.soyad@balikesir.edu.tr"
     "${DC[@]}" exec -T backend python -m app.kod_uret "$1" ;;

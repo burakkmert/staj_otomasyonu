@@ -9,7 +9,8 @@
   cevapta "numara_gerekli" döner, öğrenci numarasını da yazıp yeniden ister (bağlama kuralları aynı).
   .env'de (KISISEL_EPOSTA_GIRISI) ya da panelde kapatılabilir; kapalıyken yalnızca okul e-postası.
 Komisyon, danışman ve büro e-postayla girer: alan adı IZINLI_ALAN_ADLARI'nda olmalı ya da hesap sunucuda komutla
-(app.hesap_ekle) o adresle açılmış olmalı.
+(app.hesap_ekle) o adresle açılmış olmalı. Personel hesabına kişisel e-posta da eklenebilir (app.personel_eposta);
+kurum ya da kişisel adres yazılınca hesap bulunur ve kod yazılan adrese gider.
 
 Akış:
 1. Kullanıcı numarasını ya da e-postasını yazar. Kod şu durumlarda üretilir:
@@ -107,7 +108,13 @@ def jwt_uret(kullanici: Kullanici) -> str:
 
 
 def _kullanici_bul(db: Session, eposta: str) -> Kullanici | None:
-    return db.scalar(select(Kullanici).where(Kullanici.eposta == eposta))
+    """E-postayla girişte hesap: hesap e-postası bu olan ya da kişisel e-postası bu olan personel (büyük/küçük harf
+    duyarsız). Öğrencinin bağlı kişisel e-postası burada bulunmaz (öğrenci sekmesinden girer)."""
+    adres = eposta.lower()
+    return db.scalar(select(Kullanici).where(or_(
+        func.lower(Kullanici.eposta) == adres,
+        (func.lower(Kullanici.kisisel_eposta) == adres) & (Kullanici.rol != Rol.ogrenci),
+    )).order_by(Kullanici.id).limit(1))
 
 
 def numara_adresi(numara: str) -> str:
