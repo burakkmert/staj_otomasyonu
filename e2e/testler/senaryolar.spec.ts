@@ -832,3 +832,37 @@ test("kişisel e-posta: öğrenci kodu kişisel adresine ister, başvurusu komis
   await yatayKaydirmaYok(baskan);
   await baskan.close();
 });
+
+test("Bilgilerim: öğrenci adını düzeltir, indirdiği formu yeniden indirmesi gerektiğini görür", async ({ page }) => {
+  await girisYap(page, "ogrenci6@ornek.test");
+  await gunleriSec(page, "19 Temmuz", false);
+  await formuIndir(page, "EK-1_06_kase_yok.pdf");
+
+  // Kişi kartından Bilgilerim açılır; numara ve okul e-postası salt okunur
+  await page.getByRole("navigation", { name: "Ana menü" }).getByRole("link", { name: /Kaan Sahteoğlu/ }).click();
+  await expect(page).toHaveURL(/\/bilgilerim$/);
+  await expect(page.getByRole("heading", { name: "Bilgilerim" })).toBeVisible();
+  const hesap = page.getByRole("region", { name: "Hesap", exact: true });
+  await expect(hesap.getByText("ogrenci6@ornek.test", { exact: true })).toBeVisible();
+  await expect(hesap.getByText("202313709006", { exact: true })).toBeVisible();
+
+  // Biçim hatası: tek sözcük
+  const ad = page.getByRole("textbox", { name: "Ad soyad", exact: true });
+  await ad.fill("Kaan");
+  await page.getByRole("button", { name: "Kaydet" }).click();
+  await expect(page.getByText(/Ad soyad yalnızca harf ve boşluktan oluşmalı/)).toBeVisible();
+
+  await ad.fill("Kaan Düzeltmeoğlu");
+  await page.getByRole("button", { name: "Kaydet" }).click();
+  await expect(page.getByText("Bilgileriniz kaydedildi; formu yeniden indirmeniz gerekiyor")).toBeVisible();
+  await expect(page.getByText(/EK-1 formunu yeniden indirip imzalatın/)).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Ana menü" }).getByText("Kaan Düzeltmeoğlu")).toBeVisible();
+  await yatayKaydirmaYok(page);
+
+  // Formlar ekranında da var olan uyarı ve yeni ad
+  await page.getByRole("link", { name: "Formlara git" }).click();
+  await expect(page).toHaveURL(/\/basvurum\/formlar$/);
+  await expect(page.getByText("Bilgiler değişti; formu yeniden indirip imzalatmanız gerekiyor").first()).toBeVisible();
+  await expect(page.getByRole("group", { name: "Öğrencinin", exact: true }).getByRole("textbox", { name: "Adı soyadı" }))
+    .toHaveValue("Kaan Düzeltmeoğlu");
+});
