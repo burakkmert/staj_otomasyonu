@@ -345,6 +345,44 @@ def test_eposta_deneme_goster_basliklari_yazar(smtp_kaydi, monkeypatch):
     assert "Message-ID" not in cikti
 
 
+def test_komisyon_yanit_adresi_kapatilinca_reply_to_eklenmez(smtp_kaydi, monkeypatch):
+    assert _gmail_ayari().komisyon_yanit_adresi_kullan is True          # varsayılan 1
+    monkeypatch.setenv("KOMISYON_YANIT_ADRESI_KULLAN", "0")
+    ayar = _gmail_ayari()
+    assert ayar.komisyon_yanit_adresi_kullan is False and ayar.yanit_adresi is None
+    eposta_gondericisi(ayar).gonder(Mesaj("a@ogr.balikesir.edu.tr", "Konu", "Metin"))
+    assert smtp_kaydi[0]["Reply-To"] is None
+    assert smtp_kaydi[0]["Date"] and smtp_kaydi[0]["Message-ID"]      # öteki başlıklar yerinde
+
+
+def test_eposta_deneme_yanitsiz_reply_to_eklemez(smtp_kaydi, monkeypatch):
+    from app import eposta_deneme
+
+    monkeypatch.setattr(eposta_deneme, "yapilandirma", lambda: _gmail_ayari())
+    monkeypatch.setattr(eposta_deneme, "eposta_gondericisi", lambda: eposta_gondericisi(_gmail_ayari()))
+    monkeypatch.setattr(eposta_deneme, "eposta_yontemi", lambda: "SMTP")
+    basarili, cikti = eposta_deneme.gonder("a@ogr.balikesir.edu.tr", goster=True, yanitsiz=True)
+    assert basarili
+    assert smtp_kaydi[-1]["Reply-To"] is None
+    assert "Reply-To" not in cikti and "From:" in cikti
+    # Seçenek olmadan Reply-To yine eklenir
+    eposta_deneme.gonder("a@ogr.balikesir.edu.tr")
+    assert str(smtp_kaydi[-1]["Reply-To"]) == "ceng@balikesir.edu.tr"
+
+
+def test_eposta_deneme_yanitsiz_smtp_degilken_onizleme(monkeypatch):
+    from app import eposta_deneme
+
+    sahte_ayar = _gmail_ayari(bildirim_eposta="sahte")
+    monkeypatch.setattr(eposta_deneme, "yapilandirma", lambda: sahte_ayar)
+    monkeypatch.setattr(eposta_deneme, "eposta_gondericisi", lambda: eposta_gondericisi(sahte_ayar))
+    monkeypatch.setattr(eposta_deneme, "eposta_yontemi", lambda: "Sahte (test)")
+    _, cikti = eposta_deneme.gonder("a@ogr.balikesir.edu.tr", goster=True, yanitsiz=True)
+    assert "Reply-To" not in cikti
+    _, cikti = eposta_deneme.gonder("a@ogr.balikesir.edu.tr", goster=True)
+    assert "Reply-To: ceng@balikesir.edu.tr" in cikti
+
+
 # --- ayar denetimi --------------------------------------------------------------------------------
 
 

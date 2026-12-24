@@ -34,7 +34,7 @@ Kullanım: ./sunucu/staj.sh <komut>
   denetle                     Yalnızca .env ayar denetimi (unutulan değerler)
   baskan <eposta> "<Ad Soyad>"          Komisyon başkanı hesabı açar
   hesap <rol> <eposta> "<Ad Soyad>"     Hoca hesabı açar; rol: baskan, uye, danisman, buro
-  eposta-dene [--goster] <adres>  Deneme e-postası gönderir; --goster başlıkları da yazar
+  eposta-dene [--goster] [--yanitsiz] <adres>  Deneme e-postası; --goster başlıklar, --yanitsiz Reply-To'suz
   guncelle                    git pull + yeniden derleme + sağlık kontrolü
   yedek [klasör]              Veritabanı ve belgelerin yedeği (varsayılan ~/yedek/staj)
   geri-yukle <dump> [veri.tar.gz]       Yedekten geri yükler (önce onay ister)
@@ -123,7 +123,7 @@ case "$komut" in
     [ $# -ge 2 ] || hata 'Kullanım: ./sunucu/staj.sh hesap uye ad.soyad@balikesir.edu.tr "Ad Soyad"'
     "${DC[@]}" exec -T backend python -m app.hesap_ekle "$@" ;;
   eposta-dene)
-    [ $# -ge 1 ] || hata "Kullanım: ./sunucu/staj.sh eposta-dene [--goster] adres@ornek.com"
+    [ $# -ge 1 ] || hata "Kullanım: ./sunucu/staj.sh eposta-dene [--goster] [--yanitsiz] adres@ornek.com"
     "${DC[@]}" exec -T backend python -m app.eposta_deneme "$@" ;;
   guncelle)
     git pull --ff-only

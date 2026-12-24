@@ -87,6 +87,8 @@ class Yapilandirma(BaseSettings):
     bildirim_gonderen: str = ""
     # Mesajlardaki komisyon adresi ve site bağlantısı
     komisyon_eposta: str = "ceng@balikesir.edu.tr"
+    # 0 olursa hiçbir e-postaya Reply-To (komisyon adresi) eklenmez
+    komisyon_yanit_adresi_kullan: bool = True
     site_adresi: str = "http://localhost:5173"
     # Teknik değerler (19 Aralık 2026, kullanıcı): öğrenci "Çıkış yap"a basmazsa son işleminden
     # 30 dakika sonra "eksikle çıktı" sayılır. Zamanlayıcı kaç dakikada bir bakar; gönderilemeyen
@@ -145,7 +147,10 @@ class Yapilandirma(BaseSettings):
 
     @property
     def yanit_adresi(self) -> str | None:
-        """Reply-To: komisyon adresi (From'dan farklıysa). Komisyon adresi From'a hiç yazılmaz."""
+        """Reply-To: komisyon adresi (From'dan farklıysa). Komisyon adresi From'a hiç yazılmaz.
+        KOMISYON_YANIT_ADRESI_KULLAN=0 ise Reply-To eklenmez."""
+        if not self.komisyon_yanit_adresi_kullan:
+            return None
         komisyon = self.komisyon_eposta.strip()
         if komisyon and komisyon.lower() != self.gonderen_adresi.lower():
             return komisyon
