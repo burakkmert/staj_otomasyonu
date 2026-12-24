@@ -250,7 +250,8 @@ const al = <T,>(yol: string) => istek<T>(yol, undefined, "GET");
 // --- giriş ve profil ---
 
 /** Öğrenci numarasıyla ({ ogrenci_no }) ya da e-postayla ({ eposta }) giriş. Öğrenci kodu okul e-postasına
- * (kanal "okul", varsayılan) ya da kişisel e-postasına (kanal "kisisel", kisisel_eposta) ister. */
+ * (kanal "okul", varsayılan) ya da kişisel e-postasına (kanal "kisisel", kisisel_eposta) ister. Kişisel e-postada
+ * numara yazılmazsa adresin bağlı olduğu hesaba gider; bağlı değilse cevapta numara_gerekli döner. */
 export type GirisKimligi = {
   ogrenci_no?: string; eposta?: string; kanal?: "okul" | "kisisel"; kisisel_eposta?: string;
 };
@@ -259,7 +260,10 @@ export type GirisKimligi = {
 export type GirisSecenekleri = { kisisel_eposta: boolean; okul_alan_adi: string };
 export const girisSecenekleri = () => al<GirisSecenekleri>("/api/giris/secenekler");
 
-export type KodCevabi = { mesaj: string; adres: string; gecerlilik_dk: number; tekrar_sn: number };
+export type KodCevabi = {
+  mesaj: string; adres: string; gecerlilik_dk: number; tekrar_sn: number;
+  numara_gerekli: boolean;   // kişisel e-posta bir numaraya bağlı değil: kod gönderilmedi, numara istenir
+};
 
 export const kodIste = (kimlik: GirisKimligi) => istek<KodCevabi>("/api/giris/kod-iste", kimlik);
 

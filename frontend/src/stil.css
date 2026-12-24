@@ -985,18 +985,30 @@ img.belge-gorunum { height: auto; min-height: 0; }
 .segment button:focus-visible { outline: 3px solid var(--odak); outline-offset: 2px; }
 .segment button:disabled { cursor: not-allowed; }
 .segment[aria-disabled="true"] { opacity: 0.6; }
-.kod-yeri-alan { display: grid; }
-.kod-yeri-alan > * { grid-area: 1 / 1; min-width: 0; transition: opacity var(--gecis), visibility var(--gecis); }
-.kod-yeri-alan > [inert] { opacity: 0; visibility: hidden; }
-.kod-yeri-okul {
-  align-self: start; display: flex; align-items: center; gap: 10px; min-height: 52px; margin: 0; padding: 8px 14px;
-  border: 1px solid var(--cizgi); border-radius: var(--kose-dugme); background: var(--yuzey-2); color: var(--soluk);
-  font-size: 15px; line-height: 1.35; overflow-wrap: anywhere;
+/* Tek kutu: okulda numara ve sabit "@ogr..." eki, kişiselde e-posta. İkisi de 52 px; yer ve yükseklik değişmez. */
+.ekli-girdi {
+  display: flex; align-items: stretch; height: 52px; border: 1.5px solid var(--kenar-girdi);
+  border-radius: var(--kose-dugme); background: var(--yuzey); overflow: hidden;
+  transition: border-color var(--gecis), box-shadow var(--gecis);
 }
-.kod-yeri-okul .simge { flex: none; color: var(--ana); }
-.kod-yeri-okul b { color: var(--metin); font-weight: 600; }
-.kod-yeri-kisisel { display: flex; flex-direction: column; gap: 6px; }
-.kod-yeri-kisisel .ipucu { font-size: 14px; }
+.ekli-girdi:focus-within { border-color: var(--ana); box-shadow: 0 0 0 3px var(--ana-acik); }
+.ekli-girdi:has(input:disabled) { background: var(--zemin); }
+.ekli-girdi input { border: 0; border-radius: 0; min-height: 0; height: 100%; box-shadow: none !important; flex: 1; min-width: 0; outline: none; }
+.ekli-girdi span {
+  display: flex; align-items: center; padding: 0 12px; background: var(--yuzey-2); color: var(--soluk);
+  border-left: 1px solid var(--cizgi); font-size: 15px; white-space: nowrap; user-select: none;
+}
+.giris-form .tek-kutu input[type="email"] { height: 52px; min-height: 52px; }
+
+/* Kişisel e-posta henüz bağlı değil: kutunun yerinde numara adımı */
+.numara-adimi { display: flex; flex-direction: column; gap: 12px; animation: kod-bilgi-gel 200ms ease-out; }
+.numara-adimi-mesaj { margin: 0; font-weight: 600; display: flex; flex-direction: column; gap: 2px; }
+.numara-adimi-adres { font-weight: 400; color: var(--soluk); font-size: 14px; overflow-wrap: anywhere; }
+.numara-geri { align-self: flex-start; display: inline-flex; align-items: center; gap: 4px; }
+
+@media (max-width: 420px) {
+  .ekli-girdi span { padding: 0 8px; font-size: 13px; }
+}
 
 /* Öğrencinin kişi kartı Bilgilerim'i açar */
 .kimlik-bag { text-decoration: none; color: inherit; border-radius: 8px; }

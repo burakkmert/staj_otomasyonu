@@ -90,29 +90,22 @@ const sureYazisi = (sn: number) => `${Math.floor(sn / 60)}:${String(sn % 60).pad
 type Kanal = "okul" | "kisisel";
 
 /**
- * Öğrencinin kodu nereye isteyeceği: iki parçalı seçim ve altında her zaman aynı yükseklikte tek bir alan
- * (okulda salt okunur adres satırı, kişiselde e-posta kutusu). İki görünüm üst üste durur; yalnızca biri
- * görünür, böylece seçim değişince sayfa kaymaz. Ayar kapalıysa seçim gösterilmez, yalnızca okul satırı kalır.
+ * Öğrencinin kodu nereye isteyeceği: iki parçalı seçim (radyo grubu). Ok tuşları seçimi değiştirir ve odak
+ * grupta kalır; tıklayınca ya da boşlukla seçince odak e-posta kutusuna geçer.
  */
-function KodYeri({ kanal, setKanal, secimVar, kilitli, okulAdresi, kisiselAdres, setKisiselAdres }: {
-  kanal: Kanal; setKanal: (k: Kanal) => void; secimVar: boolean; kilitli: boolean; okulAdresi: string;
-  kisiselAdres: string; setKisiselAdres: (a: string) => void;
+function KanalSecimi({ kanal, sec, kilitli }: {
+  kanal: Kanal; sec: (k: Kanal, klavyeyle: boolean) => void; kilitli: boolean;
 }) {
   const id = useId();
   const dugmeler = useRef<Record<Kanal, HTMLButtonElement | null>>({ okul: null, kisisel: null });
-  const secili: Kanal = secimVar ? kanal : "okul";
 
-  // Ok tuşları seçimi değiştirir ve odağı seçilene taşır (radyo grubu davranışı)
   function tus(e: KeyboardEvent<HTMLDivElement>) {
-    const ileri = e.key === "ArrowRight" || e.key === "ArrowDown";
-    const geri = e.key === "ArrowLeft" || e.key === "ArrowUp";
-    let hedef: Kanal | null = null;
-    if (ileri || geri) hedef = secili === "okul" ? "kisisel" : "okul";
-    else if (e.key === "Home") hedef = "okul";
-    else if (e.key === "End") hedef = "kisisel";
+    const okTusu = ["ArrowRight", "ArrowDown", "ArrowLeft", "ArrowUp"].includes(e.key);
+    const hedef: Kanal | null = okTusu ? (kanal === "okul" ? "kisisel" : "okul")
+      : e.key === "Home" ? "okul" : e.key === "End" ? "kisisel" : null;
     if (!hedef) return;
     e.preventDefault();
-    setKanal(hedef);
+    sec(hedef, true);
     dugmeler.current[hedef]?.focus();
   }
 
@@ -121,11 +114,10 @@ function KodYeri({ kanal, setKanal, secimVar, kilitli, okulAdresi, kisiselAdres,
       ref={(el) => { dugmeler.current[k] = el; }}
       type="button"
       role="radio"
-      aria-checked={secili === k}
-      aria-describedby={k === "okul" ? `${id}-okul` : undefined}
-      tabIndex={secili === k ? 0 : -1}
+      aria-checked={kanal === k}
+      tabIndex={kanal === k ? 0 : -1}
       disabled={kilitli}
-      onClick={() => setKanal(k)}
+      onClick={() => sec(k, false)}
     >
       {yazi}
     </button>
@@ -133,52 +125,32 @@ function KodYeri({ kanal, setKanal, secimVar, kilitli, okulAdresi, kisiselAdres,
 
   return (
     <div className="kod-yeri">
-      {secimVar && (
-        <>
-          <span id={`${id}-soru`} className="kod-yeri-soru">Kod nereye gelsin?</span>
-          <div className="segment" role="radiogroup" aria-labelledby={`${id}-soru`} data-secim={secili}
-            aria-disabled={kilitli || undefined} onKeyDown={tus}>
-            <span className="segment-gosterge" aria-hidden="true" />
-            {parca("okul", "Okul e-postam")}
-            {parca("kisisel", "Kişisel e-postam")}
-          </div>
-        </>
-      )}
-      <div className="kod-yeri-alan" data-secim={secili}>
-        <p id={`${id}-okul`} className="kod-yeri-okul" inert={secili !== "okul"} aria-hidden={secili !== "okul" || undefined}>
-          <Simge ad="posta" boyut={18} />
-          <span>
-            {okulAdresi
-              ? <>Kod <b>{okulAdresi.split("@")[0]}@<wbr />{okulAdresi.split("@")[1]}</b> adresine gönderilecek</>
-              : "Kod okul e-postanıza gönderilecek"}
-          </span>
-        </p>
-        <div className="kod-yeri-kisisel" inert={secili !== "kisisel"} aria-hidden={secili !== "kisisel" || undefined}>
-          <input
-            type="email"
-            aria-label="Kişisel e-posta adresi"
-            aria-describedby={`${id}-not`}
-            placeholder="e-posta adresiniz"
-            value={kisiselAdres}
-            onChange={(e) => setKisiselAdres(e.target.value)}
-            disabled={kilitli}
-            autoComplete="email"
-            required={secili === "kisisel"}
-          />
-          <span id={`${id}-not`} className="ipucu">İlk girişte bu adres numaranıza bağlanır.</span>
-        </div>
+      <span id={`${id}-soru`} className="kod-yeri-soru">Kod nereye gelsin?</span>
+      <div className="segment" role="radiogroup" aria-labelledby={`${id}-soru`} data-secim={kanal}
+        aria-disabled={kilitli || undefined} onKeyDown={tus}>
+        <span className="segment-gosterge" aria-hidden="true" />
+        {parca("okul", "Okul e-postam")}
+        {parca("kisisel", "Kişisel e-postam")}
       </div>
     </div>
   );
 }
 
+const EPOSTA_BICIMI = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+
 export function Giris({ girdi, uyari }: { girdi: (k: Kullanici) => void; uyari?: string }) {
   // Öğrenci numarasıyla, akademik ve idari personel (komisyon, danışman, büro) e-postayla girer. Rolü sunucu belirler.
   const [rol, setRol] = useState<"ogrenci" | "ogretmen">("ogrenci");
+  // Tek kutu: öğrencide okul seçiliyse numara, kişisel seçiliyse e-posta; personelde e-posta
   const [kimlik, setKimlik] = useState("");
-  // Öğrenci: kodun gideceği yer (okul e-postası varsayılan) ve kişisel e-posta adresi
+  // Öğrenci: kodun gideceği yer (okul e-postası varsayılan)
   const [kanal, setKanal] = useState<Kanal>("okul");
-  const [kisiselAdres, setKisiselAdres] = useState("");
+  // Kişisel e-posta henüz bir numaraya bağlı değilse ikinci adım: numara istenir
+  const [numaraAdimi, setNumaraAdimi] = useState(false);
+  const [kisiselNumara, setKisiselNumara] = useState("");
+  const kutu = useRef<HTMLInputElement>(null);
+  const ekId = useId();
+  const numaraMesajiId = useId();
   const [secenekler, setSecenekler] = useState<GirisSecenekleri | null>(null);
   const [kod, setKod] = useState("");
   const [asama, setAsama] = useState<"kimlik" | "kod">("kimlik");
@@ -193,6 +165,7 @@ export function Giris({ girdi, uyari }: { girdi: (k: Kullanici) => void; uyari?:
   }, []);
   const kisiselAcik = secenekler?.kisisel_eposta === true;
   const kisiselSecili = rol === "ogrenci" && kisiselAcik && kanal === "kisisel";
+  const okulKutusu = rol === "ogrenci" && !kisiselSecili;
   const okulAlanAdi = secenekler?.okul_alan_adi ?? "ogr.balikesir.edu.tr";
 
   // "Tekrar gönder (0:45)" geri sayımı
@@ -204,14 +177,36 @@ export function Giris({ girdi, uyari }: { girdi: (k: Kullanici) => void; uyari?:
 
   const kimlikBilgisi = (): GirisKimligi => {
     if (rol !== "ogrenci") return { eposta: kimlik.trim() };
-    return kisiselSecili
-      ? { ogrenci_no: kimlik.trim(), kanal: "kisisel", kisisel_eposta: kisiselAdres.trim() }
-      : { ogrenci_no: kimlik.trim(), kanal: "okul" };
+    if (!kisiselSecili) return { ogrenci_no: kimlik.trim(), kanal: "okul" };
+    return numaraAdimi
+      ? { ogrenci_no: kisiselNumara.trim(), kanal: "kisisel", kisisel_eposta: kimlik.trim() }
+      : { kanal: "kisisel", kisisel_eposta: kimlik.trim() };
   };
+
+  // Seçim değişince kutu temizlenir; tıklayınca odak kutuya geçer (ok tuşlarında grupta kalır)
+  function kanalSec(k: Kanal, klavyeyle: boolean) {
+    if (k !== kanal) {
+      setKanal(k);
+      setKimlik("");
+      setHata("");
+    }
+    if (!klavyeyle) window.requestAnimationFrame(() => kutu.current?.focus());
+  }
+
+  function geri() {
+    setNumaraAdimi(false);
+    setKisiselNumara("");
+    setHata("");
+    window.requestAnimationFrame(() => kutu.current?.focus());
+  }
 
   async function kodGonder() {
     try {
       const c = await kodIste(kimlikBilgisi());
+      if (c.numara_gerekli) {           // kişisel e-posta bağlı değil: kod gönderilmedi, numara istenir
+        setNumaraAdimi(true);
+        return;
+      }
       setBilgi({ adres: c.adres, dakika: c.gecerlilik_dk });
       setKalan(c.tekrar_sn);
       setAsama("kod");
@@ -229,12 +224,16 @@ export function Giris({ girdi, uyari }: { girdi: (k: Kullanici) => void; uyari?:
   async function gonder(e: FormEvent) {
     e.preventDefault();
     setHata("");
-    if (rol === "ogrenci" && asama === "kimlik" && !/^\d{12}$/.test(kimlik.trim())) {
+    if (asama === "kimlik" && okulKutusu && !/^\d{12}$/.test(kimlik.trim())) {
       setHata("Öğrenci numarası 12 haneli olmalıdır.");
       return;
     }
-    if (kisiselSecili && asama === "kimlik" && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(kisiselAdres.trim())) {
+    if (asama === "kimlik" && kisiselSecili && !EPOSTA_BICIMI.test(kimlik.trim())) {
       setHata("Kişisel e-posta adresinizi yazın.");
+      return;
+    }
+    if (asama === "kimlik" && kisiselSecili && numaraAdimi && !/^\d{12}$/.test(kisiselNumara.trim())) {
+      setHata("Öğrenci numarası 12 haneli olmalıdır.");
       return;
     }
     setBekle(true);
@@ -302,42 +301,82 @@ export function Giris({ girdi, uyari }: { girdi: (k: Kullanici) => void; uyari?:
                 <legend>Giriş türü</legend>
                 <span className="gosterge" aria-hidden="true" />
                 <label>
-                  <input type="radio" name="rol" value="ogrenci" checked={rol === "ogrenci"} onChange={() => { setRol("ogrenci"); setKimlik(""); }} />
+                  <input type="radio" name="rol" value="ogrenci" checked={rol === "ogrenci"} onChange={() => { setRol("ogrenci"); setKimlik(""); setNumaraAdimi(false); }} />
                   Öğrenci
                 </label>
                 <label>
-                  <input type="radio" name="rol" value="ogretmen" checked={rol === "ogretmen"} onChange={() => { setRol("ogretmen"); setKimlik(""); }} />
+                  <input type="radio" name="rol" value="ogretmen" checked={rol === "ogretmen"} onChange={() => { setRol("ogretmen"); setKimlik(""); setNumaraAdimi(false); }} />
                   Akademik / İdari personel
                 </label>
               </fieldset>
-              {rol === "ogrenci" ? (
-                <>
-                  <FormAlani etiket="Öğrenci numarası">
+              {rol === "ogrenci" && numaraAdimi ? (
+                <div className="numara-adimi">
+                  <p id={numaraMesajiId} className="numara-adimi-mesaj">
+                    Bu e-posta henüz bir numaraya bağlı değil. Öğrenci numaranızı yazın.
+                    <span className="numara-adimi-adres">{kimlik.trim()}</span>
+                  </p>
+                  <FormAlani etiket="Öğrenci numarası" yardim="İlk girişte bu e-posta numaranıza bağlanır.">
                     {(b) => (
                       <input
                         {...b}
+                        aria-describedby={[numaraMesajiId, b["aria-describedby"]].filter(Boolean).join(" ")}
                         type="text"
                         inputMode="numeric"
                         placeholder="202313709001"
                         maxLength={12}
-                        value={kimlik}
-                        onChange={(e) => setKimlik(e.target.value.replace(/\D/g, ""))}
+                        value={kisiselNumara}
+                        onChange={(e) => setKisiselNumara(e.target.value.replace(/\D/g, ""))}
                         disabled={asama === "kod"}
-                        autoComplete="username"
+                        autoComplete="off"
                         required
                         autoFocus
                       />
                     )}
                   </FormAlani>
-                  <KodYeri
-                    kanal={kanal}
-                    setKanal={setKanal}
-                    secimVar={kisiselAcik}
-                    kilitli={asama === "kod"}
-                    okulAdresi={kimlik ? `${kimlik}@${okulAlanAdi}` : ""}
-                    kisiselAdres={kisiselAdres}
-                    setKisiselAdres={setKisiselAdres}
-                  />
+                  {asama === "kimlik" && (
+                    <button type="button" className="baglanti numara-geri" onClick={geri}>
+                      <Simge ad="sol" boyut={16} />Geri
+                    </button>
+                  )}
+                </div>
+              ) : rol === "ogrenci" ? (
+                <>
+                  {/* Tek kutu: yeri ve yüksekliği seçimle değişmez */}
+                  <FormAlani etiket={okulKutusu ? "Okul e-postanız" : "Kişisel e-postanız"} className="tek-kutu">
+                    {(b) => okulKutusu ? (
+                      <div className="ekli-girdi">
+                        <input
+                          {...b}
+                          ref={kutu}
+                          aria-describedby={[b["aria-describedby"], ekId].filter(Boolean).join(" ")}
+                          type="text"
+                          inputMode="numeric"
+                          placeholder="öğrenci numaranız"
+                          maxLength={12}
+                          value={kimlik}
+                          onChange={(e) => setKimlik(e.target.value.replace(/\D/g, ""))}
+                          disabled={asama === "kod"}
+                          autoComplete="username"
+                          required
+                          autoFocus
+                        />
+                        <span id={ekId}>@{okulAlanAdi}</span>
+                      </div>
+                    ) : (
+                      <input
+                        {...b}
+                        ref={kutu}
+                        type="email"
+                        placeholder="e-posta adresiniz"
+                        value={kimlik}
+                        onChange={(e) => setKimlik(e.target.value)}
+                        disabled={asama === "kod"}
+                        autoComplete="email"
+                        required
+                      />
+                    )}
+                  </FormAlani>
+                  {kisiselAcik && <KanalSecimi kanal={kanal} sec={kanalSec} kilitli={asama === "kod"} />}
                 </>
               ) : (
                 <FormAlani etiket="Kurum e-posta adresi" yardim="Komisyon üyeleri, danışmanlar ve staj bürosu için.">
@@ -388,7 +427,7 @@ export function Giris({ girdi, uyari }: { girdi: (k: Kullanici) => void; uyari?:
                     {kalan > 0 ? `Tekrar gönder (${sureYazisi(kalan)})` : "Kodu tekrar gönder"}
                   </button>
                   <button type="button" className="baglanti" onClick={degistir}>
-                    {rol === "ogrenci" ? "Numarayı değiştir" : "E-posta adresini değiştir"}
+                    {rol === "ogrenci" && (okulKutusu || numaraAdimi) ? "Numarayı değiştir" : "E-posta adresini değiştir"}
                   </button>
                 </div>
               )}
