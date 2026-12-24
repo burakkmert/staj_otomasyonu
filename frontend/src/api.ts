@@ -285,6 +285,17 @@ export const pushDene = () => istek<{ gonderilen: number }>("/api/ben/push/dene"
 export type EpostaDenemesi = { gonderildi: boolean; alici: string; yontem: string; mesaj: string };
 export const testEpostasi = () => istek<EpostaDenemesi>("/api/yonetim/test-eposta");
 
+// --- yapay zekâ sağlayıcısı (başkan; salt okunur) ---
+export type YapayZekaBilgisi = {
+  saglayici: string; okuma_modeli: string; sohbet_modeli: string; yerel: boolean;
+  adres: string | null; zaman_asimi_sn: number | null;
+};
+export type YapayZekaDenemesi = YapayZekaBilgisi & {
+  basarili: boolean; mesaj: string; sure_sn: number | null; eksik_modeller: string[];
+};
+export const yapayZekaBilgisi = () => al<YapayZekaBilgisi>("/api/yonetim/yapay-zeka");
+export const yapayZekaDene = () => istek<YapayZekaDenemesi>("/api/yonetim/yapay-zeka/dene");
+
 // --- başvuru ---
 
 export const basvuruDonemi = () => al<Donem>("/api/basvuru-donemi");

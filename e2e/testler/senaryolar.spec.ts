@@ -546,6 +546,15 @@ test.describe("komisyon başkanı", () => {
       .toContain("Staj Yönetim Sistemi: deneme e-postası");
   });
 
+  test("panelde yapay zekâ sağlayıcısı görünüyor; bağlantı denemesi sonucu gösteriyor", async () => {
+    await page.getByRole("link", { name: "Yönetim paneli" }).click();
+    const bolum = page.getByRole("region", { name: "Yapay zekâ" });
+    await expect(bolum.getByText("Sahte (deneme, dışarıya istek gitmez)")).toBeVisible();
+    await bolum.getByRole("button", { name: "Bağlantıyı dene" }).click();
+    await expect(bolum.getByText("Bağlantı çalışıyor")).toBeVisible();
+    await expect(bolum.getByText(/Model cevap verdi/)).toBeVisible();
+  });
+
   test("başkan düzeltme isteyince öğrenciye gerekçeyle mesaj gider, incelemede görünür", async ({ request }) => {
     const gerekce = "İşyeri adresini posta koduyla birlikte yaz.";
     await page.goto("/hoca/basvurular");
