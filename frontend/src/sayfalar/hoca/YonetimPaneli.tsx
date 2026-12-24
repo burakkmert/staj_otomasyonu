@@ -11,6 +11,7 @@ import { Kutu, Rozet, SayfaBasi, Yukleniyor } from "../../ortak";
 import { Duyurular } from "./Duyurular";
 import { EpostaDenemesi } from "./EpostaDenemesi";
 import { OgrenciGirisi } from "./OgrenciGirisi";
+import { PersonelEpostalari } from "./PersonelEpostalari";
 import { YapayZekaBilgisi } from "./YapayZekaBilgisi";
 
 const TURLER: Record<string, string> = { yaz: "yaz", donem_ici: "dönem içi" };
@@ -401,6 +402,8 @@ export function YonetimPaneli() {
       <Duyurular />
 
       <OgrenciGirisi />
+
+      <PersonelEpostalari />
 
       <EpostaDenemesi />
 

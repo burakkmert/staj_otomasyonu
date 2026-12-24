@@ -292,7 +292,7 @@ export function Giris({ girdi, uyari }: { girdi: (k: Kullanici) => void; uyari?:
               <p className="soluk">
                 {rol === "ogrenci"
                   ? "Kurum e-posta adresinize tek kullanımlık bir doğrulama kodu gönderilir."
-                  : "Kurum e-posta adresinize tek kullanımlık bir doğrulama kodu gönderilir."}
+                  : "Yazdığınız e-posta adresine tek kullanımlık bir doğrulama kodu gönderilir."}
               </p>
             </div>
             {uyari && asama === "kimlik" && <Kutu renk="uyari">{uyari}</Kutu>}
@@ -379,7 +379,7 @@ export function Giris({ girdi, uyari }: { girdi: (k: Kullanici) => void; uyari?:
                   {kisiselAcik && <KanalSecimi kanal={kanal} sec={kanalSec} kilitli={asama === "kod"} />}
                 </>
               ) : (
-                <FormAlani etiket="Kurum e-posta adresi" yardim="Komisyon üyeleri, danışmanlar ve staj bürosu için.">
+                <FormAlani etiket="E-posta adresiniz" yardim="Hesabınızda kayıtlı kurum ya da kişisel e-posta.">
                   {(b) => (
                     <input
                       {...b}

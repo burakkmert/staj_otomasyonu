@@ -33,5 +33,5 @@ export const ADRES = "Balıkesir Üniversitesi Mühendislik Fakültesi, Çağı�
 /** Giriş ekranındaki e-posta kutusunun örnek yazısı. */
 export const ORNEK_EPOSTA = {
   ogrenci: "ogrenci.no@ogr.balikesir.edu.tr",
-  ogretmen: "ad.soyad@balikesir.edu.tr",
+  ogretmen: "ad.soyad@balikesir.edu.tr ya da kişisel adresiniz",
 };

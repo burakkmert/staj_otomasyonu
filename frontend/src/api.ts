@@ -317,6 +317,16 @@ export const ogrenciHesabi = (ogrenciNo: string) =>
 export const kisiselEpostaSifirla = (ogrenciNo: string) =>
   istek<OgrenciHesabi>("/api/yonetim/ogrenci-hesabi/kisisel-eposta-sifirla", { ogrenci_no: ogrenciNo });
 
+// --- personelin kişisel e-postası (başkan) ---
+export type PersonelHesabi = {
+  id: number; ad_soyad: string | null; rol: "baskan" | "uye" | "danisman" | "buro"; eposta: string;
+  kisisel_eposta: string | null;
+};
+export const personelListesi = () => al<PersonelHesabi[]>("/api/yonetim/personel");
+/** Boş adres kişisel e-postayı siler. */
+export const personelKisiselEposta = (kullaniciId: number, kisiselEposta: string) =>
+  istek<PersonelHesabi>("/api/yonetim/personel/kisisel-eposta", { kullanici_id: kullaniciId, kisisel_eposta: kisiselEposta });
+
 // --- e-posta ayarlarını deneme (başkan) ---
 export type EpostaDenemesi = { gonderildi: boolean; alici: string; yontem: string; mesaj: string };
 export const testEpostasi = () => istek<EpostaDenemesi>("/api/yonetim/test-eposta");

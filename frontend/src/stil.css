@@ -960,6 +960,16 @@ img.belge-gorunum { height: auto; min-height: 0; }
 .ogrenci-hesabi dt { color: var(--soluk); }
 .ogrenci-hesabi dd { margin: 0; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; overflow-wrap: anywhere; }
 @media (max-width: 560px) { .ogrenci-hesabi { grid-template-columns: 1fr; } .ogrenci-hesabi dt { font-weight: 600; } }
+/* Yönetim paneli: personelin kişisel e-postası */
+.personel-listesi { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.personel-listesi > li { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between;
+  padding: 12px 0; border-top: 1px solid var(--cizgi); }
+.personel-listesi > li:first-child { border-top: 0; }
+.personel-bilgi { display: flex; flex-wrap: wrap; gap: 2px 12px; min-width: 0; flex: 1 1 260px; overflow-wrap: anywhere; }
+.personel-bilgi .bolunmez { white-space: normal; }
+.personel-ad { font-weight: 600; flex-basis: 100%; }
+.personel-duzenle { flex: 1 1 100%; }
+.personel-dugmeleri { display: flex; flex-wrap: wrap; gap: 8px; }
 /* İnceleme: okul e-postası doğrulanmadı bilgisi */
 .okul-dogrulama { margin: -4px 0 12px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 /* Giriş: kodun gideceği yer */
