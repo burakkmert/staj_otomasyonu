@@ -20,6 +20,7 @@ export const ADRESLER = {
   yonetim: "/hoca/yonetim",
   hocaSorular: "/hoca/sorular",
   bildirimler: "/bildirimler",
+  bilgilerim: "/bilgilerim",
 } as const;
 
 /** Hoca inceleme ekranının adresi: /hoca/basvurular/12 */

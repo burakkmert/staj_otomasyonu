@@ -1,6 +1,6 @@
 // Öğrencinin ana sayfası: büyük "Sıradaki işiniz" kartı, yedi adımlı çubuk, staj özeti, belgelerin durumu, iletişim.
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { telefonDegistir, type Basvuru, type Donem, type Kullanici } from "../api";
+import { type Basvuru, type Donem, type Kullanici } from "../api";
 import { ogrenciAdimlari } from "../adimlar";
 import { AdimCubugu } from "../bilesenler/AdimCubugu";
 import { DugmeBag } from "../bilesenler/Dugme";
@@ -161,24 +161,7 @@ function adimlar(b: Basvuru): Adim[] {
     { ad: "Komisyon onayı", aciklama: "Gönderdikten sonra komisyon inceler.", rozet, renk: renk as Renk }];
 }
 
-function Telefon({ kullanici, degisti }: { kullanici: Kullanici; degisti: (k: Kullanici) => void }) {
-  const [acik, setAcik] = useState(false);
-  const [telefon, setTelefon] = useState(kullanici.telefon ?? "");
-  const [mesaj, setMesaj] = useState("");
-  const [hata, setHata] = useState("");
-
-  async function gonder(e: FormEvent) {
-    e.preventDefault();
-    setHata("");
-    try {
-      degisti(await telefonDegistir(telefon));
-      setMesaj("Telefon numaranız kaydedildi.");
-      setAcik(false);
-    } catch (err) {
-      setHata((err as Error).message);
-    }
-  }
-
+function Telefon({ kullanici }: { kullanici: Kullanici }) {
   return (
     <section className="kart" aria-labelledby="telefon-baslik">
       <h2 id="telefon-baslik">İletişim</h2>
@@ -189,23 +172,7 @@ function Telefon({ kullanici, degisti }: { kullanici: Kullanici; degisti: (k: Ku
         <div><dt>Bildirimler</dt><dd>{kullanici.telegram.bagli ? "Telegram" : "E-posta"}</dd></div>
       </dl>
       <Bag className="kucuk-yazi" href={ADRESLER.bildirimler}>Bildirim ayarları (Telegram, bu cihazda bildirim)</Bag>
-      <div aria-live="polite">{mesaj && <Kutu renk="tamam">{mesaj}</Kutu>}</div>
-      {acik ? (
-        <form onSubmit={gonder} className="dikey">
-          <label>
-            Yeni cep telefonu
-            <input type="tel" value={telefon} onChange={(e) => setTelefon(e.target.value)} autoComplete="tel" required autoFocus />
-          </label>
-          {hata && <Kutu renk="hata">{hata}</Kutu>}
-          <div className="dugmeler">
-            <button type="submit" className="dugme kucuk">Kaydet</button>
-            <button type="button" className="ikincil kucuk" onClick={() => { setAcik(false); setHata(""); setTelefon(kullanici.telefon ?? ""); }}>Vazgeç</button>
-          </div>
-        </form>
-      ) : (
-        <button type="button" className="baglanti" onClick={() => { setAcik(true); setMesaj(""); }}>Numarayı değiştir</button>
-      )}
-      <p className="ipucu">Ad soyad ve öğrenci numarası değiştirilemez; düzeltme için komisyon başkanına başvurun.</p>
+      <Bag className="kucuk-yazi" href={ADRESLER.bilgilerim}>Ad soyad ya da telefonu düzelt (Bilgilerim)</Bag>
     </section>
   );
 }
@@ -307,7 +274,7 @@ export function AnaSayfa({ kullanici, kullaniciDegisti }: { kullanici: Kullanici
           </Kart>
         </div>
       )}
-      <Telefon kullanici={kullanici} degisti={kullaniciDegisti} />
+      <Telefon kullanici={kullanici} />
     </>
   );
 }

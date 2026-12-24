@@ -28,6 +28,7 @@ export const MENU: MenuOgesi[] = [
   { ad: "EK-3", adres: ADRESLER.ek3, kimin: "ogrenci", hazir: true, simge: "onayListesi" },
   { ad: "Staj sonu", adres: ADRESLER.stajSonu, kimin: "ogrenci", hazir: true, simge: "kitap" },
   { ad: "Bildirimler", adres: ADRESLER.bildirimler, kimin: "ogrenci", hazir: true, simge: "zil" },
+  { ad: "Bilgilerim", adres: ADRESLER.bilgilerim, kimin: "ogrenci", hazir: true, simge: "kisiler" },
 
   { ad: "Başvurular", adres: ADRESLER.hocaBasvurular, kimin: "hoca", hazir: true, simge: "gelen" },
   { ad: "Toplu işlem", adres: ADRESLER.topluIslem, kimin: "hoca", roller: ["baskan", "uye", "buro"], hazir: true, simge: "katman" },

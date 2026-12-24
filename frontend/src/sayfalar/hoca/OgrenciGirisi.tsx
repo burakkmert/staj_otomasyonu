@@ -1,11 +1,13 @@
 // Yönetim paneli: kişisel e-postayla öğrenci girişi. Ayar açılıp kapanır (.env'de kapalıysa panelden açılamaz);
-// başkan bir öğrencinin numarasını yazıp hesaba bağlı kişisel e-postayı görür ve sıfırlayabilir.
+// başkan bir öğrencinin numarasını yazıp hesaba bağlı kişisel e-postayı görür ve sıfırlayabilir. Başkan aynı yerden
+// öğrencinin ad soyadını ve telefonunu her zaman düzeltir (onay penceresiyle; işlem kaydına yazılır).
 import { useEffect, useState, type FormEvent } from "react";
 import {
-  kisiselEpostaSifirla, ogrenciGirisi, ogrenciGirisiDegistir, ogrenciHesabi,
+  ApiHatasi, kisiselEpostaSifirla, ogrenciBilgileriniDuzelt, ogrenciGirisi, ogrenciGirisiDegistir, ogrenciHesabi,
   type OgrenciGirisi as Durum, type OgrenciHesabi,
 } from "../../api";
 import { Dugme } from "../../bilesenler/Dugme";
+import { FormAlani } from "../../bilesenler/FormAlani";
 import { Kart } from "../../bilesenler/Kart";
 import { OnayPenceresi } from "../../bilesenler/OnayPenceresi";
 import { Uyari } from "../../bilesenler/Uyari";
@@ -19,6 +21,18 @@ export function OgrenciGirisi() {
   const [bilgi, setBilgi] = useState("");
   const [bekle, setBekle] = useState(false);
   const [onay, setOnay] = useState(false);
+  // Ad soyad ve telefon düzeltme
+  const [ad, setAd] = useState("");
+  const [telefon, setTelefon] = useState("");
+  const [alanHatasi, setAlanHatasi] = useState<Record<string, string>>({});
+  const [duzeltOnay, setDuzeltOnay] = useState(false);
+
+  function hesapGeldi(h: OgrenciHesabi) {
+    setHesap(h);
+    setAd(h.ad_soyad ?? "");
+    setTelefon(h.telefon ?? "");
+    setAlanHatasi({});
+  }
 
   useEffect(() => {
     ogrenciGirisi().then(setDurum).catch((e: Error) => setHata(e.message));
@@ -40,7 +54,7 @@ export function OgrenciGirisi() {
     setHesap(null);
     setBekle(true);
     try {
-      setHesap(await ogrenciHesabi(numara.trim()));
+      hesapGeldi(await ogrenciHesabi(numara.trim()));
     } catch (err) {
       setHata((err as Error).message);
     } finally {
@@ -53,12 +67,38 @@ export function OgrenciGirisi() {
     setOnay(false);
     setHata("");
     try {
-      setHesap(await kisiselEpostaSifirla(hesap.ogrenci_no));
+      hesapGeldi(await kisiselEpostaSifirla(hesap.ogrenci_no));
       setBilgi("Kişisel e-posta kaldırıldı. Öğrenci okul e-postasıyla ya da yeni bir kişisel adresle girebilir.");
     } catch (e) {
       setHata((e as Error).message);
     }
   }
+
+  function duzeltIste(e: FormEvent) {
+    e.preventDefault();
+    setBilgi("");
+    setHata("");
+    setDuzeltOnay(true);
+  }
+
+  async function duzelt() {
+    if (!hesap?.ogrenci_no) return;
+    setDuzeltOnay(false);
+    setAlanHatasi({});
+    try {
+      const c = await ogrenciBilgileriniDuzelt(hesap.ogrenci_no, ad, telefon);
+      hesapGeldi(c);
+      setBilgi(c.eskiyen_formlar.length
+        ? `Bilgiler düzeltildi. Öğrencinin ${c.eskiyen_formlar.join(" ve ")} formunu yeniden indirip imzalatması gerekiyor.`
+        : "Bilgiler düzeltildi.");
+    } catch (err) {
+      const alanlar = err instanceof ApiHatasi ? err.ayrinti?.alanlar : undefined;
+      if (alanlar && typeof alanlar === "object") setAlanHatasi(alanlar as Record<string, string>);
+      else setHata((err as Error).message);
+    }
+  }
+
+  const degisiklik = hesap && (ad.trim() !== (hesap.ad_soyad ?? "") || telefon.trim() !== (hesap.telefon ?? ""));
 
   return (
     <Kart baslik="Öğrenci girişi"
@@ -91,6 +131,7 @@ export function OgrenciGirisi() {
         {hesap && (
           <dl className="ogrenci-hesabi">
             <dt>Öğrenci</dt><dd>{hesap.ad_soyad ?? "Adı girilmedi"} · {hesap.ogrenci_no}</dd>
+            <dt>Cep telefonu</dt><dd>{hesap.telefon ?? <span className="soluk">Girilmedi</span>}</dd>
             <dt>Okul e-postası</dt>
             <dd>
               {hesap.okul_eposta}{" "}
@@ -106,6 +147,32 @@ export function OgrenciGirisi() {
           </dl>
         )}
       </div>
+      {hesap && (
+        <form className="dikey ogrenci-duzelt" onSubmit={duzeltIste} aria-label="Ad soyad ve telefonu düzelt" noValidate>
+          <h3>Ad soyad ve telefonu düzelt</h3>
+          <FormAlani etiket="Ad soyad" hata={alanHatasi.ad_soyad}>
+            {(b) => <input {...b} type="text" value={ad} onChange={(e) => setAd(e.target.value)} required />}
+          </FormAlani>
+          <FormAlani etiket="Cep telefonu" hata={alanHatasi.telefon}>
+            {(b) => <input {...b} type="tel" value={telefon} onChange={(e) => setTelefon(e.target.value)} required />}
+          </FormAlani>
+          <p className="ipucu">
+            Ad soyad formlara yazılır: öğrenci formunu indirdiyse yeniden indirip imzalatması gerekir. Komisyona
+            gönderilmiş başvuru geri gönderilmez.
+          </p>
+          <div><Dugme type="submit" tur="ikincil" disabled={!degisiklik}>Düzelt</Dugme></div>
+        </form>
+      )}
+      <OnayPenceresi acik={duzeltOnay} baslik="Öğrencinin bilgileri düzeltilsin mi?" onayYazisi="Düzelt"
+        onOnay={() => void duzelt()} onVazgec={() => setDuzeltOnay(false)}>
+        {hesap && (
+          <ul>
+            {ad.trim() !== (hesap.ad_soyad ?? "") && <li>Ad soyad: {hesap.ad_soyad ?? "boş"} → {ad.trim()}</li>}
+            {telefon.trim() !== (hesap.telefon ?? "") && <li>Cep telefonu: {hesap.telefon ?? "boş"} → {telefon.trim()}</li>}
+          </ul>
+        )}
+        <p>Değişiklik işlem kaydına yazılır.</p>
+      </OnayPenceresi>
       <OnayPenceresi acik={onay} baslik="Kişisel e-posta sıfırlansın mı?" onayYazisi="Sıfırla" tehlikeli
         onOnay={() => void sifirla()} onVazgec={() => setOnay(false)}>
         <p>{hesap?.kisisel_eposta} bu hesaptan kaldırılır. Öğrenci okul e-postasıyla ya da yeni bir kişisel adresle girer.</p>

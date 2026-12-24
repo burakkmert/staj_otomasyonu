@@ -969,3 +969,11 @@ img.belge-gorunum { height: auto; min-height: 0; }
 .kod-yeri legend { font-weight: 600; margin-bottom: 4px; padding: 0; }
 .kod-yeri .secenek { display: flex; gap: 8px; align-items: flex-start; cursor: pointer; overflow-wrap: anywhere; }
 .kod-yeri .secenek input { margin-top: 3px; flex: none; }
+
+/* Öğrencinin kişi kartı Bilgilerim'i açar */
+.kimlik-bag { text-decoration: none; color: inherit; border-radius: 8px; }
+.kimlik-bag:hover { background: var(--panel-ustu); }
+/* Bilgilerim ve paneldeki düzeltme formu */
+.bilgi-formu input[readonly] { background: transparent; border-style: dashed; }
+.ogrenci-duzelt { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--cizgi, #d8dde3); }
+.ogrenci-duzelt h3 { margin: 0; font-size: 16px; }

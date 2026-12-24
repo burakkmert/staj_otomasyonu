@@ -105,13 +105,21 @@ export function Cerceve({ kullanici, cikisYap, children }: { kullanici: Kullanic
           <div className="menu-alt">
             {kullanici ? (
               <>
-                <div className="kimlik">
-                  <span className="avatar" aria-hidden="true">{bas}</span>
-                  <div className="kimlik-yazi">
-                    <span className="kimlik-ad">{kullanici.ad_soyad ?? kullanici.eposta}</span>
-                    <span>{[kullanici.ogrenci_no, kullanici.rol_metni].filter(Boolean).join(" · ")}</span>
-                  </div>
-                </div>
+                {(() => {
+                  const ic = (
+                    <>
+                      <span className="avatar" aria-hidden="true">{bas}</span>
+                      <div className="kimlik-yazi">
+                        <span className="kimlik-ad">{kullanici.ad_soyad ?? kullanici.eposta}</span>
+                        <span>{[kullanici.ogrenci_no, kullanici.rol_metni].filter(Boolean).join(" · ")}</span>
+                      </div>
+                    </>
+                  );
+                  // Öğrencinin kişi kartı Bilgilerim sayfasını açar
+                  return kullanici.rol === "ogrenci"
+                    ? <Bag className="kimlik kimlik-bag" href={ADRESLER.bilgilerim} title="Bilgilerim">{ic}</Bag>
+                    : <div className="kimlik">{ic}</div>;
+                })()}
                 <button type="button" className="cikis-dugme" onClick={cikisYap}>
                   <Simge ad="cikis" boyut={18} />Çıkış yap
                 </button>

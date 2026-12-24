@@ -274,6 +274,15 @@ export const profilDoldur = (profil: Profil) => istek<Kullanici>("/api/ben/profi
 
 export const telefonDegistir = (telefon: string) => istek<Kullanici>("/api/ben/telefon", { telefon }, "PUT");
 
+/** Bilgilerim: ad soyad ve telefon (başvuru komisyona gönderilene kadar düzenlenir); numara ve e-postalar salt okunur */
+export type Bilgilerim = {
+  ad_soyad: string | null; telefon: string | null; ogrenci_no: string | null; okul_eposta: string;
+  kisisel_eposta: string | null; duzenlenebilir: boolean; kilit_mesaji: string | null;
+};
+export const bilgilerim = () => al<Bilgilerim>("/api/ben/bilgiler");
+export const bilgilerimiDegistir = (ad_soyad: string, telefon: string) =>
+  istek<Bilgilerim & { eskiyen_formlar: string[]; kullanici: Kullanici }>("/api/ben/bilgiler", { ad_soyad, telefon }, "PUT");
+
 /** Telegram'ı bağlamak için tek kullanımlık, süreli bağlantı */
 export const telegramKodu = () =>
   istek<{ baglanti: string; son_gecerlilik: string; gecerlilik_dk: number }>("/api/ben/telegram/kod");
@@ -293,9 +302,12 @@ export type OgrenciGirisi = { sunucuda_acik: boolean; panelde_acik: boolean; aci
 export const ogrenciGirisi = () => al<OgrenciGirisi>("/api/yonetim/ogrenci-girisi");
 export const ogrenciGirisiDegistir = (acik: boolean) => istek<OgrenciGirisi>("/api/yonetim/ogrenci-girisi", { acik });
 export type OgrenciHesabi = {
-  ad_soyad: string | null; ogrenci_no: string | null; okul_eposta: string; kisisel_eposta: string | null;
-  okul_dogrulandi: boolean;
+  ad_soyad: string | null; ogrenci_no: string | null; telefon: string | null; okul_eposta: string;
+  kisisel_eposta: string | null; okul_dogrulandi: boolean;
 };
+export const ogrenciBilgileriniDuzelt = (ogrenciNo: string, ad_soyad: string, telefon: string) =>
+  istek<OgrenciHesabi & { eskiyen_formlar: string[] }>("/api/yonetim/ogrenci-hesabi/bilgiler",
+    { ogrenci_no: ogrenciNo, ad_soyad, telefon });
 export const ogrenciHesabi = (ogrenciNo: string) =>
   al<OgrenciHesabi>(`/api/yonetim/ogrenci-hesabi?${new URLSearchParams({ ogrenci_no: ogrenciNo })}`);
 export const kisiselEpostaSifirla = (ogrenciNo: string) =>
