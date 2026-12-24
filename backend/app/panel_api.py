@@ -4,7 +4,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app import panel
@@ -13,8 +13,8 @@ from app.basvuru_islemleri import IsKuraliHatasi
 from app.bildirim.gonderim import deneme_epostasi_gonder
 from app.bildirim.saglayici import eposta_yontemi
 from app.bildirim.zamanlayici import hemen_gonder
-from app.giris import rol_gerekli
-from app.modeller import Donem, Kullanici, PanelGecmisi, Rol
+from app.giris import KISISEL_AYAR, kisisel_giris_durumu, numara_hesabi, rol_gerekli
+from app.modeller import Donem, GirisKodu, IslemKaydi, Kullanici, PanelGecmisi, Rol, SistemAyari
 from app.okuma.baglanti import baglantiyi_dene, saglayici_bilgisi
 from app.veritabani import db_oturumu
 
@@ -135,3 +135,72 @@ def yapay_zeka_bilgisi(_: Kullanici = Depends(BASKAN)) -> dict:
 def yapay_zeka_dene(_: Kullanici = Depends(BASKAN)) -> dict:
     """Seçili sağlayıcıya küçük bir deneme isteği atar; belge ya da kişi bilgisi gitmez."""
     return baglantiyi_dene()
+
+
+# --- Öğrenci girişi: kişisel e-posta -------------------------------------------------------
+
+
+class AcikKapali(BaseModel):
+    acik: bool
+
+
+class NumaraIstegi(BaseModel):
+    ogrenci_no: str = Field(max_length=20)
+
+
+@router.get("/ogrenci-girisi")
+def ogrenci_girisi(_: Kullanici = Depends(BASKAN), db: Session = Depends(db_oturumu)) -> dict:
+    """Kişisel e-postayla öğrenci girişi: .env'deki (sunucu) ve paneldeki değer."""
+    return kisisel_giris_durumu(db)
+
+
+@router.post("/ogrenci-girisi")
+def ogrenci_girisi_degistir(istek: AcikKapali, kullanici: Kullanici = Depends(BASKAN),
+                            db: Session = Depends(db_oturumu)) -> dict:
+    """Paneldeki değeri değiştirir; .env'de kapalıysa giriş yine kapalı kalır. Değişiklik işlem kaydına yazılır."""
+    kayit = db.get(SistemAyari, KISISEL_AYAR)
+    eski = True if kayit is None else kayit.acik
+    if kayit is None:
+        kayit = SistemAyari(ad=KISISEL_AYAR, acik=istek.acik)
+        db.add(kayit)
+    kayit.acik, kayit.degistiren_id = istek.acik, kullanici.id
+    db.add(IslemKaydi(kullanici_id=kullanici.id, islem="kisisel_eposta_girisi",
+                      eski="açık" if eski else "kapalı", yeni="açık" if istek.acik else "kapalı"))
+    db.commit()
+    return kisisel_giris_durumu(db)
+
+
+def _ogrenci_hesabi(db: Session, ogrenci_no: str) -> Kullanici:
+    numara = ogrenci_no.strip().replace(" ", "")
+    kullanici = numara_hesabi(db, numara) if numara else None
+    if kullanici is None:
+        raise HTTPException(404, "Bu numarayla öğrenci hesabı yok.")
+    return kullanici
+
+
+def _hesap_bilgisi(k: Kullanici) -> dict:
+    return {"ad_soyad": k.ad_soyad, "ogrenci_no": k.ogrenci_no, "okul_eposta": k.eposta,
+            "kisisel_eposta": k.kisisel_eposta, "okul_dogrulandi": k.okul_dogrulandi}
+
+
+@router.get("/ogrenci-hesabi")
+def ogrenci_hesabi(ogrenci_no: str, _: Kullanici = Depends(BASKAN), db: Session = Depends(db_oturumu)) -> dict:
+    return _hesap_bilgisi(_ogrenci_hesabi(db, ogrenci_no))
+
+
+@router.post("/ogrenci-hesabi/kisisel-eposta-sifirla")
+def kisisel_eposta_sifirla(istek: NumaraIstegi, kullanici: Kullanici = Depends(BASKAN),
+                           db: Session = Depends(db_oturumu)) -> dict:
+    """Hesaba bağlı kişisel e-postayı kaldırır: öğrenci okul e-postasıyla ya da yeni bir kişisel adresle girer.
+    O adrese gönderilmiş, kullanılmamış kodlar iptal olur. Değişiklik işlem kaydına yazılır."""
+    ogrenci = _ogrenci_hesabi(db, istek.ogrenci_no)
+    eski = ogrenci.kisisel_eposta
+    if eski is None:
+        raise HTTPException(400, "Bu hesaba bağlı kişisel e-posta yok.")
+    db.execute(update(GirisKodu).where(GirisKodu.eposta == eski, GirisKodu.kullanildi.is_(False))
+               .values(iptal=True))
+    ogrenci.kisisel_eposta = None
+    db.add(IslemKaydi(kullanici_id=kullanici.id, islem="kisisel_eposta_sifirlandi", eski=eski[:100],
+                      ayrinti={"ogrenci_id": ogrenci.id}))
+    db.commit()
+    return _hesap_bilgisi(ogrenci)

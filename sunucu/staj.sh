@@ -35,6 +35,7 @@ Kullanım: ./sunucu/staj.sh <komut>
   baskan <eposta> "<Ad Soyad>"          Komisyon başkanı hesabı açar
   hesap <rol> <eposta> "<Ad Soyad>"     Hoca hesabı açar; rol: baskan, uye, danisman, buro
   eposta-dene [--goster] [--yanitsiz] <adres>  Deneme e-postası; --goster başlıklar, --yanitsiz Reply-To'suz
+  kod-uret <eposta>                    Acil durum: 30 dakikalık tek kullanımlık giriş kodu (e-posta gitmez)
   guncelle                    git pull + yeniden derleme + sağlık kontrolü
   yedek [klasör]              Veritabanı ve belgelerin yedeği (varsayılan ~/yedek/staj)
   geri-yukle <dump> [veri.tar.gz]       Yedekten geri yükler (önce onay ister)
@@ -122,6 +123,9 @@ case "$komut" in
   hesap)
     [ $# -ge 2 ] || hata 'Kullanım: ./sunucu/staj.sh hesap uye ad.soyad@balikesir.edu.tr "Ad Soyad"'
     "${DC[@]}" exec -T backend python -m app.hesap_ekle "$@" ;;
+  kod-uret)
+    [ $# -eq 1 ] || hata "Kullanım: ./sunucu/staj.sh kod-uret ad.soyad@balikesir.edu.tr"
+    "${DC[@]}" exec -T backend python -m app.kod_uret "$1" ;;
   eposta-dene)
     [ $# -ge 1 ] || hata "Kullanım: ./sunucu/staj.sh eposta-dene [--goster] [--yanitsiz] adres@ornek.com"
     "${DC[@]}" exec -T backend python -m app.eposta_deneme "$@" ;;

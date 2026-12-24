@@ -146,7 +146,9 @@ def _liste_satiri(db: Session, basvuru: Basvuru, komisyon: bool) -> dict:
     ogrenci = basvuru.ogrenci
     return {
         "id": basvuru.id,
-        "ogrenci": {"ad_soyad": ogrenci.ad_soyad, "ogrenci_no": ogrenci.ogrenci_no},
+        # Okul e-postasıyla hiç girmemiş (yalnızca kişisel e-postayla giren) öğrenci: bilgi, engel değil
+        "ogrenci": {"ad_soyad": ogrenci.ad_soyad, "ogrenci_no": ogrenci.ogrenci_no,
+                    "okul_dogrulandi": ogrenci.okul_dogrulandi},
         "donem": {"id": basvuru.donem_id, "yil": basvuru.donem.yil, "staj_turu": basvuru.donem.staj_turu.value},
         "kacinci_staj": basvuru.kacinci_staj,
         "baslangic": basvuru.baslangic, "bitis": basvuru.bitis, "cumartesi": basvuru.cumartesi,
@@ -241,7 +243,8 @@ def basvuru_incele(basvuru_id: int, kullanici: Kullanici = Depends(HOCA),
         # Sicil fişinin kendisi ve okunanları yalnızca komisyona gider
         "sicil_fisi": staj_sonu.sicil_bilgisi(db, basvuru) if komisyon and detay["staj_sonu"] else None,
         "ogrenci": {"ad_soyad": ogrenci.ad_soyad, "ogrenci_no": ogrenci.ogrenci_no, "eposta": ogrenci.eposta,
-                    "telefon": ogrenci.telefon},
+                    "telefon": ogrenci.telefon, "kisisel_eposta": ogrenci.kisisel_eposta,
+                    "okul_dogrulandi": ogrenci.okul_dogrulandi},
         "donem": {"id": basvuru.donem_id, "yil": basvuru.donem.yil, "staj_turu": basvuru.donem.staj_turu.value},
         "ek3": gizli_ek3(bi.ek3_olustur(durum)),
         "gecmis": _gecmis(db, basvuru),
