@@ -30,8 +30,5 @@ export const TELEFON = { gorunen: "0266 612 14 00", arama: "+902666121400" };
 
 export const ADRES = "Balıkesir Üniversitesi Mühendislik Fakültesi, Çağış Yerleşkesi 10145, Balıkesir";
 
-/** Giriş ekranındaki e-posta kutusunun örnek yazısı. */
-export const ORNEK_EPOSTA = {
-  ogrenci: "ogrenci.no@ogr.balikesir.edu.tr",
-  ogretmen: "ad.soyad@balikesir.edu.tr ya da kişisel adresiniz",
-};
+/** Akademik ve idari personelin kurum e-postası alan adı (giriş kutusundaki sabit ek). */
+export const KURUM_ALAN_ADI = "balikesir.edu.tr";

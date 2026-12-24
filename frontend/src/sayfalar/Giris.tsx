@@ -1,7 +1,6 @@
-// Giriş (öğrenci numarası ya da kurum e-postasıyla gelen kodla) ve
-// Öğrenci kodu okul e-postasına (varsayılan) ya da kişisel e-postasına isteyebilir (ayar açıksa); okulun e-posta
-// filtresi kodları bazı öğrencilerde tutuyor.
-// ilk girişte profil doldurma ekranları. Giriş ekranı iki parçalıdır: solda kurumsal tanıtım, sağda form;
+// Giriş (e-postaya gelen kodla) ve ilk girişte profil doldurma ekranları. Öğrenci kodu okul e-postasına
+// (varsayılan) ya da kişisel e-postasına (ayar açıksa), personel kurum e-postasına (varsayılan) ya da kişisel
+// e-postasına ister; okulun e-posta sunucusu otomatik postaları bazen tutuyor ya da geri çeviriyor. Giriş ekranı iki parçalıdır: solda kurumsal tanıtım, sağda form;
 // telefonda yalnızca form görünür.
 import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import {
@@ -13,7 +12,7 @@ import { FormAlani } from "../bilesenler/FormAlani";
 import { Logo } from "../bilesenler/Logo";
 import { Simge } from "../bilesenler/Simge";
 import { Uyari } from "../bilesenler/Uyari";
-import { ORNEK_EPOSTA } from "../bilgiler";
+import { KURUM_ALAN_ADI } from "../bilgiler";
 import { Kutu } from "../ortak";
 import { useTema } from "../tema";
 import { ADRESLER, Bag } from "../yonlendirme";
@@ -90,11 +89,11 @@ const sureYazisi = (sn: number) => `${Math.floor(sn / 60)}:${String(sn % 60).pad
 type Kanal = "okul" | "kisisel";
 
 /**
- * Öğrencinin kodu nereye isteyeceği: iki parçalı seçim (radyo grubu). Ok tuşları seçimi değiştirir ve odak
- * grupta kalır; tıklayınca ya da boşlukla seçince odak e-posta kutusuna geçer.
+ * Kodun nereye isteneceği: iki parçalı seçim (radyo grubu). Öğrencide "Okul e-postam", personelde "Kurum e-postam"
+ * yazar. Ok tuşları seçimi değiştirir ve odak grupta kalır; tıklayınca ya da boşlukla seçince odak kutuya geçer.
  */
-function KanalSecimi({ kanal, sec, kilitli }: {
-  kanal: Kanal; sec: (k: Kanal, klavyeyle: boolean) => void; kilitli: boolean;
+function KanalSecimi({ kanal, sec, kilitli, okulYazisi }: {
+  kanal: Kanal; sec: (k: Kanal, klavyeyle: boolean) => void; kilitli: boolean; okulYazisi: string;
 }) {
   const id = useId();
   const dugmeler = useRef<Record<Kanal, HTMLButtonElement | null>>({ okul: null, kisisel: null });
@@ -129,7 +128,7 @@ function KanalSecimi({ kanal, sec, kilitli }: {
       <div className="segment" role="radiogroup" aria-labelledby={`${id}-soru`} data-secim={kanal}
         aria-disabled={kilitli || undefined} onKeyDown={tus}>
         <span className="segment-gosterge" aria-hidden="true" />
-        {parca("okul", "Okul e-postam")}
+        {parca("okul", okulYazisi)}
         {parca("kisisel", "Kişisel e-postam")}
       </div>
     </div>
@@ -137,13 +136,16 @@ function KanalSecimi({ kanal, sec, kilitli }: {
 }
 
 const EPOSTA_BICIMI = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+// Kurum kutusuna tam adres yapıştırılırsa sabit ek ayıklanır; boşluk yazılmaz
+const KURUM_EKI = new RegExp(`@${KURUM_ALAN_ADI.replace(/\./g, "\\.")}$`, "i");
+const kurumYerelKismi = (yazi: string) => yazi.replace(/\s/g, "").replace(KURUM_EKI, "");
 
 export function Giris({ girdi, uyari }: { girdi: (k: Kullanici) => void; uyari?: string }) {
   // Öğrenci numarasıyla, akademik ve idari personel (komisyon, danışman, büro) e-postayla girer. Rolü sunucu belirler.
   const [rol, setRol] = useState<"ogrenci" | "ogretmen">("ogrenci");
-  // Tek kutu: öğrencide okul seçiliyse numara, kişisel seçiliyse e-posta; personelde e-posta
+  // Tek kutu: öğrencide okul seçiliyse numara, personelde kurum seçiliyse "ad.soyad"; kişiselde tam e-posta
   const [kimlik, setKimlik] = useState("");
-  // Öğrenci: kodun gideceği yer (okul e-postası varsayılan)
+  // Kodun gideceği yer: öğrencide okul, personelde kurum e-postası varsayılan
   const [kanal, setKanal] = useState<Kanal>("okul");
   // Kişisel e-posta henüz bir numaraya bağlı değilse ikinci adım: numara istenir
   const [numaraAdimi, setNumaraAdimi] = useState(false);
@@ -166,6 +168,8 @@ export function Giris({ girdi, uyari }: { girdi: (k: Kullanici) => void; uyari?:
   const kisiselAcik = secenekler?.kisisel_eposta === true;
   const kisiselSecili = rol === "ogrenci" && kisiselAcik && kanal === "kisisel";
   const okulKutusu = rol === "ogrenci" && !kisiselSecili;
+  const kurumKutusu = rol === "ogretmen" && kanal === "okul";
+  const personelKisisel = rol === "ogretmen" && kanal === "kisisel";
   const okulAlanAdi = secenekler?.okul_alan_adi ?? "ogr.balikesir.edu.tr";
 
   // "Tekrar gönder (0:45)" geri sayımı
@@ -176,7 +180,7 @@ export function Giris({ girdi, uyari }: { girdi: (k: Kullanici) => void; uyari?:
   }, [kalan]);
 
   const kimlikBilgisi = (): GirisKimligi => {
-    if (rol !== "ogrenci") return { eposta: kimlik.trim() };
+    if (rol !== "ogrenci") return { eposta: kurumKutusu ? `${kimlik.trim()}@${KURUM_ALAN_ADI}` : kimlik.trim() };
     if (!kisiselSecili) return { ogrenci_no: kimlik.trim(), kanal: "okul" };
     return numaraAdimi
       ? { ogrenci_no: kisiselNumara.trim(), kanal: "kisisel", kisisel_eposta: kimlik.trim() }
@@ -191,6 +195,14 @@ export function Giris({ girdi, uyari }: { girdi: (k: Kullanici) => void; uyari?:
       setHata("");
     }
     if (!klavyeyle) window.requestAnimationFrame(() => kutu.current?.focus());
+  }
+
+  function rolSec(r: "ogrenci" | "ogretmen") {
+    setRol(r);
+    setKanal("okul");
+    setKimlik("");
+    setNumaraAdimi(false);
+    setHata("");
   }
 
   function geri() {
@@ -228,7 +240,13 @@ export function Giris({ girdi, uyari }: { girdi: (k: Kullanici) => void; uyari?:
       setHata("Öğrenci numarası 12 haneli olmalıdır.");
       return;
     }
-    if (asama === "kimlik" && kisiselSecili && !EPOSTA_BICIMI.test(kimlik.trim())) {
+    if (asama === "kimlik" && kurumKutusu && (!kimlik.trim() || kimlik.includes("@"))) {
+      setHata(kimlik.includes("@")
+        ? "Kutuya yalnızca adresin @ işaretinden önceki kısmını yazın. Başka bir adres için Kişisel e-postam'ı seçin."
+        : "Kurum e-postanızın ad.soyad kısmını yazın.");
+      return;
+    }
+    if (asama === "kimlik" && (kisiselSecili || personelKisisel) && !EPOSTA_BICIMI.test(kimlik.trim())) {
       setHata("Kişisel e-posta adresinizi yazın.");
       return;
     }
@@ -301,11 +319,11 @@ export function Giris({ girdi, uyari }: { girdi: (k: Kullanici) => void; uyari?:
                 <legend>Giriş türü</legend>
                 <span className="gosterge" aria-hidden="true" />
                 <label>
-                  <input type="radio" name="rol" value="ogrenci" checked={rol === "ogrenci"} onChange={() => { setRol("ogrenci"); setKimlik(""); setNumaraAdimi(false); }} />
+                  <input type="radio" name="rol" value="ogrenci" checked={rol === "ogrenci"} onChange={() => rolSec("ogrenci")} />
                   Öğrenci
                 </label>
                 <label>
-                  <input type="radio" name="rol" value="ogretmen" checked={rol === "ogretmen"} onChange={() => { setRol("ogretmen"); setKimlik(""); setNumaraAdimi(false); }} />
+                  <input type="radio" name="rol" value="ogretmen" checked={rol === "ogretmen"} onChange={() => rolSec("ogretmen")} />
                   Akademik / İdari personel
                 </label>
               </fieldset>
@@ -339,28 +357,31 @@ export function Giris({ girdi, uyari }: { girdi: (k: Kullanici) => void; uyari?:
                     </button>
                   )}
                 </div>
-              ) : rol === "ogrenci" ? (
+              ) : (
                 <>
-                  {/* Tek kutu: yeri ve yüksekliği seçimle değişmez */}
-                  <FormAlani etiket={okulKutusu ? "Okul e-postanız" : "Kişisel e-postanız"} className="tek-kutu">
-                    {(b) => okulKutusu ? (
+                  {/* Tek kutu: yeri ve yüksekliği seçimle ve rolle değişmez; rol değişince yeniden kurulur (odak) */}
+                  <FormAlani key={rol} className="tek-kutu" etiket={
+                    okulKutusu ? "Okul e-postanız" : kurumKutusu ? "Kurum e-postanız" : "Kişisel e-postanız"}>
+                    {(b) => okulKutusu || kurumKutusu ? (
                       <div className="ekli-girdi">
                         <input
                           {...b}
                           ref={kutu}
                           aria-describedby={[b["aria-describedby"], ekId].filter(Boolean).join(" ")}
                           type="text"
-                          inputMode="numeric"
-                          placeholder="öğrenci numaranız"
-                          maxLength={12}
+                          inputMode={okulKutusu ? "numeric" : "email"}
+                          placeholder={okulKutusu ? "öğrenci numaranız" : "ad.soyad"}
+                          maxLength={okulKutusu ? 12 : undefined}
+                          autoCapitalize="none"
+                          spellCheck={false}
+                          onChange={(e) => setKimlik(okulKutusu ? e.target.value.replace(/\D/g, "") : kurumYerelKismi(e.target.value))}
                           value={kimlik}
-                          onChange={(e) => setKimlik(e.target.value.replace(/\D/g, ""))}
                           disabled={asama === "kod"}
                           autoComplete="username"
                           required
                           autoFocus
                         />
-                        <span id={ekId}>@{okulAlanAdi}</span>
+                        <span id={ekId}>@{okulKutusu ? okulAlanAdi : KURUM_ALAN_ADI}</span>
                       </div>
                     ) : (
                       <input
@@ -376,28 +397,15 @@ export function Giris({ girdi, uyari }: { girdi: (k: Kullanici) => void; uyari?:
                       />
                     )}
                   </FormAlani>
-                  {kisiselAcik && <KanalSecimi kanal={kanal} sec={kanalSec} kilitli={asama === "kod"} />}
-                </>
-              ) : (
-                <FormAlani etiket="E-posta adresiniz" yardim="Hesabınızda kayıtlı kurum ya da kişisel e-posta.">
-                  {(b) => (
-                    <input
-                      {...b}
-                      type="email"
-                      placeholder={ORNEK_EPOSTA.ogretmen}
-                      value={kimlik}
-                      onChange={(e) => setKimlik(e.target.value)}
-                      disabled={asama === "kod"}
-                      autoComplete="email"
-                      required
-                      autoFocus
-                    />
+                  {(rol === "ogretmen" || kisiselAcik) && (
+                    <KanalSecimi kanal={kanal} sec={kanalSec} kilitli={asama === "kod"}
+                      okulYazisi={rol === "ogrenci" ? "Okul e-postam" : "Kurum e-postam"} />
                   )}
-                </FormAlani>
+                </>
               )}
               {asama === "kod" && bilgi && (
                 <>
-                  <KodBilgisi adres={bilgi.adres} dakika={bilgi.dakika} kisisel={kisiselSecili} />
+                  <KodBilgisi adres={bilgi.adres} dakika={bilgi.dakika} kisisel={kisiselSecili || personelKisisel} />
                   <FormAlani etiket="6 haneli kod">
                     {(b) => (
                       <input
