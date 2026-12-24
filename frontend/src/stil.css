@@ -954,3 +954,18 @@ img.belge-gorunum { height: auto; min-height: 0; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }
 }
+
+/* Yönetim paneli: öğrenci girişi (kişisel e-posta) */
+.ogrenci-ara { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; }
+.ogrenci-ara label { display: flex; flex-direction: column; gap: 4px; flex: 1 1 200px; min-width: 0; }
+.ogrenci-hesabi { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 8px 0 0; }
+.ogrenci-hesabi dt { color: var(--soluk); }
+.ogrenci-hesabi dd { margin: 0; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; overflow-wrap: anywhere; }
+@media (max-width: 560px) { .ogrenci-hesabi { grid-template-columns: 1fr; } .ogrenci-hesabi dt { font-weight: 600; } }
+/* İnceleme: okul e-postası doğrulanmadı bilgisi */
+.okul-dogrulama { margin: -4px 0 12px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+/* Giriş: kodun gideceği yer */
+.kod-yeri { border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 6px; }
+.kod-yeri legend { font-weight: 600; margin-bottom: 4px; padding: 0; }
+.kod-yeri .secenek { display: flex; gap: 8px; align-items: flex-start; cursor: pointer; overflow-wrap: anywhere; }
+.kod-yeri .secenek input { margin-top: 3px; flex: none; }

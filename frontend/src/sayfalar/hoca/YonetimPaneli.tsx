@@ -10,6 +10,7 @@ import { gunSaat } from "../../bicim";
 import { Kutu, Rozet, SayfaBasi, Yukleniyor } from "../../ortak";
 import { Duyurular } from "./Duyurular";
 import { EpostaDenemesi } from "./EpostaDenemesi";
+import { OgrenciGirisi } from "./OgrenciGirisi";
 import { YapayZekaBilgisi } from "./YapayZekaBilgisi";
 
 const TURLER: Record<string, string> = { yaz: "yaz", donem_ici: "dönem içi" };
@@ -398,6 +399,8 @@ export function YonetimPaneli() {
       </section>
 
       <Duyurular />
+
+      <OgrenciGirisi />
 
       <EpostaDenemesi />
 

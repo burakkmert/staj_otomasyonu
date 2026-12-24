@@ -21,6 +21,8 @@ function Satir({ b }: { b: HocaSatiri }) {
         <div className="hucre-etiket">Öğrenci</div>
         {ad}
         <div className="soluk">{b.ogrenci.ogrenci_no}</div>
+        {/* Bilgi, engel değil: öğrenci yalnızca kişisel e-postasıyla girdi */}
+        {!b.ogrenci.okul_dogrulandi && <div><Rozet renk="sade">Okul e-postası doğrulanmadı</Rozet></div>}
       </th>
       <td>
         <div className="hucre-etiket">Staj günleri</div>

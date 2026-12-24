@@ -249,8 +249,15 @@ const al = <T,>(yol: string) => istek<T>(yol, undefined, "GET");
 
 // --- giriş ve profil ---
 
-/** Öğrenci numarasıyla ({ ogrenci_no }) ya da e-postayla ({ eposta }) giriş */
-export type GirisKimligi = { ogrenci_no?: string; eposta?: string };
+/** Öğrenci numarasıyla ({ ogrenci_no }) ya da e-postayla ({ eposta }) giriş. Öğrenci kodu okul e-postasına
+ * (kanal "okul", varsayılan) ya da kişisel e-postasına (kanal "kisisel", kisisel_eposta) ister. */
+export type GirisKimligi = {
+  ogrenci_no?: string; eposta?: string; kanal?: "okul" | "kisisel"; kisisel_eposta?: string;
+};
+
+/** Giriş ekranının bilgileri: kişisel e-postayla öğrenci girişi açık mı, okul adresinin alan adı */
+export type GirisSecenekleri = { kisisel_eposta: boolean; okul_alan_adi: string };
+export const girisSecenekleri = () => al<GirisSecenekleri>("/api/giris/secenekler");
 
 export type KodCevabi = { mesaj: string; adres: string; gecerlilik_dk: number; tekrar_sn: number };
 
@@ -280,6 +287,19 @@ export const pushAboneOl = (a: { endpoint: string; p256dh: string; auth: string 
   istek<PushDurumu>("/api/ben/push", a);
 export const pushAboneligiKaldir = (endpoint: string) => istek<PushDurumu>("/api/ben/push/kaldir", { endpoint });
 export const pushDene = () => istek<{ gonderilen: number }>("/api/ben/push/dene");
+
+// --- öğrenci girişi: kişisel e-posta (başkan) ---
+export type OgrenciGirisi = { sunucuda_acik: boolean; panelde_acik: boolean; acik: boolean };
+export const ogrenciGirisi = () => al<OgrenciGirisi>("/api/yonetim/ogrenci-girisi");
+export const ogrenciGirisiDegistir = (acik: boolean) => istek<OgrenciGirisi>("/api/yonetim/ogrenci-girisi", { acik });
+export type OgrenciHesabi = {
+  ad_soyad: string | null; ogrenci_no: string | null; okul_eposta: string; kisisel_eposta: string | null;
+  okul_dogrulandi: boolean;
+};
+export const ogrenciHesabi = (ogrenciNo: string) =>
+  al<OgrenciHesabi>(`/api/yonetim/ogrenci-hesabi?${new URLSearchParams({ ogrenci_no: ogrenciNo })}`);
+export const kisiselEpostaSifirla = (ogrenciNo: string) =>
+  istek<OgrenciHesabi>("/api/yonetim/ogrenci-hesabi/kisisel-eposta-sifirla", { ogrenci_no: ogrenciNo });
 
 // --- e-posta ayarlarını deneme (başkan) ---
 export type EpostaDenemesi = { gonderildi: boolean; alici: string; yontem: string; mesaj: string };
@@ -455,7 +475,7 @@ export async function guncelBasvuru(): Promise<Basvuru | null> {
 
 export type HocaSatiri = {
   id: number;
-  ogrenci: { ad_soyad: string | null; ogrenci_no: string | null };
+  ogrenci: { ad_soyad: string | null; ogrenci_no: string | null; okul_dogrulandi: boolean };
   donem: { id: number; yil: number; staj_turu: string };
   kacinci_staj: number;
   baslangic: string;
@@ -494,7 +514,10 @@ export type GecmisKaydi = {
 
 export type Inceleme = Omit<Basvuru, "belgeler"> & {
   belgeler: Record<"EK-1" | "EK-2", (BelgeBilgisi & { mime_turu: string }) | null>;
-  ogrenci: { ad_soyad: string | null; ogrenci_no: string | null; eposta: string; telefon: string | null };
+  ogrenci: {
+    ad_soyad: string | null; ogrenci_no: string | null; eposta: string; telefon: string | null;
+    kisisel_eposta: string | null; okul_dogrulandi: boolean;
+  };
   donem: { id: number; yil: number; staj_turu: string };
   ek3: Omit<Ek3, "onay">;
   gecmis: GecmisKaydi[];

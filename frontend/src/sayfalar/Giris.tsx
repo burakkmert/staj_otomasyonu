@@ -1,8 +1,13 @@
 // Giriş (öğrenci numarası ya da kurum e-postasıyla gelen kodla) ve
+// Öğrenci kodu okul e-postasına (varsayılan) ya da kişisel e-postasına isteyebilir (ayar açıksa); okulun e-posta
+// filtresi kodları bazı öğrencilerde tutuyor.
 // ilk girişte profil doldurma ekranları. Giriş ekranı iki parçalıdır: solda kurumsal tanıtım, sağda form;
 // telefonda yalnızca form görünür.
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { ApiHatasi, ben, kodGir, kodIste, profilDoldur, type Kullanici } from "../api";
+import {
+  ApiHatasi, ben, girisSecenekleri, kodGir, kodIste, profilDoldur, type GirisKimligi, type GirisSecenekleri,
+  type Kullanici,
+} from "../api";
 import { Dugme } from "../bilesenler/Dugme";
 import { FormAlani } from "../bilesenler/FormAlani";
 import { Simge } from "../bilesenler/Simge";
@@ -59,16 +64,20 @@ function Tanitim() {
 }
 
 /** Kod gönderildikten sonraki sakin bilgi kutusu: adres, nereye bakılacağı, geçerlilik süresi. */
-function KodBilgisi({ adres, dakika }: { adres: string; dakika: number }) {
+function KodBilgisi({ adres, dakika, kisisel }: { adres: string; dakika: number; kisisel: boolean }) {
   return (
     <div className="kod-bilgi" role="status" aria-live="polite">
       <Simge ad="posta" boyut={20} />
       <div>
         <p className="kod-bilgi-baslik">Kodu <span className="bolunmez">{adres}</span> adresine gönderdik.</p>
-        <p>
-          Kod birkaç dakika içinde ulaşır. Gelen kutunuzda görünmüyorsa Gereksiz (Junk) klasörünü kontrol edin;
-          Outlook'ta ve Teams'teki Outlook'ta da görünür.
-        </p>
+        {kisisel ? (
+          <p>Kod birkaç dakika içinde ulaşır. Gelen kutunuzda görünmüyorsa İstenmeyen (Spam) klasörünü kontrol edin.</p>
+        ) : (
+          <p>
+            Kod birkaç dakika içinde ulaşır. Gelen kutunuzda görünmüyorsa Gereksiz (Junk) klasörünü kontrol edin;
+            Outlook'ta ve Teams'teki Outlook'ta da görünür.
+          </p>
+        )}
         <p className="ipucu">Kod {dakika} dakika geçerlidir.</p>
       </div>
     </div>
@@ -81,6 +90,10 @@ export function Giris({ girdi, uyari }: { girdi: (k: Kullanici) => void; uyari?:
   // Öğrenci numarasıyla, akademik ve idari personel (komisyon, danışman, büro) e-postayla girer. Rolü sunucu belirler.
   const [rol, setRol] = useState<"ogrenci" | "ogretmen">("ogrenci");
   const [kimlik, setKimlik] = useState("");
+  // Öğrenci: kodun gideceği yer (okul e-postası varsayılan) ve kişisel e-posta adresi
+  const [kanal, setKanal] = useState<"okul" | "kisisel">("okul");
+  const [kisiselAdres, setKisiselAdres] = useState("");
+  const [secenekler, setSecenekler] = useState<GirisSecenekleri | null>(null);
   const [kod, setKod] = useState("");
   const [asama, setAsama] = useState<"kimlik" | "kod">("kimlik");
   const [bilgi, setBilgi] = useState<{ adres: string; dakika: number } | null>(null);
@@ -89,6 +102,13 @@ export function Giris({ girdi, uyari }: { girdi: (k: Kullanici) => void; uyari?:
   const [bekle, setBekle] = useState(false);
   const [tema, temaDegistir] = useTema();
 
+  useEffect(() => {
+    girisSecenekleri().then(setSecenekler).catch(() => setSecenekler(null));   // alınamazsa yalnızca okul e-postası
+  }, []);
+  const kisiselAcik = secenekler?.kisisel_eposta === true;
+  const kisiselSecili = rol === "ogrenci" && kisiselAcik && kanal === "kisisel";
+  const okulAlanAdi = secenekler?.okul_alan_adi ?? "ogr.balikesir.edu.tr";
+
   // "Tekrar gönder (0:45)" geri sayımı
   useEffect(() => {
     if (kalan <= 0) return;
@@ -96,7 +116,12 @@ export function Giris({ girdi, uyari }: { girdi: (k: Kullanici) => void; uyari?:
     return () => window.clearTimeout(z);
   }, [kalan]);
 
-  const kimlikBilgisi = () => (rol === "ogrenci" ? { ogrenci_no: kimlik.trim() } : { eposta: kimlik.trim() });
+  const kimlikBilgisi = (): GirisKimligi => {
+    if (rol !== "ogrenci") return { eposta: kimlik.trim() };
+    return kisiselSecili
+      ? { ogrenci_no: kimlik.trim(), kanal: "kisisel", kisisel_eposta: kisiselAdres.trim() }
+      : { ogrenci_no: kimlik.trim(), kanal: "okul" };
+  };
 
   async function kodGonder() {
     try {
@@ -120,6 +145,10 @@ export function Giris({ girdi, uyari }: { girdi: (k: Kullanici) => void; uyari?:
     setHata("");
     if (rol === "ogrenci" && asama === "kimlik" && !/^\d{12}$/.test(kimlik.trim())) {
       setHata("Öğrenci numarası 12 haneli olmalıdır.");
+      return;
+    }
+    if (kisiselSecili && asama === "kimlik" && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(kisiselAdres.trim())) {
+      setHata("Kişisel e-posta adresinizi yazın.");
       return;
     }
     setBekle(true);
@@ -212,7 +241,7 @@ export function Giris({ girdi, uyari }: { girdi: (k: Kullanici) => void; uyari?:
                         required
                         autoFocus
                       />
-                      <span aria-hidden="true">@ogr.balikesir.edu.tr</span>
+                      <span aria-hidden="true">@{okulAlanAdi}</span>
                     </div>
                   )}
                 </FormAlani>
@@ -233,9 +262,38 @@ export function Giris({ girdi, uyari }: { girdi: (k: Kullanici) => void; uyari?:
                   )}
                 </FormAlani>
               )}
+              {rol === "ogrenci" && kisiselAcik && (
+                <fieldset className="kod-yeri" disabled={asama === "kod"}>
+                  <legend>Kodu nereye gönderelim?</legend>
+                  <label className="secenek">
+                    <input type="radio" name="kanal" value="okul" checked={kanal === "okul"} onChange={() => setKanal("okul")} />
+                    <span>Okul e-postam <span className="soluk">({kimlik || "numara"}@{okulAlanAdi})</span></span>
+                  </label>
+                  <label className="secenek">
+                    <input type="radio" name="kanal" value="kisisel" checked={kanal === "kisisel"} onChange={() => setKanal("kisisel")} />
+                    <span>Kişisel e-postam</span>
+                  </label>
+                  {kanal === "kisisel" && (
+                    <FormAlani etiket="Kişisel e-posta adresi"
+                      yardim="İlk girişte bu adres numaranıza bağlanır; sonraki girişlerde yalnızca bu adres kabul edilir.">
+                      {(b) => (
+                        <input
+                          {...b}
+                          type="email"
+                          placeholder="ad.soyad@gmail.com"
+                          value={kisiselAdres}
+                          onChange={(e) => setKisiselAdres(e.target.value)}
+                          autoComplete="email"
+                          required
+                        />
+                      )}
+                    </FormAlani>
+                  )}
+                </fieldset>
+              )}
               {asama === "kod" && bilgi && (
                 <>
-                  <KodBilgisi adres={bilgi.adres} dakika={bilgi.dakika} />
+                  <KodBilgisi adres={bilgi.adres} dakika={bilgi.dakika} kisisel={kisiselSecili} />
                   <FormAlani etiket="6 haneli kod">
                     {(b) => (
                       <input
@@ -272,7 +330,10 @@ export function Giris({ girdi, uyari }: { girdi: (k: Kullanici) => void; uyari?:
             </form>
             {asama === "kimlik" && (
               <Uyari tur="bilgi" sessiz>
-                Kod birkaç dakika içinde ulaşır. Gelen kutunuzda görünmüyorsa Gereksiz klasörünü kontrol edin.
+                {rol === "ogrenci"
+                  ? <>Kod okul e-postanızın Gereksiz klasörüne düşebilir; orada görürseniz “Gereksiz e-posta değil” deyin.
+                    {kisiselAcik && " Hiç gelmezse kişisel e-postanızı seçin."}</>
+                  : "Kod birkaç dakika içinde ulaşır. Gelen kutunuzda görünmüyorsa Gereksiz klasörünü kontrol edin."}
               </Uyari>
             )}
             <div className="giris-alt-satir">

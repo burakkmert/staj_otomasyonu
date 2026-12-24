@@ -563,6 +563,15 @@ export function Inceleme({ id }: { id: number }) {
         {veri.gonderim_zamani && ` · ${gunSaat(veri.gonderim_zamani)} tarihinde gönderdi`}
         {" "}· SGK listesi son günü: {tamTarih(veri.sgk_son_gun)}
       </SayfaBasi>
+      {!veri.ogrenci.okul_dogrulandi && (
+        // Bilgi, engel değil: okul e-postasına gelen kodla hiç girilmedi
+        <p className="okul-dogrulama">
+          <Rozet renk="sade">Okul e-postası doğrulanmadı</Rozet>{" "}
+          <span className="soluk kucuk-yazi">
+            Öğrenci yalnızca kişisel e-postasıyla giriş yaptı{veri.ogrenci.kisisel_eposta ? ` (${veri.ogrenci.kisisel_eposta})` : ""}.
+          </span>
+        </p>
+      )}
       {veri.baslangic_sebebi && (
         <Kutu renk="uyari" baslik="Pazartesi dışı başlangıç sebebi"><p>“{veri.baslangic_sebebi}”</p></Kutu>
       )}
