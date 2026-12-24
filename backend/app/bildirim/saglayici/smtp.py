@@ -1,5 +1,6 @@
-"""E-posta, SMTP ile. Geliştirmede sunucu Mailpit kapsayıcısıdır: posta dışarı çıkmaz,
-http://localhost:8025 adresinde görünür. Kullanıcı adı ve parola .env'den gelir."""
+"""E-posta, SMTP ile (okulun sunucusu, bir gönderim servisi ya da Gmail; docs/kurulum.md).
+Geliştirmede sunucu Mailpit kapsayıcısı olabilir: posta dışarı çıkmaz, http://localhost:8025'te görünür.
+Kullanıcı adı ve parola .env'den gelir; parola günlüğe ve ekrana yazılmaz."""
 
 import smtplib
 from email.message import EmailMessage
@@ -12,9 +13,10 @@ class SmtpGonderici:
     kanal = "eposta"
 
     def __init__(self, sunucu: str, port: int, gonderen: str, kullanici: str = "", sifre: str = "",
-                 tls: bool = False, zaman_asimi: float = 10.0):
+                 tls: bool = False, zaman_asimi: float = 10.0, ssl: bool = False):
         self.sunucu, self.port, self.gonderen = sunucu, port, gonderen
         self._kullanici, self._sifre, self.tls, self.zaman_asimi = kullanici, sifre, tls, zaman_asimi
+        self.ssl = ssl
 
     def __repr__(self) -> str:      # parola görünmesin
         return f"SmtpGonderici({self.sunucu}:{self.port})"
@@ -28,8 +30,9 @@ class SmtpGonderici:
         eposta["Message-ID"] = make_msgid(domain="staj.ornek.test")
         eposta.set_content(mesaj.metin)
         try:
-            with smtplib.SMTP(self.sunucu, self.port, timeout=self.zaman_asimi) as baglanti:
-                if self.tls:
+            sinif = smtplib.SMTP_SSL if self.ssl else smtplib.SMTP
+            with sinif(self.sunucu, self.port, timeout=self.zaman_asimi) as baglanti:
+                if self.tls and not self.ssl:
                     baglanti.starttls()
                 if self._kullanici:
                     baglanti.login(self._kullanici, self._sifre)

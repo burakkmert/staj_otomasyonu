@@ -1,6 +1,7 @@
-"""Göndericiyi .env'e göre seçer: BILDIRIM_EPOSTA (smtp, sahte), BILDIRIM_TELEGRAM (telegram,
-sahte), BILDIRIM_WHATSAPP (sahte; yeni mesajlarda kullanılmaz)."""
+"""Göndericiyi .env'e göre seçer: BILDIRIM_EPOSTA (gunluk, smtp, sahte), BILDIRIM_TELEGRAM (telegram,
+sahte). Bu cihazda bildirim (web push) app/bildirim/push.py'dedir."""
 
+from app.bildirim.saglayici.gunluk import GunlukGonderici
 from app.bildirim.saglayici.sahte import SahteGonderici
 from app.bildirim.saglayici.smtp import SmtpGonderici
 from app.bildirim.saglayici.telegram import TelegramGonderici
@@ -9,7 +10,7 @@ from app.bildirim.saglayici.temel import AliciUlasilamaz, Gonderici, GonderimHat
 from app.yapilandirma import Yapilandirma, yapilandirma
 
 __all__ = ["AliciUlasilamaz", "Gonderici", "GonderimHatasi", "Mesaj", "eposta_gondericisi", "telegram_adresi",
-           "telegram_gercek_mi", "telegram_gondericisi", "telegram_hazir", "whatsapp_gondericisi"]
+           "telegram_gercek_mi", "telegram_gondericisi", "telegram_hazir", "eposta_yontemi"]
 
 
 def eposta_gondericisi(ayar: Yapilandirma | None = None) -> Gonderici:
@@ -17,10 +18,23 @@ def eposta_gondericisi(ayar: Yapilandirma | None = None) -> Gonderici:
     secim = ayar.bildirim_eposta.strip().lower()
     if secim == "sahte":
         return SahteGonderici("eposta")
+    if secim == "gunluk" or (secim == "smtp" and not ayar.smtp_sunucu.strip()):
+        return GunlukGonderici()
     if secim == "smtp":
-        return SmtpGonderici(ayar.smtp_sunucu, ayar.smtp_port, ayar.bildirim_gonderen, ayar.smtp_kullanici,
-                             ayar.smtp_sifre.get_secret_value(), ayar.smtp_tls)
-    raise ValueError(f"Bilinmeyen e-posta sağlayıcısı: {ayar.bildirim_eposta} (smtp ya da sahte olmalı)")
+        return SmtpGonderici(ayar.smtp_sunucu.strip(), ayar.smtp_port, ayar.bildirim_gonderen, ayar.smtp_kullanici,
+                             ayar.smtp_sifre.get_secret_value(), ayar.smtp_tls, ssl=ayar.smtp_ssl)
+    raise ValueError(f"Bilinmeyen e-posta sağlayıcısı: {ayar.bildirim_eposta} (gunluk, smtp ya da sahte olmalı)")
+
+
+def eposta_yontemi(ayar: Yapilandirma | None = None) -> str:
+    """Panelde gösterilen kısa açıklama (parola yazılmaz)."""
+    ayar = ayar or yapilandirma()
+    g = eposta_gondericisi(ayar)
+    if isinstance(g, GunlukGonderici):
+        return "Geliştirme: e-posta gönderilmez, terminale yazılır"
+    if isinstance(g, SmtpGonderici):
+        return f"SMTP {g.sunucu}:{g.port}" + (" (SSL)" if g.ssl else " (STARTTLS)" if g.tls else "")
+    return "Sahte (test)"
 
 
 def telegram_gercek_mi(ayar: Yapilandirma | None = None) -> bool:
@@ -52,10 +66,3 @@ def telegram_gondericisi(ayar: Yapilandirma | None = None) -> Gonderici:
         return TelegramGonderici(ayar.telegram_bot_token.get_secret_value().strip())
     return SahteTelegram()
 
-
-def whatsapp_gondericisi(ayar: Yapilandirma | None = None) -> Gonderici:
-    ayar = ayar or yapilandirma()
-    secim = ayar.bildirim_whatsapp.strip().lower()
-    if secim == "sahte":
-        return SahteGonderici("whatsapp")
-    raise ValueError(f"Bilinmeyen WhatsApp sağlayıcısı: {ayar.bildirim_whatsapp} (şimdilik yalnızca sahte)")

@@ -14,13 +14,13 @@ class AliciUlasilamaz(GonderimHatasi):
 
 @dataclass(frozen=True)
 class Mesaj:
-    alici: str          # e-posta adresi, Telegram sohbet numarası ya da telefon numarası
+    alici: str          # e-posta adresi ya da Telegram sohbet numarası
     konu: str
     metin: str
 
 
 class Gonderici(Protocol):
-    kanal: str          # "eposta", "telegram" ya da "whatsapp"
+    kanal: str          # "eposta" ya da "telegram"
 
     def gonder(self, mesaj: Mesaj) -> None:
         """Gönderir; olmazsa GonderimHatasi fırlatır."""

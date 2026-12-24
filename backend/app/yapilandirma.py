@@ -45,12 +45,16 @@ class Yapilandirma(BaseSettings):
     # sorulur; modele en çok bu kadar onaylı soru gider.
     sohbet_benzer_esigi: float = 0.5
     sohbet_benzer_sayisi: int = 5
-    # Bildirim (app/bildirim). E-posta: smtp ya da sahte. Telegram: telegram ya da sahte.
-    # WhatsApp: yalnızca sahte, yeni mesajlarda kullanılmaz (19 Aralık 2026 kararı). Geliştirmede SMTP, Mailpit kapsayıcısıdır;
-    # e-postalar dışarı çıkmaz, http://localhost:8025 adresinde görünür.
-    bildirim_eposta: str = "smtp"
-    bildirim_whatsapp: str = "sahte"
+    # Bildirim (app/bildirim; docs/kurulum.md). E-posta: gunluk (geliştirme: gönderilmez, kayda ve
+    # terminale yazılır), smtp ya da sahte (testler). SMTP seçili ama sunucu boşsa günlüğe yazılır.
+    # Telegram: telegram ya da sahte. Bu cihazda bildirim: kapali, webpush (VAPID anahtarları gerekir) ya da sahte.
+    # WhatsApp ve Teams'e gönderim yok (hoca_kararlari 9. bölüm).
+    bildirim_eposta: str = "gunluk"
     bildirim_telegram: str = "sahte"
+    bildirim_push: str = "kapali"
+    vapid_genel_anahtar: str = ""
+    vapid_gizli_anahtar: SecretStr = SecretStr("")
+    vapid_iletisim: str = "mailto:staj.komisyonu@ornek.test"
     telegram_bot_token: SecretStr = SecretStr("")
     telegram_bot_adi: str = ""
     # Telegram bağlama kodu kaç dakika geçerli (19 Aralık 2026, kullanıcı)
@@ -59,7 +63,8 @@ class Yapilandirma(BaseSettings):
     smtp_port: int = 1025
     smtp_kullanici: str = ""
     smtp_sifre: SecretStr = SecretStr("")
-    smtp_tls: bool = False
+    smtp_tls: bool = False          # 587: STARTTLS
+    smtp_ssl: bool = False          # 465: baştan şifreli bağlantı
     bildirim_gonderen: str = "Staj Portalı <staj.komisyonu@ornek.test>"
     # Mesajlardaki komisyon adresi ve site bağlantısı
     komisyon_eposta: str = "staj.komisyonu@ornek.test"

@@ -18,6 +18,10 @@ Takvim hatırlatmaları (günler panelden değişir), her biri bir kez:
 - Bitiş günü ve son teslimden 10 gün önce: defter, vlog ve sicil fişi (panelde açık olanlar).
   Yalnızca öğrencinin henüz teslim etmedikleri yazılır; hepsi geldiyse mesaj gitmez.
 
+Staj bürosuna (hoca_kararlari 4. bölüm): SGK listesinin son günü (pazartesi başlayan staj için önceki
+çarşamba) yaklaşınca, SGK_LISTESI_GUN_ONCE gün kala, SGK girişi işaretlenmemiş öğrencilerin listesi her
+büro görevlisine bir kez gider (aynı son güne düşen öğrenciler tek mesajda).
+
 Staj sonu: "Belgeler bekleniyor" durumunda yüklenen defterde öğrencinin düzelteceği sorun varsa eksik
 mesajı ve hatırlatma düzeni aynen işler. Hiç yüklenmemiş belge için yalnızca takvim hatırlatması gider.
 """
@@ -33,6 +37,7 @@ from app.bildirim import metinler
 from app.bildirim.eksikler import EksikListesi, eksik_listesi, staj_sonu_listesi
 from app.bildirim.gonderim import ayar, kuyruga_ekle
 from app.modeller import Basvuru, BasvuruDurumu, Belge, Bildirim, Kullanici, Rol, StajTuru
+from app.tarih import sgk_son_gun
 from app.yapilandirma import yapilandirma
 
 log = logging.getLogger("uvicorn.error")
@@ -45,6 +50,9 @@ ONAYLI = {BasvuruDurumu.onaylandi, BasvuruDurumu.buroda, BasvuruDurumu.stajda}
 TESLIM_DURUMLARI = ONAYLI | {BasvuruDurumu.belgeler_bekleniyor}
 
 HOCAYA_DUSTU_METNI = "{n} hatırlatmaya rağmen eksik"
+# SGK listesi son gününden kaç gün önce büroya yazılır (kendi kararım; kurallarda gün yok)
+SGK_LISTESI_GUN_ONCE = 2
+SGK_BEKLEYEN = (BasvuruDurumu.onaylandi.value, BasvuruDurumu.buroda.value)
 
 
 def donem_adi(basvuru: Basvuru) -> str:
@@ -248,6 +256,27 @@ def takvim_hatirlatmalari(db: Session, bugun: date) -> int:
     return sayi
 
 
+def sgk_listesi_hatirlatmasi(db: Session, bugun: date) -> int:
+    basvurular = db.scalars(select(Basvuru).where(Basvuru.durum.in_(SGK_BEKLEYEN))).all()
+    gruplar: dict[date, list[Basvuru]] = {}
+    for b in basvurular:
+        son = sgk_son_gun(b.baslangic)
+        if 0 <= (son - bugun).days <= SGK_LISTESI_GUN_ONCE:
+            gruplar.setdefault(son, []).append(b)
+    if not gruplar:
+        return 0
+    burolar = db.scalars(select(Kullanici).where(Kullanici.rol == Rol.buro).order_by(Kullanici.id)).all()
+    sayi = 0
+    for son, liste in sorted(gruplar.items()):
+        liste.sort(key=lambda b: (b.ogrenci.ogrenci_no or "", b.id))
+        ogrenciler = [(b.ogrenci.ad_soyad or "", b.ogrenci.ogrenci_no or "", b.baslangic) for b in liste]
+        for buro in burolar:
+            konu, metin = metinler.sgk_listesi(buro.ad_soyad, son, ogrenciler)
+            sayi += kuyruga_ekle(db, kullanici=buro, tur="sgk_listesi", anahtar=f"sgk_listesi:{son}:{buro.id}",
+                                 konu=konu, metin=metin, ayrinti={"basvurular": [b.id for b in liste]}) is not None
+    return sayi
+
+
 # --- bir tur ---------------------------------------------------------------------------
 
 
@@ -256,7 +285,7 @@ def tur_calistir(db: Session, simdi: datetime | None = None, bugun: date | None 
     simdi, bugun = simdi or saat.simdi(), bugun or saat.bugun()
     biten = staj_sonu.gunu_gelenleri_isle(db, bugun)      # önce durumlar, sonra mesajlar
     sonuc = {"biten_staj": biten, "eksik": cikanlari_isle(db, simdi), "hatirlatma": hatirlatmalari_isle(db, bugun),
-             "takvim": takvim_hatirlatmalari(db, bugun)}
+             "takvim": takvim_hatirlatmalari(db, bugun), "sgk_listesi": sgk_listesi_hatirlatmasi(db, bugun)}
     db.commit()
     return sonuc
 

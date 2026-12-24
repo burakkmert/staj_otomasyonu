@@ -10,6 +10,8 @@ from sqlalchemy.orm import Session
 from app import panel
 from app.basvuru_api import _hata
 from app.basvuru_islemleri import IsKuraliHatasi
+from app.bildirim.gonderim import deneme_epostasi_gonder
+from app.bildirim.saglayici import eposta_yontemi
 from app.bildirim.zamanlayici import hemen_gonder
 from app.giris import rol_gerekli
 from app.modeller import Donem, Kullanici, PanelGecmisi, Rol
@@ -113,3 +115,10 @@ def geri_al(gecmis_id: int, kullanici: Kullanici = Depends(BASKAN), db: Session 
     db.commit()
     hemen_gonder()      # "Eksik var"a dönenlerin mesajı
     return {"gecmis_id": yeni.id, "etkilenen": yeni.etkilenen}
+
+
+@router.post("/test-eposta")
+def test_epostasi(kullanici: Kullanici = Depends(BASKAN), db: Session = Depends(db_oturumu)) -> dict:
+    """E-posta ayarlarını dener: başkanın kendi adresine hemen bir deneme e-postası gönderir."""
+    gonderildi, mesaj = deneme_epostasi_gonder(db, kullanici)
+    return {"gonderildi": gonderildi, "alici": kullanici.eposta, "yontem": eposta_yontemi(), "mesaj": mesaj}

@@ -257,6 +257,26 @@ def hatirlatma_teslim(ad: str | None, bitis: date, son_teslim: date, defter: boo
     return konu, metin + f"\n\n{adres()}"
 
 
+# --- Büro ve deneme -------------------------------------------------------------------------------------
+
+
+def sgk_listesi(ad: str | None, son_gun: date, ogrenciler: list[tuple[str, str, date]]) -> tuple[str, str]:
+    """Staj bürosuna: SGK listesinin son günü yaklaşan, SGK girişi işaretlenmemiş öğrenciler.
+    Yalnızca ad soyad, öğrenci numarası ve başlangıç günü yazılır (T.C. kimlik no yazılmaz)."""
+    satirlar = "\n".join(f"- {o_ad} ({no}), staj başlangıcı {tarih_yaz(bas)}" for o_ad, no, bas in ogrenciler)
+    metin = (f"{_selam(ad)}\n\nAşağıdaki {len(ogrenciler)} öğrencinin SGK listesi için son gün "
+             f"{tarih_yaz(son_gun)}. SGK girişlerini yaptıktan sonra sistemde işaretleyiniz.\n\n{satirlar}\n\n"
+             f"{adres('/hoca/toplu-islem')}")
+    return f"SGK listesi son günü: {tarih_yaz(son_gun)}", metin
+
+
+def deneme_epostasi(ad: str | None) -> tuple[str, str]:
+    """Yönetim panelindeki "Test e-postası gönder" düğmesi. Düz metin, bağlantısız."""
+    return ("Staj Yönetim Sistemi: deneme e-postası",
+            f"{_selam(ad)}\n\nBu, e-posta ayarlarını denemek için gönderilen bir mesajdır. Bu mesajı "
+            "aldıysanız sistemin e-posta ayarları çalışıyor.\n\nStaj Yönetim Sistemi")
+
+
 # --- Soru-cevap (hoca_kararlari 10. bölüm) ---------------------------------------------------------------
 
 SORU_NEDENLERI = {

@@ -4,6 +4,10 @@
    ikinci mesaj yazılamaz. Böylece bir hatırlatma iş kaç kez çalışırsa çalışsın bir kez gider.
 2. bekleyenleri_gonder: bekleyen mesajlar gönderilir. Kanal Telegram ise ve gönderilemezse e-postayla
    (yedek kanal) denenir; bot engellenmişse Telegram bağlantısı da kalkar. İkisi de olmazsa mesaj "hata" olur, sonraki turda yeniden denenir.
+3. Mesaj gidince kullanıcının bildirim açık cihazlarına (web push) yalnızca konu ve sayfa adresi gider.
+
+Kanallar (hoca_kararlari 9. bölüm): e-posta herkese; Telegram bağlamış öğrenciye (panelde açıksa) ve
+komisyon üyesine; bu cihazda bildirim herkese. WhatsApp ve Teams'e gönderim yoktur.
 
 Giriş kodu ayrıdır: kodun kendisi veritabanına yazılmaz, mesaj hemen gönderilir, kayda yalnızca
 "giriş kodu gönderildi" yazılır.
@@ -16,20 +20,19 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app import ayarlar, saat
-from app.bildirim import metinler
+from app.bildirim import metinler, push
 from app.bildirim.saglayici import (
-    AliciUlasilamaz, GonderimHatasi, Mesaj, eposta_gondericisi, telegram_gondericisi, whatsapp_gondericisi,
+    AliciUlasilamaz, GonderimHatasi, Mesaj, eposta_gondericisi, telegram_gondericisi, telegram_hazir,
 )
 from app.bildirim.telegram_bagla import baglantiyi_kopar
-from app.modeller import Basvuru, Bildirim, Kullanici
+from app.modeller import KOMISYON_ROLLERI, Basvuru, Bildirim, Kullanici, Rol
 from app.yapilandirma import yapilandirma
 
 log = logging.getLogger("uvicorn.error")
 
-# WhatsApp yeni mesajlarda seçilmez; eski kayıtların adı ve sahte sağlayıcısı için durur.
-EPOSTA, TELEGRAM, WHATSAPP = "eposta", "telegram", "whatsapp"
+EPOSTA, TELEGRAM = "eposta", "telegram"
 BEKLIYOR, GONDERILDI, HATA = "bekliyor", "gonderildi", "hata"
-KANAL_ADLARI = {EPOSTA: "E-posta", TELEGRAM: "Telegram", WHATSAPP: "WhatsApp"}
+KANAL_ADLARI = {EPOSTA: "E-posta", TELEGRAM: "Telegram"}
 
 
 def ayar(db: Session, donem_id: int, ad: str, varsayilan):
@@ -48,9 +51,12 @@ def acik_mi(db: Session, donem_id: int, ad: str, varsayilan: bool = True) -> boo
 
 
 def kanal_sec(db: Session, kullanici: Kullanici, basvuru: Basvuru | None) -> str:
-    """Telegram yalnızca öğrenci hesabını bağladıysa ve panelde açıksa; yoksa e-posta."""
-    if basvuru is None or kullanici.telegram_chat_id is None:
+    """Telegram, hesap bağlıysa ve Telegram sunucuda ayarlıysa. Öğrencinin başvuru mesajlarında ayrıca
+    panelde "Telegram bildirimi" açık olmalı. Komisyon üyesi bağladıysa her mesajı Telegram'dan alır."""
+    if kullanici.telegram_chat_id is None or not telegram_hazir():
         return EPOSTA
+    if kullanici.rol in KOMISYON_ROLLERI or basvuru is None:
+        return TELEGRAM
     return TELEGRAM if acik_mi(db, basvuru.donem_id, "telegram_bildirimi") else EPOSTA
 
 
@@ -76,11 +82,31 @@ def kuyruga_ekle(db: Session, *, kullanici: Kullanici, tur: str, anahtar: str, k
 def _alici(kanal: str, kullanici: Kullanici) -> str | None:
     if kanal == TELEGRAM:
         return str(kullanici.telegram_chat_id) if kullanici.telegram_chat_id is not None else None
-    return kullanici.telefon if kanal == WHATSAPP else kullanici.eposta
+    return kullanici.eposta
 
 
 def _gondericiler() -> dict:
-    return {EPOSTA: eposta_gondericisi(), TELEGRAM: telegram_gondericisi(), WHATSAPP: whatsapp_gondericisi()}
+    return {EPOSTA: eposta_gondericisi(), TELEGRAM: telegram_gondericisi()}
+
+
+def sayfa_adresi(bildirim: Bildirim, kullanici: Kullanici) -> str:
+    """Cihaz bildirimine tıklanınca açılan sayfa."""
+    if bildirim.tur.startswith("soru_"):
+        return "/hoca/sorular" if kullanici.rol in KOMISYON_ROLLERI else "/soru-sor"
+    if kullanici.rol == Rol.ogrenci:
+        return "/basvurum"
+    if kullanici.rol == Rol.buro:
+        return "/hoca/toplu-islem"
+    return "/hoca/basvurular"
+
+
+def _cihazlara(db: Session, bildirim: Bildirim, kullanici: Kullanici) -> None:
+    """Cihaz bildirimi ek kanaldır: hata verirse mesajın durumu değişmez."""
+    try:
+        push.gonder(db, kullanici, push.PushMesaji(bildirim.konu, sayfa_adresi(bildirim, kullanici),
+                                                   etiket=bildirim.tur))
+    except Exception:  # noqa: BLE001 - ek kanal ana gönderimi bozmamalı
+        log.warning("Bildirim %s cihazlara iletilemedi.", bildirim.id, exc_info=True)
 
 
 def gonder(db: Session, bildirim: Bildirim, gondericiler: dict | None = None) -> bool:
@@ -96,22 +122,23 @@ def gonder(db: Session, bildirim: Bildirim, gondericiler: dict | None = None) ->
     for kanal in kanallar:
         alici = _alici(kanal, kullanici)
         if not alici:
-            hatalar.append(f"{KANAL_ADLARI[kanal]}: adres yok")
+            hatalar.append(f"{KANAL_ADLARI.get(kanal, kanal)}: adres yok")
             continue
         try:
             gondericiler[kanal].gonder(Mesaj(alici, bildirim.konu, bildirim.metin))
         except GonderimHatasi as e:
-            hatalar.append(f"{KANAL_ADLARI[kanal]}: {e}")
+            hatalar.append(f"{KANAL_ADLARI.get(kanal, kanal)}: {e}")
             if kanal == TELEGRAM and isinstance(e, AliciUlasilamaz):
                 baglantiyi_kopar(db, int(alici))
             continue
         if kanal != bildirim.kanal:
             bildirim.ayrinti = {
                 **(bildirim.ayrinti or {}),
-                "yedek_kanal": f"{KANAL_ADLARI[bildirim.kanal]} gönderilemedi, e-posta gitti",
+                "yedek_kanal": f"{KANAL_ADLARI.get(bildirim.kanal, bildirim.kanal)} gönderilemedi, e-posta gitti",
             }
             bildirim.kanal = kanal
         bildirim.durum, bildirim.gonderim, bildirim.hata = GONDERILDI, saat.simdi(), None
+        _cihazlara(db, bildirim, kullanici)
         return True
     bildirim.durum, bildirim.hata = HATA, "; ".join(hatalar)[:300]
     log.warning("Bildirim %s gönderilemedi (%s. deneme).", bildirim.id, bildirim.deneme)
@@ -151,3 +178,19 @@ def giris_kodu_gonder(db: Session, eposta: str, kod: str, kod_id: int, kullanici
     db.add(kayit)
     db.commit()
     return kayit.durum == GONDERILDI
+
+
+def deneme_epostasi_gonder(db: Session, kullanici: Kullanici) -> tuple[bool, str]:
+    """Yönetim panelindeki deneme düğmesi: başkanın adresine hemen gönderir, sonucu kayda yazar."""
+    konu, metin = metinler.deneme_epostasi(kullanici.ad_soyad)
+    kayit = Bildirim(kullanici_id=kullanici.id, tur="test_eposta", anahtar=f"test_eposta:{saat.simdi().isoformat()}",
+                     kanal=EPOSTA, konu=konu, metin=metin, durum=BEKLIYOR, gun=saat.bugun(), deneme=1)
+    try:
+        eposta_gondericisi().gonder(Mesaj(kullanici.eposta, konu, metin))
+        kayit.durum, kayit.gonderim, sonuc = GONDERILDI, saat.simdi(), "Deneme e-postası gönderildi."
+    except GonderimHatasi as e:
+        kayit.durum, kayit.hata = HATA, str(e)[:300]
+        sonuc = f"Gönderilemedi: {e}"
+    db.add(kayit)
+    db.commit()
+    return kayit.durum == GONDERILDI, sonuc

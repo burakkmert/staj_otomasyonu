@@ -58,8 +58,9 @@ def mesajlar(db, bid: int) -> list[Bildirim]:
 
 
 def giden(kanal: str = "eposta") -> list[Mesaj]:
-    # Konusuz mesajlar botun bağlama cevaplarıdır, bildirim değildir
-    return [m for m in GIDENLER[kanal] if m.konu and m.konu != GIRIS_KONUSU]
+    # Konusuz mesajlar botun bağlama cevaplarıdır, bildirim değildir. Büroya giden SGK listesi
+    # hatırlatması test_bildirim_kanallari.py'de denenir.
+    return [m for m in GIDENLER[kanal] if m.konu and m.konu != GIRIS_KONUSU and not m.konu.startswith("SGK listesi")]
 
 
 def cikis(c, db) -> None:
@@ -402,7 +403,7 @@ def test_telegram_bagliysa_telegram(okuyucu, db):
     c, bid = ornek_basvuru("04", okuyucu)
     telegram_bagla(c, SOHBET)
     cikis(c, db)
-    assert giden("eposta") == [] and giden("whatsapp") == [] and len(giden("telegram")) == 1
+    assert giden("eposta") == [] and len(giden("telegram")) == 1
     assert giden("telegram")[0].alici == str(SOHBET)
     assert mesajlar(db, bid)[0].kanal == "telegram"
 
