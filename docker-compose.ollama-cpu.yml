@@ -1,0 +1,6 @@
+# Ekran kartı olmayan makinede yerel model: ollama servisinden GPU isteğini kaldırır, model CPU'da çalışır.
+#   docker compose -f docker-compose.yml -f docker-compose.ollama-cpu.yml --profile ollama up -d
+# Görsel modeller CPU'da çok yavaştır (bir sayfa dakikalar sürebilir); bkz. docs/kurulum.md.
+services:
+  ollama:
+    deploy: !reset {}

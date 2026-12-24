@@ -58,6 +58,26 @@ services:
       MP_SMTP_AUTH_ACCEPT_ANY: "1"
       MP_SMTP_AUTH_ALLOW_INSECURE: "1"
 
+  # Yerel model (isteğe bağlı, docs/kurulum.md "Yerel model (Ollama)"). Yalnızca profille açılır:
+  #   docker compose --profile ollama up -d
+  # NVIDIA ekran kartını kullanır. Ekran kartı (ya da NVIDIA Container Toolkit) yoksa CPU dosyasını ekleyin:
+  #   docker compose -f docker-compose.yml -f docker-compose.ollama-cpu.yml --profile ollama up -d
+  # Backend'in buna gitmesi için .env'de OKUMA_SAGLAYICI=ollama yazılır.
+  ollama:
+    image: ollama/ollama:latest
+    profiles: ["ollama"]
+    volumes:
+      - ollama_modeller:/root/.ollama
+    environment:
+      OLLAMA_KEEP_ALIVE: ${OLLAMA_KEEP_ALIVE:-30m}
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+
   frontend:
     image: node:24-alpine
     working_dir: /app
@@ -76,3 +96,4 @@ services:
 volumes:
   pgdata:
   frontend_node_modules:
+  ollama_modeller:
