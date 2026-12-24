@@ -2,7 +2,7 @@
 // sistemde doldurup indirir (formuIndir); yüklenen örnek, girilen bilgilerle karşılaştırılır.
 import { expect, test, type Page } from "@playwright/test";
 import {
-  bildirimTuru, bolumeGec, bugunuAyarla, ek1EkrandaDoldur, ek1Girdisi, formuIndir, girilenler, gunleriSec, girisYap, hocaGirisi, kart, onaylaVeGonder, postaBekle, postalar, telegramaYaz,
+  bildirimTuru, bolumeGec, bugunuAyarla, ek1EkrandaDoldur, ek1Girdisi, formuIndir, girilenler, gunleriSec, girisYap, hocaGirisi, kart, onaylaVeGonder, personelEpostasiYaz, postaBekle, postalar, telegramaYaz,
   telegramMesajlari, yatayKaydirmaYok, yukle,
 } from "./yardimci";
 
@@ -907,9 +907,39 @@ test("personel kişisel e-postası: başkan panelden ekler, hoca bu adresle gire
   const hoca = await browser.newPage();
   await hoca.goto("/giris");
   await hoca.getByLabel("Akademik / İdari personel", { exact: true }).check();
-  const kutu = hoca.getByLabel("E-posta adresiniz");
-  await expect(kutu).toHaveAttribute("placeholder", "ad.soyad@balikesir.edu.tr ya da kişisel adresiniz");
-  await expect(hoca.getByText("Hesabınızda kayıtlı kurum ya da kişisel e-posta.")).toBeVisible();
+  // Öğrenci sekmesiyle aynı düzen: tek kutu, altında "Kod nereye gelsin?" (varsayılan kurum), sabit ek
+  const segment = hoca.getByRole("radiogroup", { name: "Kod nereye gelsin?" });
+  const kurumSecimi = segment.getByRole("radio", { name: "Kurum e-postam" });
+  const kisiselSecimi = segment.getByRole("radio", { name: "Kişisel e-postam" });
+  await expect(kurumSecimi).toHaveAttribute("aria-checked", "true");
+  const kurumKutusu = hoca.getByLabel("Kurum e-postanız");
+  await expect(kurumKutusu).toBeFocused();
+  await expect(kurumKutusu).toHaveAttribute("placeholder", "ad.soyad");
+  await expect(hoca.getByText("@balikesir.edu.tr", { exact: true })).toBeVisible();
+  await expect(hoca.getByText("Hesabınızda kayıtlı kurum ya da kişisel e-posta.")).toHaveCount(0);
+  // Görünen kutu: kurumda ekli çerçeve, kişiselde girdinin kendisi
+  const gorunenKutu = hoca.locator(".tek-kutu .ekli-girdi, .tek-kutu input[type=email]");
+  const kurumKutusuYeri = (await gorunenKutu.boundingBox())!;
+  // Tam adres yapıştırılırsa ek ayıklanır
+  await kurumKutusu.fill("Ad.Soyad@Balikesir.edu.tr");
+  await expect(kurumKutusu).toHaveValue("Ad.Soyad");
+  // Ok tuşu seçimi değiştirir, odak grupta kalır; seçim değişince kutu temizlenir
+  await kurumSecimi.focus();
+  await hoca.keyboard.press("ArrowRight");
+  await expect(kisiselSecimi).toHaveAttribute("aria-checked", "true");
+  await expect(kisiselSecimi).toBeFocused();
+  const kutu = hoca.getByLabel("Kişisel e-postanız");
+  await expect(kutu).toHaveValue("");
+  await expect(kutu).toHaveAttribute("type", "email");
+  await expect(hoca.getByText("@balikesir.edu.tr", { exact: true })).toHaveCount(0);
+  // Kutunun yeri ve yüksekliği değişmez
+  const kutuYeri = (await gorunenKutu.boundingBox())!;
+  expect([kutuYeri.y, kutuYeri.height]).toEqual([kurumKutusuYeri.y, kurumKutusuYeri.height]);
+  // Tıklamayla seçince odak kutuya geçer
+  await kurumSecimi.click();
+  await expect(kurumKutusu).toBeFocused();
+  await kisiselSecimi.click();
+  await expect(kutu).toBeFocused();
   await expect(hoca.getByText("Gelen kutunuzda görünmüyorsa Gereksiz klasörünü kontrol edin.", { exact: false })).toBeVisible();
   await kutu.fill(KISISEL.toUpperCase());
   await hoca.getByRole("button", { name: "Doğrulama kodu gönder" }).click();
@@ -928,11 +958,19 @@ test("personel kişisel e-postası: başkan panelden ekler, hoca bu adresle gire
   // Kayıtlı olmayan okul dışı adres: bugünkü gibi reddedilir
   const yabanci = await browser.newPage();
   await yabanci.goto("/giris");
-  await yabanci.getByLabel("Akademik / İdari personel", { exact: true }).check();
-  await yabanci.getByLabel("E-posta adresiniz").fill("kimse.uydurma@example.com");
+  await personelEpostasiYaz(yabanci, "kimse.uydurma@example.com");
   await yabanci.getByRole("button", { name: "Doğrulama kodu gönder" }).click();
   await expect(yabanci.getByText("Okul e-posta adresinizle giriş yapın. Öğrenciyseniz öğrenci numaranızla girin.")).toBeVisible();
   await yabanci.close();
+
+  // Kurum seçiliyken gönderilen adres: yazılan + "@balikesir.edu.tr" (kayıtsız uydurma adres; kod üretilmez)
+  const kurumlu = await browser.newPage();
+  await kurumlu.goto("/giris");
+  await personelEpostasiYaz(kurumlu, "kimse.uydurma@balikesir.edu.tr");
+  const istek = kurumlu.waitForRequest((r) => r.url().endsWith("/api/giris/kod-iste"));
+  await kurumlu.getByRole("button", { name: "Doğrulama kodu gönder" }).click();
+  expect((await istek).postDataJSON()).toEqual({ eposta: "kimse.uydurma@balikesir.edu.tr" });
+  await kurumlu.close();
 });
 
 test("Bilgilerim: öğrenci adını düzeltir, indirdiği formu yeniden indirmesi gerektiğini görür", async ({ page }) => {

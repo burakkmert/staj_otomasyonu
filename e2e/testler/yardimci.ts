@@ -180,11 +180,25 @@ export async function onaylaVeGonder(page: Page) {
   await expect(page.getByRole("heading", { name: "Başvurunuz gönderildi" })).toBeVisible();
 }
 
+/**
+ * Personel sekmesine e-postayı yazar. Kurum adresinde (@balikesir.edu.tr) "Kurum e-postam" kalır ve yalnız
+ * ad.soyad kısmı yazılır; başka adreste (ör. uydurma @ornek.test hesapları) "Kişisel e-postam" seçilir.
+ */
+export async function personelEpostasiYaz(page: Page, eposta: string) {
+  await page.getByLabel("Akademik / İdari personel", { exact: true }).check();
+  const kurum = eposta.match(/^(.+)@balikesir\.edu\.tr$/i);
+  if (kurum) {
+    await page.getByLabel("Kurum e-postanız").fill(kurum[1]);
+  } else {
+    await page.getByRole("radio", { name: "Kişisel e-postam" }).click();
+    await page.getByLabel("Kişisel e-postanız").fill(eposta);
+  }
+}
+
 /** Öğretmen sekmesinden girer; hoca hesabı başvuru listesine gelir. */
 export async function hocaGirisi(page: Page, eposta: string) {
   await page.goto("/giris");
-  await page.getByLabel("Akademik / İdari personel", { exact: true }).check();
-  await page.getByLabel("E-posta adresiniz").fill(eposta);
+  await personelEpostasiYaz(page, eposta);
   await page.getByRole("button", { name: "Doğrulama kodu gönder" }).click();
   await page.getByLabel("6 haneli kod").fill(GIRIS_KODU);
   await page.getByRole("button", { name: "Giriş yap" }).click();
