@@ -1,8 +1,10 @@
-# Sunucu (üretim) kurulumu. Ayrıntı: docs/kurulum.md, "Linux sunucuya kurulum".
-#   docker compose -f docker-compose.prod.yml --env-file .env up -d --build
-# Dışarıya hiçbir port açılmaz: web ve API yalnızca 127.0.0.1'e bağlanır, HTTPS'i ve alt alan adını
-# sunucudaki ortak Caddy verir (docker/Caddyfile.sunucu). Aynı sunucudaki başka projelerle çakışmasın
-# diye portlar .env'den değiştirilebilir (WEB_PORTU, API_PORTU). Veritabanı portu hiç açılmaz.
+# Sunucu (üretim) kurulumu. Adım adım rehber: docs/canliya_alma.md
+#   docker compose -f docker-compose.prod.yml up -d --build      (kısası: ./sunucu/staj.sh baslat)
+#
+# Dışarıya hiçbir port açılmaz. HTTPS'i ve adresi sunucudaki ortak Caddy verir (sunucu/docker-compose.yml,
+# sunucu/Caddyfile); Caddy bu projeye "ortak_ag" Docker ağı üzerinden staj-web ve staj-backend adlarıyla
+# ulaşır. Veritabanı yalnızca projenin kendi ağındadır, ortak ağa bağlanmaz.
+# Ayarlar .env'den okunur (örnek: .env.uretim.ornek). Prova için başka dosya: STAJ_ENV_DOSYASI=yol/prova.env
 name: staj
 
 services:
@@ -13,6 +15,7 @@ services:
       POSTGRES_USER: staj
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD .env içinde olmalı}
       POSTGRES_DB: staj
+      TZ: Europe/Istanbul
     command: postgres -c shared_buffers=128MB -c max_connections=40
     volumes:
       - pgdata:/var/lib/postgresql/data
@@ -27,21 +30,26 @@ services:
   backend:
     build: ./backend
     restart: unless-stopped
-    env_file: .env
+    env_file: ${STAJ_ENV_DOSYASI:-.env}
     environment:
       ORTAM: uretim
       DATABASE_URL: postgresql+psycopg://staj:${POSTGRES_PASSWORD}@db:5432/staj
       VERI_KLASORU: /veri
       BOS_FORMLAR_KLASORU: /bos_formlar
       SOHBET_KAYNAK_DOSYASI: /docs/güncel_ayarlar.md
+      # Geliştirmeye özgü ayarlar üretimde her zaman boş (.env'de yazılsa da)
       SAHTE_BUGUN: ""
       E2E_GIRIS_KODU: ""
+      # "Bugün" Türkiye saatine göre (gece yarısından sonra tarih hemen değişsin)
+      TZ: Europe/Istanbul
     volumes:
-      - ./veri:/veri
+      - ${VERI_YOLU:-./veri}:/veri     # yüklenen belgeler (yedeğe girer)
       - ./bos_formlar:/bos_formlar:ro
       - ./docs/güncel_ayarlar.md:/docs/güncel_ayarlar.md:ro
-    ports:
-      - "127.0.0.1:${API_PORTU:-8091}:8000"
+    networks:
+      default:
+      ortak:
+        aliases: [staj-backend]
     depends_on:
       db:
         condition: service_healthy
@@ -49,7 +57,13 @@ services:
     command: >
       sh -c "alembic upgrade head &&
              python -m app.baslangic_verisi &&
-             uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 1"
+             uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 1 --no-server-header"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/saglik', timeout=5)"]
+      interval: 15s
+      timeout: 6s
+      retries: 5
+      start_period: 120s
     mem_limit: 1g          # LibreOffice (form PDF'i) ve PDF işleme için
     cpus: 1.5
 
@@ -58,10 +72,17 @@ services:
       context: ./frontend
       dockerfile: ../docker/web/Dockerfile
     restart: unless-stopped
-    ports:
-      - "127.0.0.1:${WEB_PORTU:-8090}:80"
+    networks:
+      ortak:
+        aliases: [staj-web]
     mem_limit: 128m
     cpus: 0.5
+
+networks:
+  # Sunucudaki ortak Caddy'nin ağı; sunucu/kur.sh oluşturur (docker network create ortak_ag).
+  ortak:
+    external: true
+    name: ortak_ag
 
 volumes:
   pgdata:

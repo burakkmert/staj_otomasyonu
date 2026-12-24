@@ -1,6 +1,8 @@
 .env
 .env.*
 !.env.example
+!.env.uretim.ornek
+!sunucu/.env.ornek
 /veri/
 *.db
 __pycache__/
