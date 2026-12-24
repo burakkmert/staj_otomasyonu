@@ -1,7 +1,13 @@
 """E-posta, SMTP ile (okulun sunucusu, bir gönderim servisi ya da Gmail; docs/kurulum.md).
 Geliştirmede sunucu Mailpit kapsayıcısı olabilir: posta dışarı çıkmaz, http://localhost:8025'te görünür.
-Kullanıcı adı ve parola .env'den gelir; parola günlüğe ve ekrana yazılmaz."""
+Kullanıcı adı ve parola .env'den gelir; parola günlüğe ve ekrana yazılmaz.
 
+İleti, elle yazılmış sıradan bir Gmail iletisine benzer: From satırında giriş yapılan hesap, Date ve
+Message-ID başlıkları, düz metin ve aynı içeriğin sade HTML hâli (multipart/alternative), UTF-8 ve
+quoted-printable. Komisyon adresi From'a değil Reply-To'ya yazılır."""
+
+import html
+import secrets
 import smtplib
 from email.message import EmailMessage
 from email.utils import formatdate, make_msgid, parseaddr
@@ -15,26 +21,51 @@ def _alan_adi(gonderen: str) -> str | None:
     return alan or None
 
 
+def html_metni(metin: str) -> str:
+    """Düz metnin sade HTML hâli: boş satırla ayrılan bölümler paragraf, satır sonları <br>."""
+    paragraflar = [p for p in metin.strip().split("\n\n") if p.strip()]
+    govde = "".join(
+        "<p>" + "<br>\n".join(html.escape(satir) for satir in p.strip().split("\n")) + "</p>\n"
+        for p in paragraflar)
+    return f'<div dir="ltr">\n{govde}</div>\n'
+
+
+def ileti_olustur(gonderen: str, mesaj: Mesaj, yanit_adresi: str | None = None) -> EmailMessage:
+    eposta = EmailMessage()
+    eposta["From"] = gonderen
+    eposta["To"] = mesaj.alici
+    if yanit_adresi:
+        eposta["Reply-To"] = yanit_adresi
+    eposta["Subject"] = mesaj.konu
+    eposta["Date"] = formatdate(localtime=True)
+    eposta["Message-ID"] = make_msgid(domain=_alan_adi(gonderen))
+    eposta.set_content(mesaj.metin, subtype="plain", charset="utf-8", cte="quoted-printable")
+    eposta.add_alternative(html_metni(mesaj.metin), subtype="html", charset="utf-8", cte="quoted-printable")
+    for parca in eposta.iter_parts():       # MIME-Version yalnızca en üstte olur
+        del parca["MIME-Version"]
+    eposta.set_boundary(secrets.token_hex(14))   # --goster'de de görünsün
+    return eposta
+
+
 class SmtpGonderici:
     kanal = "eposta"
 
     def __init__(self, sunucu: str, port: int, gonderen: str, kullanici: str = "", sifre: str = "",
-                 tls: bool = False, zaman_asimi: float = 10.0, ssl: bool = False):
+                 tls: bool = False, zaman_asimi: float = 10.0, ssl: bool = False,
+                 yanit_adresi: str | None = None):
         self.sunucu, self.port, self.gonderen = sunucu, port, gonderen
         self._kullanici, self._sifre, self.tls, self.zaman_asimi = kullanici, sifre, tls, zaman_asimi
-        self.ssl = ssl
+        self.ssl, self.yanit_adresi = ssl, yanit_adresi
+        self.son_ileti: EmailMessage | None = None      # app.eposta_deneme --goster için
 
     def __repr__(self) -> str:      # parola görünmesin
         return f"SmtpGonderici({self.sunucu}:{self.port})"
 
     def gonder(self, mesaj: Mesaj) -> None:
-        eposta = EmailMessage()
-        eposta["From"] = self.gonderen
-        eposta["To"] = mesaj.alici
-        eposta["Subject"] = mesaj.konu
-        eposta["Date"] = formatdate(localtime=False)
-        eposta["Message-ID"] = make_msgid(domain=_alan_adi(self.gonderen))
-        eposta.set_content(mesaj.metin)
+        if not parseaddr(self.gonderen)[1]:
+            raise GonderimHatasi("E-posta gönderilemedi: gönderen adresi yok (SMTP_KULLANICI)")
+        eposta = ileti_olustur(self.gonderen, mesaj, self.yanit_adresi)
+        self.son_ileti = eposta
         try:
             sinif = smtplib.SMTP_SSL if self.ssl else smtplib.SMTP
             with sinif(self.sunucu, self.port, timeout=self.zaman_asimi) as baglanti:

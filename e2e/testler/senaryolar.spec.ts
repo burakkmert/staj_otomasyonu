@@ -548,7 +548,7 @@ test.describe("komisyon başkanı", () => {
     await expect(bolum.getByText("Deneme e-postası gönderildi.")).toBeVisible();
     await expect(bolum.getByText(/Alıcı: baskan@ornek.test · Yöntem: SMTP mailpit-e2e:1025/)).toBeVisible();
     await expect.poll(async () => (await postalar(request, "baskan@ornek.test")).map((p) => p.konu))
-      .toContain("Staj Yönetim Sistemi: deneme e-postası");
+      .toContain("Staj Yönetim Sistemi deneme e-postası");
   });
 
   test("panelde yapay zekâ sağlayıcısı görünüyor; bağlantı denemesi sonucu gösteriyor", async () => {

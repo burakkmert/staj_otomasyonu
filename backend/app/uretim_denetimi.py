@@ -48,8 +48,12 @@ def denetle(ayar: Yapilandirma | None = None) -> list[tuple[str, str]]:
         ekle(UYARI, "SMTP_TLS ve SMTP_SSL kapalı: parola şifresiz gider (587 için SMTP_TLS=1).")
     if ayar.bildirim_eposta.strip().lower() == "smtp" and sunucu and not ayar.smtp_kullanici.strip():
         ekle(UYARI, "SMTP_KULLANICI boş: çoğu sunucu (Gmail dahil) giriş ister.")
-    if uydurma_adres_mi(ayar.gonderen.rpartition("<")[2].rstrip(">")):
+    if not ayar.gonderen_adresi:
+        ekle(HATA, "Gönderen adresi yok: SMTP_KULLANICI e-posta adresi olmalı (ya da BILDIRIM_GONDEREN dolu).")
+    elif uydurma_adres_mi(ayar.gonderen_adresi):
         ekle(HATA, "BILDIRIM_GONDEREN (ya da SMTP_KULLANICI) uydurma bir adres.")
+    if ayar.gonderen_uyarisi:
+        ekle(UYARI, ayar.gonderen_uyarisi)
 
     baskan = ayar.baskan_eposta.strip()
     if not baskan or uydurma_adres_mi(baskan):

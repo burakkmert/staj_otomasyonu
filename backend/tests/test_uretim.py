@@ -13,7 +13,7 @@ from app.bildirim.saglayici import GunlukGonderici, Mesaj, eposta_gondericisi, s
 from app.bildirim.saglayici.smtp import SmtpGonderici
 from app.bildirim.saglayici.temel import GonderimHatasi
 from app.modeller import Bildirim, Kullanici, Rol
-from app.uretim_denetimi import HATA, denetle
+from app.uretim_denetimi import HATA, UYARI, denetle
 from app.yapilandirma import Yapilandirma, uydurma_adres_mi, yapilandirma
 
 OGRENCI = "202313709099@ogr.balikesir.edu.tr"
@@ -171,11 +171,39 @@ def test_uretimde_saglik_ucu_calisir(ortam, istemci):
 # --- e-posta ayarları -------------------------------------------------------------------------------
 
 
-def test_gonderen_bossa_smtp_hesabindan_gelir():
+def test_gonderen_her_zaman_smtp_hesabi():
     a = Yapilandirma(jwt_gizli_anahtar="x", bildirim_gonderen="", smtp_kullanici="hesap@gmail.com", _env_file=None)
-    assert a.gonderen == "Staj Komisyonu <hesap@gmail.com>"
-    b = Yapilandirma(jwt_gizli_anahtar="x", bildirim_gonderen="Komisyon <k@balikesir.edu.tr>", _env_file=None)
-    assert b.gonderen == "Komisyon <k@balikesir.edu.tr>"
+    assert a.gonderen == "Staj Yönetim Sistemi <hesap@gmail.com>"
+    assert a.gonderen_uyarisi is None
+    # Farklı bir gönderen yazılmışsa yok sayılır, uyarı verilir
+    b = Yapilandirma(jwt_gizli_anahtar="x", bildirim_gonderen="Komisyon <k@balikesir.edu.tr>",
+                     smtp_kullanici="hesap@gmail.com", _env_file=None)
+    assert b.gonderen == "Staj Yönetim Sistemi <hesap@gmail.com>"
+    assert "k@balikesir.edu.tr" in b.gonderen_uyarisi and "hesap@gmail.com" in b.gonderen_uyarisi
+    # Aynı adres (büyük-küçük harf farkı) uyarı değil
+    c = Yapilandirma(jwt_gizli_anahtar="x", bildirim_gonderen="Ad <Hesap@Gmail.com>",
+                     smtp_kullanici="hesap@gmail.com", _env_file=None)
+    assert c.gonderen_uyarisi is None
+
+
+def test_gonderen_kullanici_adres_degilse_bildirim_gonderenden():
+    # Gönderim servisi (kullanıcı adı "apikey") ya da Mailpit (kullanıcı yok)
+    a = Yapilandirma(jwt_gizli_anahtar="x", smtp_kullanici="apikey",
+                     bildirim_gonderen="Eski Ad <bildirim@staj.ornek.edu.tr>", _env_file=None)
+    assert a.gonderen == "Staj Yönetim Sistemi <bildirim@staj.ornek.edu.tr>"
+    assert a.gonderen_uyarisi is None
+
+
+def test_komisyon_adresi_from_a_yazilmaz_reply_to_ya_yazilir():
+    a = Yapilandirma(jwt_gizli_anahtar="x", smtp_kullanici="", bildirim_gonderen="",
+                     komisyon_eposta="ceng@balikesir.edu.tr", _env_file=None)
+    assert a.gonderen == "" and "balikesir" not in a.gonderen
+    b = Yapilandirma(jwt_gizli_anahtar="x", smtp_kullanici="hesap@gmail.com",
+                     komisyon_eposta="ceng@balikesir.edu.tr", _env_file=None)
+    assert b.yanit_adresi == "ceng@balikesir.edu.tr"
+    c = Yapilandirma(jwt_gizli_anahtar="x", smtp_kullanici="hesap@gmail.com",
+                     komisyon_eposta="hesap@gmail.com", _env_file=None)
+    assert c.yanit_adresi is None
 
 
 def test_varsayilan_komisyon_adresi_ve_push_iletisim(monkeypatch):
@@ -186,35 +214,135 @@ def test_varsayilan_komisyon_adresi_ve_push_iletisim(monkeypatch):
     assert a.vapid_iletisim_adresi == "mailto:ceng@balikesir.edu.tr"
 
 
-def test_smtp_message_id_gonderenin_alan_adindan(monkeypatch):
+class _SahteSmtp:
+    gidenler: list = []
+    girisler: list = []
+
+    def __init__(self, *a, **k):
+        pass
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+    def starttls(self):
+        pass
+
+    def login(self, kullanici, sifre):
+        _SahteSmtp.girisler.append(kullanici)
+
+    def send_message(self, m):
+        _SahteSmtp.gidenler.append(m)
+
+
+@pytest.fixture
+def smtp_kaydi(monkeypatch):
     import smtplib
 
-    gidenler = []
+    _SahteSmtp.gidenler, _SahteSmtp.girisler = [], []
+    monkeypatch.setattr(smtplib, "SMTP", _SahteSmtp)
+    return _SahteSmtp.gidenler
 
-    class SahteSmtp:
-        def __init__(self, *a, **k):
-            pass
 
-        def __enter__(self):
-            return self
+def _gmail_ayari(**degisen) -> Yapilandirma:
+    ayar = dict(jwt_gizli_anahtar="x", bildirim_eposta="smtp", smtp_sunucu="smtp.gmail.com", smtp_port=587,
+                smtp_tls=True, smtp_kullanici="hesap@gmail.com", smtp_sifre="uygulama-sifresi",
+                komisyon_eposta="ceng@balikesir.edu.tr", bildirim_gonderen="", _env_file=None)
+    ayar.update(degisen)
+    return Yapilandirma(**ayar)
 
-        def __exit__(self, *a):
-            return False
 
-        def starttls(self):
-            pass
+def test_smtp_message_id_gonderenin_alan_adindan(smtp_kaydi):
+    SmtpGonderici("smtp.gmail.com", 587, "Staj Yönetim Sistemi <hesap@gmail.com>", "hesap@gmail.com", "x",
+                  tls=True).gonder(Mesaj("a@balikesir.edu.tr", "Konu", "Metin"))
+    assert smtp_kaydi[0]["Message-ID"].endswith("@gmail.com>")
+    assert "ornek" not in smtp_kaydi[0].as_string()
 
-        def login(self, *a):
-            pass
 
-        def send_message(self, m):
-            gidenler.append(m)
+def test_smtp_iletisi_basliklari_ve_yapisi(smtp_kaydi):
+    from email import message_from_bytes, policy
+    from email.utils import parseaddr, parsedate_to_datetime
 
-    monkeypatch.setattr(smtplib, "SMTP", SahteSmtp)
-    SmtpGonderici("smtp.gmail.com", 587, "Staj Komisyonu <hesap@gmail.com>", "hesap@gmail.com", "x", tls=True).gonder(
-        Mesaj("a@balikesir.edu.tr", "Konu", "Metin"))
-    assert gidenler[0]["Message-ID"].endswith("@gmail.com>")
-    assert "ornek" not in gidenler[0].as_string()
+    eposta_gondericisi(_gmail_ayari()).gonder(Mesaj("a@ogr.balikesir.edu.tr", "Staj Yönetim Sistemi giriş kodunuz",
+                                                    "Merhaba,\n\nKod: 123456\n\nBalıkesir Üniversitesi"))
+    ileti = smtp_kaydi[0]
+    for baslik in ("From", "To", "Reply-To", "Subject", "Date", "Message-ID", "MIME-Version", "Content-Type"):
+        assert ileti[baslik], baslik
+    assert parseaddr(str(ileti["From"])) == ("Staj Yönetim Sistemi", "hesap@gmail.com")
+    assert _SahteSmtp.girisler == ["hesap@gmail.com"]        # From = giriş yapılan hesap
+    assert str(ileti["Reply-To"]) == "ceng@balikesir.edu.tr"
+    assert "balikesir" not in str(ileti["From"])
+    assert parsedate_to_datetime(str(ileti["Date"])).utcoffset() is not None
+    assert str(ileti["Message-ID"]).endswith("@gmail.com>")
+    assert ileti["MIME-Version"] == "1.0"
+    # multipart/alternative: önce düz metin, sonra aynı içeriğin HTML'i; UTF-8, quoted-printable
+    assert ileti.get_content_type() == "multipart/alternative"
+    duz, htm = list(ileti.iter_parts())
+    assert duz.get_content_type() == "text/plain" and htm.get_content_type() == "text/html"
+    assert ileti.get_boundary()
+    for parca in (duz, htm):
+        assert parca["MIME-Version"] is None
+        assert parca.get_content_charset() == "utf-8"
+        assert parca["Content-Transfer-Encoding"] == "quoted-printable"
+    assert "123456" in duz.get_content() and "123456" in htm.get_content()
+    assert "Balıkesir Üniversitesi" in htm.get_content() and "<a " not in htm.get_content()
+    # Telden geçip geri okunabilir
+    geri = message_from_bytes(ileti.as_bytes(), policy=policy.default)
+    assert geri.get_body(("plain",)).get_content().startswith("Merhaba,")
+
+
+def test_farkli_gonderen_yazilmissa_from_yine_smtp_hesabi(smtp_kaydi, caplog):
+    from email.utils import parseaddr
+
+    with caplog.at_level(logging.WARNING):
+        g = eposta_gondericisi(_gmail_ayari(bildirim_gonderen="Komisyon <ceng@balikesir.edu.tr>"))
+    g.gonder(Mesaj("a@ogr.balikesir.edu.tr", "Konu", "Metin"))
+    assert parseaddr(str(smtp_kaydi[0]["From"]))[1] == "hesap@gmail.com"
+    assert "SMTP_KULLANICI ile aynı değil" in caplog.text
+    sorunlar = denetle(_uretim_ayari(bildirim_gonderen="Komisyon <ceng@balikesir.edu.tr>"))
+    assert any(s == UYARI and "BILDIRIM_GONDEREN" in m for s, m in sorunlar)
+
+
+def test_gonderen_adresi_yoksa_gonderilmez(smtp_kaydi):
+    with pytest.raises(GonderimHatasi):
+        SmtpGonderici("mailpit", 1025, "").gonder(Mesaj("a@b.c", "Konu", "Metin"))
+    assert smtp_kaydi == []
+
+
+def test_giris_kodu_ve_deneme_metni_sade():
+    from datetime import timedelta
+
+    from app.bildirim import metinler
+
+    for konu, metin in (metinler.giris_kodu("482913", timedelta(minutes=10)), metinler.deneme_epostasi(None)):
+        assert konu.startswith("Staj Yönetim Sistemi ")
+        assert metin.startswith("Merhaba,")
+        assert "Bu isteği siz yapmadıysanız bu e-postayı dikkate almayın." in metin
+        assert metin.endswith("Balıkesir Üniversitesi Bilgisayar Mühendisliği Bölümü")
+        assert "http" not in metin and "!" not in metin and "..." not in metin
+        # büyük harfle yazılmış uyarı yok
+        assert not any(k.isupper() and len(k) > 3 for k in metin.replace(":", " ").split())
+    konu, metin = metinler.giris_kodu("482913", timedelta(minutes=10))
+    assert konu == "Staj Yönetim Sistemi giriş kodunuz"
+    assert "482913" in metin and "10 dakika" in metin
+
+
+def test_eposta_deneme_goster_basliklari_yazar(smtp_kaydi, monkeypatch):
+    from app import eposta_deneme
+
+    monkeypatch.setattr(eposta_deneme, "yapilandirma", lambda: _gmail_ayari())
+    monkeypatch.setattr(eposta_deneme, "eposta_gondericisi", lambda: eposta_gondericisi(_gmail_ayari()))
+    monkeypatch.setattr(eposta_deneme, "eposta_yontemi", lambda: "SMTP")
+    basarili, cikti = eposta_deneme.gonder("a@ogr.balikesir.edu.tr", goster=True)
+    assert basarili
+    for baslik in ("From:", "Reply-To:", "Date:", "Message-ID:", "MIME-Version:", "multipart/alternative",
+                   "text/plain", "text/html", "Content-Transfer-Encoding: quoted-printable"):
+        assert baslik in cikti, baslik
+    assert "uygulama-sifresi" not in cikti
+    basarili, cikti = eposta_deneme.gonder("a@ogr.balikesir.edu.tr")
+    assert "Message-ID" not in cikti
 
 
 # --- ayar denetimi --------------------------------------------------------------------------------

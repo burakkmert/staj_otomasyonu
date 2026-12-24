@@ -239,7 +239,7 @@ def test_test_epostasi_baskana_gider():
     cevap = baskan().post("/api/yonetim/test-eposta").json()
     assert cevap["gonderildi"] is True and cevap["alici"] == "baskan@ornek.test"
     assert GIDENLER["eposta"][-1].alici == "baskan@ornek.test"
-    assert GIDENLER["eposta"][-1].konu == "Staj Yönetim Sistemi: deneme e-postası"
+    assert GIDENLER["eposta"][-1].konu == "Staj Yönetim Sistemi deneme e-postası"
     assert "http" not in GIDENLER["eposta"][-1].metin
 
 

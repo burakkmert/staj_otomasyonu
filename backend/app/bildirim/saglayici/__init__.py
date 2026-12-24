@@ -1,6 +1,8 @@
 """Göndericiyi .env'e göre seçer: BILDIRIM_EPOSTA (gunluk, smtp, sahte), BILDIRIM_TELEGRAM (telegram,
 sahte). Bu cihazda bildirim (web push) app/bildirim/push.py'dedir."""
 
+import logging
+
 from app.bildirim.saglayici.gunluk import GunlukGonderici
 from app.bildirim.saglayici.sahte import SahteGonderici
 from app.bildirim.saglayici.smtp import SmtpGonderici
@@ -8,6 +10,8 @@ from app.bildirim.saglayici.telegram import TelegramGonderici
 from app.bildirim.saglayici.telegram_sahte import SAHTE_ADRES, SahteTelegram
 from app.bildirim.saglayici.temel import AliciUlasilamaz, Gonderici, GonderimHatasi, Mesaj
 from app.yapilandirma import Yapilandirma, yapilandirma
+
+log = logging.getLogger(__name__)
 
 __all__ = ["AliciUlasilamaz", "Gonderici", "GonderimHatasi", "Mesaj", "eposta_gondericisi", "telegram_adresi",
            "telegram_gercek_mi", "telegram_gondericisi", "telegram_hazir", "eposta_yontemi"]
@@ -22,8 +26,11 @@ def eposta_gondericisi(ayar: Yapilandirma | None = None) -> Gonderici:
         # Üretimde mesaj metni (giriş kodu dahil) terminale yazılmaz; gönderim hata sayılır.
         return GunlukGonderici(metni_yaz=ayar.gelistirme)
     if secim == "smtp":
+        if ayar.gonderen_uyarisi:
+            log.warning(ayar.gonderen_uyarisi)
         return SmtpGonderici(ayar.smtp_sunucu.strip(), ayar.smtp_port, ayar.gonderen, ayar.smtp_kullanici,
-                             ayar.smtp_sifre.get_secret_value(), ayar.smtp_tls, ssl=ayar.smtp_ssl)
+                             ayar.smtp_sifre.get_secret_value(), ayar.smtp_tls, ssl=ayar.smtp_ssl,
+                             yanit_adresi=ayar.yanit_adresi)
     raise ValueError(f"Bilinmeyen e-posta sağlayıcısı: {ayar.bildirim_eposta} (gunluk, smtp ya da sahte olmalı)")
 
 

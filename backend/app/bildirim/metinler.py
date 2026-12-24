@@ -12,6 +12,8 @@ from app.tarih import AY_ADLARI
 from app.yapilandirma import yapilandirma
 
 MADDE = "•"
+BOLUM_ADI = "Balıkesir Üniversitesi Bilgisayar Mühendisliği Bölümü"
+ISTEMEDIYSENIZ = "Bu isteği siz yapmadıysanız bu e-postayı dikkate almayın."
 EKSIK_BASLIGI = "Başvurunuzda şunlar henüz tamam değil:"
 
 # Sayının okunuşunun son sözcüğüne göre ekler: (yönelme, bulunma). "2027'ye", "2027'de"
@@ -75,10 +77,14 @@ def _sure_metni(sure: timedelta) -> str:
 
 
 def giris_kodu(kod: str, gecerlilik: timedelta) -> tuple[str, str]:
-    # Düz metin; bağlantı yok (kimlik avı e-postalarından ayırt edilsin diye).
+    # Sade, elle yazılmış gibi: bağlantı, büyük harfli uyarı ve gereksiz noktalama yok (kimlik avı
+    # e-postalarından ayırt edilsin, okulun posta sunucusu iletiyi atmasın diye).
     return ("Staj Yönetim Sistemi giriş kodunuz",
-            f"Giriş kodunuz: {kod}\n\n"
-            f"Kod {_sure_metni(gecerlilik)} geçerlidir. Bu kodu siz istemediyseniz bu e-postayı dikkate almayınız.")
+            f"Merhaba,\n\n"
+            f"Staj Yönetim Sistemi giriş kodunuz: {kod}\n\n"
+            f"Kod {_sure_metni(gecerlilik)} geçerlidir.\n\n"
+            f"{ISTEMEDIYSENIZ}\n\n"
+            f"{BOLUM_ADI}")
 
 
 # --- değersiz sorun yazıları ---------------------------------------------------------
@@ -290,10 +296,14 @@ def sgk_listesi(ad: str | None, son_gun: date, ogrenciler: list[tuple[str, str, 
 
 
 def deneme_epostasi(ad: str | None) -> tuple[str, str]:
-    """Yönetim panelindeki "Test e-postası gönder" düğmesi. Düz metin, bağlantısız."""
-    return ("Staj Yönetim Sistemi: deneme e-postası",
-            f"{_selam(ad)}\n\nBu, e-posta ayarlarını denemek için gönderilen bir mesajdır. Bu mesajı "
-            "aldıysanız sistemin e-posta ayarları çalışıyor.\n\nStaj Yönetim Sistemi")
+    """Yönetim panelindeki "Test e-postası gönder" düğmesi ve app.eposta_deneme. Giriş kodu e-postasıyla
+    aynı biçimde: sade, bağlantısız."""
+    return ("Staj Yönetim Sistemi deneme e-postası",
+            f"{_selam(ad)}\n\n"
+            "Bu e-posta, Staj Yönetim Sistemi'nin e-posta ayarlarını denemek için gönderildi. "
+            "Bu e-postayı aldıysanız ayarlar çalışıyor.\n\n"
+            f"{ISTEMEDIYSENIZ}\n\n"
+            f"{BOLUM_ADI}")
 
 
 # --- Soru-cevap (hoca_kararlari 10. bölüm) ---------------------------------------------------------------

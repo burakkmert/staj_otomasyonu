@@ -1,10 +1,14 @@
 """Ortam değişkenleri (.env) buradan okunur. Gizli bilgi koda yazılmaz."""
 
 from datetime import date
+from email.utils import parseaddr
 from functools import lru_cache
 
 from pydantic import SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# E-postanın From satırında adresin önündeki görünen ad
+GORUNEN_AD = "Staj Yönetim Sistemi"
 
 
 class Yapilandirma(BaseSettings):
@@ -77,8 +81,9 @@ class Yapilandirma(BaseSettings):
     smtp_sifre: SecretStr = SecretStr("")
     smtp_tls: bool = False          # 587: STARTTLS
     smtp_ssl: bool = False          # 465: baştan şifreli bağlantı
-    # Boşsa "Staj Komisyonu <SMTP_KULLANICI>" kullanılır (gonderen); Gmail gibi sunucular gönderenin
-    # giriş yapılan hesap olmasını ister.
+    # From satırının adresi her zaman SMTP_KULLANICI'dır (Gmail ve okulun Microsoft 365'i başka gönderen
+    # adresini kabul etmez ya da iletiyi sessizce atar). Bu değer yalnızca SMTP_KULLANICI bir e-posta adresi
+    # değilse (gönderim servisi, Mailpit) kullanılır; farklıysa uyarı verilir (gonderen_uyarisi).
     bildirim_gonderen: str = ""
     # Mesajlardaki komisyon adresi ve site bağlantısı
     komisyon_eposta: str = "ceng@balikesir.edu.tr"
@@ -115,11 +120,36 @@ class Yapilandirma(BaseSettings):
         return self.ortam == "gelistirme"
 
     @property
+    def gonderen_adresi(self) -> str:
+        """From satırının adresi: SMTP_KULLANICI bir e-posta adresiyse her zaman odur. Değilse (gönderim
+        servisi, Mailpit) BILDIRIM_GONDEREN'in adresi; o da yoksa boş (gönderim hata olur). Komisyon adresi
+        From'a yazılmaz."""
+        kullanici = self.smtp_kullanici.strip()
+        if "@" in kullanici:
+            return kullanici
+        return parseaddr(self.bildirim_gonderen.strip())[1]
+
+    @property
     def gonderen(self) -> str:
-        """E-postanın From satırı."""
-        if self.bildirim_gonderen.strip():
-            return self.bildirim_gonderen.strip()
-        return f"Staj Komisyonu <{self.smtp_kullanici.strip() or self.komisyon_eposta.strip()}>"
+        """E-postanın From satırı: görünen ad ve gonderen_adresi (adres yoksa boş)."""
+        return f"{GORUNEN_AD} <{self.gonderen_adresi}>" if self.gonderen_adresi else ""
+
+    @property
+    def gonderen_uyarisi(self) -> str | None:
+        """BILDIRIM_GONDEREN'de SMTP_KULLANICI'dan farklı bir adres yazılmışsa uyarı metni."""
+        yazilan = parseaddr(self.bildirim_gonderen.strip())[1]
+        if yazilan and yazilan.lower() != self.gonderen_adresi.lower():
+            return (f"BILDIRIM_GONDEREN'deki adres ({yazilan}) SMTP_KULLANICI ile aynı değil; yok sayıldı, "
+                    f"From satırında {self.gonderen_adresi} kullanılıyor.")
+        return None
+
+    @property
+    def yanit_adresi(self) -> str | None:
+        """Reply-To: komisyon adresi (From'dan farklıysa). Komisyon adresi From'a hiç yazılmaz."""
+        komisyon = self.komisyon_eposta.strip()
+        if komisyon and komisyon.lower() != self.gonderen_adresi.lower():
+            return komisyon
+        return None
 
     @property
     def vapid_iletisim_adresi(self) -> str:
