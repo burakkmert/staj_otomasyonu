@@ -316,65 +316,89 @@ test.describe("telefonda menü", () => {
   });
 });
 
-// --- Portal ve chatbot (sahte cevaplayıcı; dış servise gidilmez) ---
+// --- Portal ve soru-cevap (sahte cevaplayıcı; dış servise gidilmez) ---
 
 const YEMEK_SORUSU = "Staj yerinde yemek ücreti verilir mi?";
 const YEMEK_CEVABI = "Yemek ücreti işyerinin kararıdır; komisyonun bu konuda bir kuralı yoktur.";
-// Öğrencinin oturumu, başkan cevapladıktan sonra "Sorularım"a bakmak için açık kalır.
+const CUMARTESI_SORUSU = "Cumartesi günleri stajdan sayılır mı?";
+// Öğrencinin oturumu, komisyon cevapladıktan sonra "Sorularım"a bakmak için açık kalır.
 let soranOgrenci: Page;
 
-test.describe("portal ve chatbot (telefon genişliğinde)", () => {
+test.describe("portal ve soru-cevap (telefon genişliğinde)", () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
-  test("ana sayfa ve 17 adım girişsiz açılıyor", async ({ page }) => {
+  test("ana sayfa ve 15 adımlık staj süreci girişsiz açılıyor", async ({ page }) => {
     await page.goto("/");
     await expect(page.getByRole("heading", { name: "Staj Yönetim Sistemi", level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Yaz stajı başvuruları 15 Temmuz 2027 tarihine kadar açık" })).toBeVisible();
     await expect(page.getByText("1 Haziran 2027 – 15 Temmuz 2027")).toBeVisible();
     await expect(page.getByText("Şu an duyuru yok.")).toBeVisible();
-    for (const tur of ["EK-1", "EK-1A", "EK-2"]) {
-      await expect(page.getByRole("link", { name: `${tur} formunu indir` })).toHaveAttribute("href", `/api/portal/formlar/${tur}`);
+    for (const [ad, tur] of [["EK-1 kabul formu", "EK-1"], ["EK-1A kabul formu", "EK-1A"], ["EK-2 ücret formu", "EK-2"],
+      ["Sicil fişi", "SICIL"], ["Staj defteri kapağı", "DEFTER-KAPAK"], ["Staj defteri sayfası", "DEFTER-SAYFA"]]) {
+      await expect(page.getByRole("link", { name: `${ad} indir` })).toHaveAttribute("href", `/api/portal/formlar/${tur}`);
     }
-    await expect(page.getByRole("link", { name: "EK-3 formunu indir" })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: /EK-3.* indir/ })).toHaveCount(0);
     await yatayKaydirmaYok(page);
 
-    await page.goto("/staj-sureci");
-    await expect(page.getByRole("heading", { name: "Staj süreci" })).toBeVisible();
-    await expect(page.locator("ol.surec > li")).toHaveCount(17);
+    await page.getByRole("link", { name: "Nasıl yapılır" }).click();
+    await expect(page.getByRole("heading", { name: "15 adımda staj", level: 1 })).toBeVisible();
+    await expect(page.locator("ol.surec > li")).toHaveCount(15);
+    for (const bolum of ["Başvurudan önce", "Başvuru", "Staj sırasında", "Staj bitince"]) {
+      await expect(page.getByRole("heading", { name: bolum, exact: true, level: 2 })).toBeVisible();
+    }
     await expect(page.getByText("Zorunlu staj sayısı 2, bir stajın süresi 20 iş günüdür.")).toBeVisible();
+    await expect(page.getByText(/staj başlangıcından en az 10 gün önce gönderin/)).toBeVisible();
+    await expect(page.getByText(/incelemeye alana kadar başvurunuzu geri çekebilirsiniz/)).toBeVisible();
+    await expect(page.getByText(/EK-1'in aslını komisyona elden teslim edin/)).toBeVisible();
+    await expect(page.getByText(/güz yarıyılı başladıktan sonra 30 gün/)).toBeVisible();
+    await expect(page.getByText(/pazartesi.*izin almanız gerekmez/i)).toBeVisible();
     await yatayKaydirmaYok(page);
   });
 
-  test("girişsiz: staj sorusu kaynakla cevaplanıyor, alakasız soru hocaya iletiliyor", async ({ page }) => {
+  test("girişsiz: staj sorusuna kaynaklı yapay zekâ cevabı geliyor, alakasız soru reddediliyor", async ({ page }) => {
     await page.goto("/");
     // Sağ alttaki pencereden sorulur
     await page.getByRole("button", { name: "Soru sor" }).click();
     const pencere = page.getByRole("dialog", { name: "Soru sor" });
     await pencere.getByLabel("Sorunuz").fill("Staj kaç iş günü sürüyor?");
-    await pencere.getByRole("button", { name: "Sor", exact: true }).click();
-    await expect(pencere.getByText("Kaynak: Güncel ayarlar · 2. Süre ve gün sayımı")).toBeVisible();
+    await pencere.getByRole("button", { name: "Gönder" }).click();
+    await expect(pencere.getByText("Kaynak: Bölüm staj kuralları · 2. Süre ve gün sayımı")).toBeVisible();
     await expect(pencere.getByText(/20 iş günü/)).toBeVisible();
+    await expect(pencere.getByText("Yapay zekâ cevabı, komisyon değiştirebilir veya onaylayabilir.")).toBeVisible();
     await yatayKaydirmaYok(page);
     await page.keyboard.press("Escape");
     await expect(pencere).toBeHidden();
 
     await page.goto("/soru-sor");
-    await page.getByLabel("Sorunuz").fill("Python'da bir listeyi nasıl sıralarım?");
-    await page.getByRole("button", { name: "Sor", exact: true }).click();
-    await expect(page.getByText("Sorunuz komisyona iletildi.")).toBeVisible();
+    await page.getByLabel("Sorunuz").fill("Yarın Balıkesir'de hava nasıl olacak?");
+    await page.getByRole("button", { name: "Gönder" }).click();
+    await expect(page.getByText("Bu soru stajla ilgili görünmüyor")).toBeVisible();
+    await expect(page.getByText(/yalnızca staj sorularını cevaplar/)).toBeVisible();
     await expect(page.getByText(/^Kaynak:/)).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Komisyona ilet" })).toHaveCount(0);
     await yatayKaydirmaYok(page);
   });
 
-  test("öğrenci: kaynakta olmayan soru hocaya düşüyor, Sorularım'da bekliyor", async ({ browser }) => {
+  test("öğrenci: kaynakta olmayan soru komisyona düşüyor; yapay zekâ cevabını komisyona iletebiliyor", async ({ browser }) => {
     soranOgrenci = await browser.newPage({ viewport: { width: 390, height: 844 } });
     await girisYap(soranOgrenci, "ogrenci7@ornek.test");
     await soranOgrenci.goto("/soru-sor");
     await soranOgrenci.getByLabel("Sorunuz").fill(YEMEK_SORUSU);
-    await soranOgrenci.getByRole("button", { name: "Sor", exact: true }).click();
+    await soranOgrenci.getByRole("button", { name: "Gönder" }).click();
     await expect(soranOgrenci.getByText("Sorunuz komisyona iletildi.")).toBeVisible();
     const sorularim = soranOgrenci.getByRole("region", { name: "Sorularım" });
     await expect(sorularim.getByText(YEMEK_SORUSU)).toBeVisible();
-    await expect(sorularim.getByText("Hoca bekleniyor")).toBeVisible();
+    await expect(sorularim.getByText("Komisyonda")).toBeVisible();
+
+    // Yapay zekâ cevabı tatmin etmezse öğrenci soruyu komisyona iletir
+    await soranOgrenci.getByLabel("Sorunuz").fill(CUMARTESI_SORUSU);
+    await soranOgrenci.getByRole("button", { name: "Gönder" }).click();
+    const akis = soranOgrenci.getByRole("list", { name: "Sorduğunuz sorular" });
+    await expect(akis.getByText("Yapay zekâ cevabı, komisyon değiştirebilir veya onaylayabilir.")).toBeVisible();
+    await akis.getByRole("button", { name: "Komisyona ilet" }).click();
+    await expect(akis.getByText("Sorunuz komisyona iletildi.")).toHaveCount(2);
+    await expect(soranOgrenci.getByRole("button", { name: "Komisyona ilet" })).toHaveCount(0);
+    await yatayKaydirmaYok(soranOgrenci);
   });
 });
 
@@ -446,32 +470,43 @@ test.describe("komisyon başkanı", () => {
     await expect(page.getByRole("textbox", { name: /^Teslim süresi/ })).toHaveValue("45");
   });
 
-  test("hocaya düşen soruyu cevaplayıp kaynak yapıyor; cevap sonraki soruda kaynak oluyor", async ({ browser }) => {
+  test("komisyona düşen soruyu cevaplıyor; ikinci öğrenci aynı soruda onaylı cevabı görüyor", async ({ browser }) => {
     await page.getByRole("link", { name: "Sorular", exact: true }).click();
-    await expect(page.getByRole("heading", { name: "Sorular" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /soru cevabınızı bekliyor/, level: 1 })).toBeVisible();
     const kart = page.getByRole("listitem").filter({ hasText: YEMEK_SORUSU });
     await expect(kart.getByText(/Melis Kurgu/)).toBeVisible();
-    await kart.getByLabel("Cevabın", { exact: true }).fill(YEMEK_CEVABI);
-    await kart.getByLabel(/Kaynak olsun/).check();
-    await kart.getByRole("button", { name: "Cevapla" }).click();
-    await expect(page.getByText("Cevap kaydedildi; sonraki sorularda kaynak olacak.")).toBeVisible();
+    await kart.getByLabel("Cevabınız", { exact: true }).fill(YEMEK_CEVABI);
+    await kart.getByRole("button", { name: "Cevabı gönder" }).click();
+    await expect(page.getByText("Cevap kaydedildi ve yayımlandı.")).toBeVisible();
+    // Öğrencinin ilettiği soru da bekleyenlerde, yapay zekâ cevabıyla
+    const iletilen = page.getByRole("listitem").filter({ hasText: CUMARTESI_SORUSU });
+    await expect(iletilen.getByText(/Neden komisyona düştü: Öğrenci gösterilen cevaptan tatmin olmadı/)).toBeVisible();
     await yatayKaydirmaYok(page);
+    await page.getByRole("button", { name: /^Onaylı cevaplar/ }).click();
+    await expect(page.getByRole("listitem").filter({ hasText: YEMEK_SORUSU }).getByText(YEMEK_CEVABI)).toBeVisible();
 
     // Soran öğrenci cevabı Sorularım'da görür
     await soranOgrenci.reload();
     const sorularim = soranOgrenci.getByRole("region", { name: "Sorularım" });
     await expect(sorularim.getByText(YEMEK_CEVABI)).toBeVisible();
-    await expect(sorularim.getByText("Hoca cevapladı")).toBeVisible();
+    await expect(sorularim.getByText("Komisyon cevapladı")).toBeVisible();
     await soranOgrenci.close();
 
-    // Aynı soru girişsiz sorulunca cevap hocanın cevabından gelir
-    const misafir = await browser.newPage();
-    await misafir.goto("/soru-sor");
-    await misafir.getByLabel("Sorunuz").fill(YEMEK_SORUSU);
-    await misafir.getByRole("button", { name: "Sor", exact: true }).click();
-    await expect(misafir.getByText(`Kaynak: Komisyonun cevabı · ${YEMEK_SORUSU}`)).toBeVisible();
-    await expect(misafir.getByText(YEMEK_CEVABI)).toBeVisible();
-    await misafir.close();
+    // İkinci öğrenci aynı soruyu sorunca komisyonun onaylı cevabı gelir; cevap herkese açık listede de var
+    const ikinci = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    await girisYap(ikinci, "ogrenci16@ornek.test");
+    await ikinci.goto("/soru-sor");
+    const liste = ikinci.getByRole("region", { name: "Komisyonun cevapladığı sorular" });
+    await liste.getByText(YEMEK_SORUSU).click();
+    await expect(liste.getByText(YEMEK_CEVABI)).toBeVisible();
+    await ikinci.getByLabel("Sorunuz").fill(YEMEK_SORUSU);
+    await ikinci.getByRole("button", { name: "Gönder" }).click();
+    const akis = ikinci.getByRole("list", { name: "Sorduğunuz sorular" });
+    await expect(akis.getByText("Komisyonun onaylı cevabı")).toBeVisible();
+    await expect(akis.getByText(YEMEK_CEVABI)).toBeVisible();
+    await expect(akis.getByText("Yapay zekâ cevabı, komisyon değiştirebilir veya onaylayabilir.")).toHaveCount(0);
+    await yatayKaydirmaYok(ikinci);
+    await ikinci.close();
   });
 
   test("panelden duyuru ekliyor; ana sayfada ve staj sürecinde görünüyor", async ({ browser }) => {
@@ -488,7 +523,7 @@ test.describe("komisyon başkanı", () => {
     await expect(misafir.getByRole("heading", { name: "Staj defteri teslim yeri" })).toBeVisible();
     // Panelde teslim süresi 45 gün yapılmıştı; staj süreci sayfası ayardan okur
     await misafir.goto("/staj-sureci");
-    await expect(misafir.getByText(/Defterini 45 gün içinde yükle/)).toBeVisible();
+    await expect(misafir.getByText(/güz yarıyılı başladıktan sonra 45 gün/)).toBeVisible();
     await misafir.close();
 
     // Kapatılan duyuru ana sayfadan kalkar

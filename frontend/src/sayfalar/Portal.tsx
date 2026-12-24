@@ -1,11 +1,17 @@
-// Herkese açık ana sayfa (yol haritası 8. bölüm): başvuru dönemi, duyurular, güncel boş formlar.
+// Herkese açık ana sayfa (taslak 9): başvuru tarihleri (dönemin ayarlarından), duyurular, güncel boş formlar
+// ve soru-cevap bağlantısı.
 import { useEffect, useState } from "react";
 import { portalGetir, type Portal as PortalVerisi } from "../api";
-import { gunSaat, tamTarih } from "../bicim";
+import { tamTarih, tamTarihGun } from "../bicim";
 import { BosDurum } from "../bilesenler/BosDurum";
+import { DugmeBag } from "../bilesenler/Dugme";
+import { DurumEtiketi } from "../bilesenler/DurumEtiketi";
+import { Iskelet } from "../bilesenler/Iskelet";
+import { Kart } from "../bilesenler/Kart";
 import { Simge } from "../bilesenler/Simge";
-import { Kutu, Rozet, SayfaBasi, Yukleniyor } from "../ortak";
-import { ADRESLER, Bag } from "../yonlendirme";
+import { Uyari } from "../bilesenler/Uyari";
+import { SayfaBasi } from "../ortak";
+import { ADRESLER } from "../yonlendirme";
 
 export function usePortal() {
   const [veri, setVeri] = useState<PortalVerisi | null>(null);
@@ -21,83 +27,91 @@ function surum(f: PortalVerisi["formlar"][number]): string {
   return parcalar.filter(Boolean).join(" · ");
 }
 
+/** "Yaz stajı başvuruları 15 Temmuz'a kadar açık" gibi başlık; dönem yoksa genel başlık. */
+function donemBasligi(d: PortalVerisi["donem"]): string {
+  if (!d?.acilis || !d.kapanis) return "Başvuru tarihleri henüz açıklanmadı";
+  if (d.acik) return `Yaz stajı başvuruları ${tamTarih(d.kapanis)} tarihine kadar açık`;
+  if (d.acilmadi) return `Yaz stajı başvuruları ${tamTarih(d.acilis)} tarihinde açılacak`;
+  return `${d.yil} yaz stajı başvuruları kapandı`;
+}
+
 export function Portal() {
   const { veri, hata } = usePortal();
+  const d = veri?.donem;
+  const donemIci = veri?.sayilar.donem_ici_basvuru_son_gun;
+  const enAz = veri?.sayilar.teslim_en_az_gun_once;
 
   return (
     <>
       <SayfaBasi baslik="Staj Yönetim Sistemi" ust="Bilgisayar Mühendisliği Bölümü">
         Staj başvurusu, belge teslimi ve komisyon değerlendirmesi tek bir sistem üzerinden yürütülür.
       </SayfaBasi>
-      {hata && <Kutu renk="hata" baslik="Sayfa yüklenemedi">{hata}</Kutu>}
-      {!veri && !hata && <Yukleniyor />}
+      {hata && <Uyari tur="hata" baslik="Sayfa yüklenemedi">{hata}</Uyari>}
+      {!veri && !hata && <Iskelet satir={5} />}
       {veri && (
         <div className="iki-sutun">
-          <div className="genis dikey">
-            <section className="kart" aria-labelledby="portal-donem">
-              <div className="kart-basi">
-                <h2 id="portal-donem">{veri.donem ? `${veri.donem.yil} yaz stajı başvurusu` : "Başvuru dönemi"}</h2>
-                {veri.donem && <Rozet renk={veri.donem.acik ? "tamam" : "sade"}>{veri.donem.acik ? "Başvurular açık" : "Başvurular kapalı"}</Rozet>}
-              </div>
-              {veri.donem?.acilis && veri.donem.kapanis ? (
-                <p className="portal-tarih">{tamTarih(veri.donem.acilis)} – {tamTarih(veri.donem.kapanis)}</p>
-              ) : (
-                <p className="soluk">Başvuru tarihleri henüz açıklanmadı.</p>
+          <div className="genis">
+            <Kart etiket="Başvuru tarihleri" className="portal-giris">
+              <div>{d && <DurumEtiketi renk={d.acik ? "tamam" : "sade"}>{d.acik ? "Başvurular açık" : "Başvurular kapalı"}</DurumEtiketi>}</div>
+              <h2>{donemBasligi(d ?? null)}</h2>
+              {d?.acilis && d.kapanis && (
+                <p>
+                  Yaz stajı başvuru dönemi: <b>{tamTarih(d.acilis)} – {tamTarih(d.kapanis)}</b>.
+                  {d.en_erken_baslangic && <> En erken <b>{tamTarihGun(d.en_erken_baslangic)}</b> günü staja başlayabilirsiniz.</>}
+                </p>
               )}
-              {veri.donem?.en_erken_baslangic && (
-                <p>En erken staj başlangıcı: <b>{tamTarih(veri.donem.en_erken_baslangic)}</b></p>
+              {(donemIci || enAz) && (
+                <p className="soluk">
+                  {donemIci && `Dönem içi stajda başvuru her ayın ${donemIci}. gününe kadardır. `}
+                  {enAz && `Başvurunuzu staj başlangıcından en az ${enAz} gün önce gönderin.`}
+                </p>
               )}
               <div className="dugmeler">
-                <Bag className="dugme" href={ADRESLER.anaSayfa}>Başvuruma git</Bag>
-                <Bag className="ikincil" href={ADRESLER.stajSureci}>Staj sürecini oku</Bag>
+                <DugmeBag href={ADRESLER.anaSayfa} sagSimge="ileri">Başvuru yap</DugmeBag>
+                <DugmeBag tur="ikincil" href={ADRESLER.stajSureci} simge="kitap">Nasıl yapılır</DugmeBag>
               </div>
-            </section>
+            </Kart>
 
-            <section className="kart" aria-labelledby="portal-duyurular">
-              <h2 id="portal-duyurular">Duyurular</h2>
+            <Kart baslik="Duyurular">
               {veri.duyurular.length === 0 ? (
                 <BosDurum baslik="Şu an duyuru yok.">Komisyon yeni bir duyuru yayımladığında burada görünür.</BosDurum>
               ) : (
                 <ul className="duyurular">
-                  {veri.duyurular.map((d) => (
-                    <li key={d.id}>
-                      <article aria-labelledby={`duyuru-${d.id}`}>
-                        <h3 id={`duyuru-${d.id}`}>{d.baslik}</h3>
-                        <p className="soluk kucuk-yazi">
-                          {gunSaat(d.olusturma)}{d.guncelleme && ` · güncellendi ${gunSaat(d.guncelleme)}`}
-                        </p>
-                        <p className="duz-metin">{d.metin}</p>
+                  {veri.duyurular.map((y) => (
+                    <li key={y.id}>
+                      <article aria-labelledby={`duyuru-${y.id}`}>
+                        <p className="soluk kucuk-yazi">{tamTarih(y.olusturma)}{y.guncelleme && ` · güncellendi ${tamTarih(y.guncelleme)}`}</p>
+                        <h3 id={`duyuru-${y.id}`}>{y.baslik}</h3>
+                        <p className="duz-metin">{y.metin}</p>
                       </article>
                     </li>
                   ))}
                 </ul>
               )}
-            </section>
+            </Kart>
           </div>
 
           <div className="dar">
-            <section className="kart" aria-labelledby="portal-formlar">
-              <h2 id="portal-formlar">Boş formlar</h2>
-              <p className="ipucu">Güncel sürümü kullanın; eski sürüm kabul edilmez.</p>
+            <Kart baslik="Güncel formlar" aciklama="Eski sürümle yapılan başvurular kabul edilmez.">
               <ul className="formlar">
                 {veri.formlar.map((f) => (
                   <li key={f.tur}>
-                    <a className="ikincil kucuk" href={f.adres} download aria-label={`${f.tur} formunu indir`}><Simge ad="indir" boyut={16} />{f.tur}</a>
+                    <a className="ikincil kucuk" href={f.adres} download aria-label={`${f.ad} indir`}><Simge ad="indir" boyut={16} />İndir</a>
                     <div>
-                      <div>{f.aciklama}</div>
+                      <div><b>{f.ad}</b></div>
+                      <div className="soluk kucuk-yazi">{f.aciklama}</div>
                       {surum(f) && <div className="soluk kucuk-yazi">{surum(f)}</div>}
                     </div>
                   </li>
                 ))}
               </ul>
-              <p className="ipucu">EK-3'ü sistem doldurur; sicil fişini işyeri komisyona kapalı zarfla gönderir.</p>
-            </section>
+              <p className="ipucu">EK-1 ve EK-2'yi sistemde doldurup indirirsiniz. EK-3'ü indirmeniz gerekmez; sistem sizin için doldurur.</p>
+            </Kart>
 
-            <section className="kart" aria-labelledby="portal-soru">
-              <h2 id="portal-soru">Sorun mu var?</h2>
-              <p>Staj kurallarıyla ilgili sorularınızı soru asistanı cevaplar; cevabın hangi bölümden geldiğini gösterir.</p>
-              <Bag className="ikincil" href={ADRESLER.soruSor}>Soru sor</Bag>
-            </section>
+            <Kart baslik="Aklınıza takılan bir şey mi var?">
+              <p>Staj kurallarıyla ilgili sorunuzu sorun; cevabı kaynağıyla birlikte alın. Komisyonun cevapladığı sorular herkese açıktır.</p>
+              <div><DugmeBag tur="ikincil" href={ADRESLER.soruSor} simge="soru">Soru sor</DugmeBag></div>
+            </Kart>
           </div>
         </div>
       )}
