@@ -1,0 +1,16 @@
+{
+  "name": "Staj Yönetim Sistemi",
+  "short_name": "Staj",
+  "description": "Bilgisayar Mühendisliği staj başvurusu, belgeler ve staj sonu teslimi",
+  "lang": "tr",
+  "start_url": "/basvurum",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#0f766e",
+  "icons": [
+    { "src": "/simge-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/simge-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/simge-maskeli-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

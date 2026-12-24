@@ -1,6 +1,7 @@
 import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { ApiHatasi, ben, cikis, HOCA_ROLLERI, OTURUM_BITTI, type Kullanici } from "./api";
+import { isciyiKaydet } from "./cihaz_bildirimi";
 import { hocaOgesiAcik, MENU } from "./menu";
 import { Cerceve, Kutu, SayfaBasi } from "./ortak";
 import { AnaSayfa } from "./sayfalar/AnaSayfa";
@@ -190,3 +191,6 @@ createRoot(document.getElementById("kok")!).render(
     </TostSaglayici>
   </StrictMode>,
 );
+
+// Telefonda "ana ekrana ekle" için service worker (public/sw.js); bildirim izni Bildirimler sayfasında istenir.
+window.addEventListener("load", () => { void isciyiKaydet(); });
