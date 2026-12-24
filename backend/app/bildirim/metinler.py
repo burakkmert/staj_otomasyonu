@@ -13,6 +13,7 @@ from app.yapilandirma import yapilandirma
 
 MADDE = "•"
 BOLUM_ADI = "Balıkesir Üniversitesi Bilgisayar Mühendisliği Bölümü"
+KISA_BOLUM_ADI = "Balıkesir Üniversitesi Bilgisayar Mühendisliği"      # giriş kodu e-postası
 ISTEMEDIYSENIZ = "Bu isteği siz yapmadıysanız bu e-postayı dikkate almayın."
 EKSIK_BASLIGI = "Başvurunuzda şunlar henüz tamam değil:"
 
@@ -79,12 +80,11 @@ def _sure_metni(sure: timedelta) -> str:
 def giris_kodu(kod: str, gecerlilik: timedelta) -> tuple[str, str]:
     # Sade, elle yazılmış gibi: bağlantı, büyük harfli uyarı ve gereksiz noktalama yok (kimlik avı
     # e-postalarından ayırt edilsin, okulun posta sunucusu iletiyi atmasın diye).
-    return ("Staj Yönetim Sistemi giriş kodunuz",
-            f"Merhaba,\n\n"
-            f"Staj Yönetim Sistemi giriş kodunuz: {kod}\n\n"
-            f"Kod {_sure_metni(gecerlilik)} geçerlidir.\n\n"
-            f"{ISTEMEDIYSENIZ}\n\n"
-            f"{BOLUM_ADI}")
+    return ("Staj sistemi giriş kodunuz",
+            f"Giriş kodunuz: {kod}\n\n"
+            f"Kod {_sure_metni(gecerlilik)} geçerlidir ve bir kez kullanılır. Bu kodu siz istemediyseniz "
+            f"bu e-postayı dikkate almayın.\n\n"
+            f"{KISA_BOLUM_ADI}")
 
 
 # --- değersiz sorun yazıları ---------------------------------------------------------

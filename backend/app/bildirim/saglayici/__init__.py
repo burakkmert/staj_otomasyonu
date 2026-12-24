@@ -30,7 +30,7 @@ def eposta_gondericisi(ayar: Yapilandirma | None = None) -> Gonderici:
             log.warning(ayar.gonderen_uyarisi)
         return SmtpGonderici(ayar.smtp_sunucu.strip(), ayar.smtp_port, ayar.gonderen, ayar.smtp_kullanici,
                              ayar.smtp_sifre.get_secret_value(), ayar.smtp_tls, ssl=ayar.smtp_ssl,
-                             yanit_adresi=ayar.yanit_adresi)
+                             yanit_adresi=ayar.yanit_adresi, html_ekle=ayar.eposta_html)
     raise ValueError(f"Bilinmeyen e-posta sağlayıcısı: {ayar.bildirim_eposta} (gunluk, smtp ya da sahte olmalı)")
 
 

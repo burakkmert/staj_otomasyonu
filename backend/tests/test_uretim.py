@@ -249,7 +249,8 @@ def smtp_kaydi(monkeypatch):
 def _gmail_ayari(**degisen) -> Yapilandirma:
     ayar = dict(jwt_gizli_anahtar="x", bildirim_eposta="smtp", smtp_sunucu="smtp.gmail.com", smtp_port=587,
                 smtp_tls=True, smtp_kullanici="hesap@gmail.com", smtp_sifre="uygulama-sifresi",
-                komisyon_eposta="ceng@balikesir.edu.tr", bildirim_gonderen="", _env_file=None)
+                komisyon_eposta="ceng@balikesir.edu.tr", bildirim_gonderen="", eposta_html=False,
+                _env_file=None)
     ayar.update(degisen)
     return Yapilandirma(**ayar)
 
@@ -265,7 +266,7 @@ def test_smtp_iletisi_basliklari_ve_yapisi(smtp_kaydi):
     from email import message_from_bytes, policy
     from email.utils import parseaddr, parsedate_to_datetime
 
-    eposta_gondericisi(_gmail_ayari()).gonder(Mesaj("a@ogr.balikesir.edu.tr", "Staj Yönetim Sistemi giriş kodunuz",
+    eposta_gondericisi(_gmail_ayari(eposta_html=True)).gonder(Mesaj("a@ogr.balikesir.edu.tr", "Staj sistemi giriş kodunuz",
                                                     "Merhaba,\n\nKod: 123456\n\nBalıkesir Üniversitesi"))
     ileti = smtp_kaydi[0]
     for baslik in ("From", "To", "Reply-To", "Subject", "Date", "Message-ID", "MIME-Version", "Content-Type"):
@@ -277,7 +278,7 @@ def test_smtp_iletisi_basliklari_ve_yapisi(smtp_kaydi):
     assert parsedate_to_datetime(str(ileti["Date"])).utcoffset() is not None
     assert str(ileti["Message-ID"]).endswith("@gmail.com>")
     assert ileti["MIME-Version"] == "1.0"
-    # multipart/alternative: önce düz metin, sonra aynı içeriğin HTML'i; UTF-8, quoted-printable
+    # EPOSTA_HTML=1 → multipart/alternative: önce düz metin, sonra aynı içeriğin HTML'i; UTF-8, quoted-printable
     assert ileti.get_content_type() == "multipart/alternative"
     duz, htm = list(ileti.iter_parts())
     assert duz.get_content_type() == "text/plain" and htm.get_content_type() == "text/html"
@@ -311,22 +312,51 @@ def test_gonderen_adresi_yoksa_gonderilmez(smtp_kaydi):
     assert smtp_kaydi == []
 
 
-def test_giris_kodu_ve_deneme_metni_sade():
+def test_eposta_html_varsayilan_kapali_yalniz_duz_metin(smtp_kaydi, monkeypatch):
+    monkeypatch.delenv("EPOSTA_HTML", raising=False)
+    assert Yapilandirma(jwt_gizli_anahtar="x", _env_file=None).eposta_html is False    # varsayılan 0
+    ayar = _gmail_ayari()
+    eposta_gondericisi(ayar).gonder(Mesaj("a@ogr.balikesir.edu.tr", "Konu", "Giriş kodunuz: 123456"))
+    ileti = smtp_kaydi[0]
+    assert not ileti.is_multipart()
+    assert ileti.get_content_type() == "text/plain" and ileti.get_content_charset() == "utf-8"
+    assert ileti["Content-Transfer-Encoding"] == "quoted-printable"
+    assert ileti["MIME-Version"] == "1.0" and ileti["Date"] and ileti["Message-ID"]
+    assert "text/html" not in ileti.as_string()
+    assert ileti.get_content().strip() == "Giriş kodunuz: 123456"
+
+
+def test_eposta_html_ortam_degiskeniyle(monkeypatch):
+    monkeypatch.setenv("EPOSTA_HTML", "1")
+    assert Yapilandirma(jwt_gizli_anahtar="x", _env_file=None).eposta_html is True
+    monkeypatch.setenv("EPOSTA_HTML", "0")
+    assert Yapilandirma(jwt_gizli_anahtar="x", _env_file=None).eposta_html is False
+
+
+def test_giris_kodu_metni():
     from datetime import timedelta
 
     from app.bildirim import metinler
 
-    for konu, metin in (metinler.giris_kodu("482913", timedelta(minutes=10)), metinler.deneme_epostasi(None)):
-        assert konu.startswith("Staj Yönetim Sistemi ")
-        assert metin.startswith("Merhaba,")
-        assert "Bu isteği siz yapmadıysanız bu e-postayı dikkate almayın." in metin
-        assert metin.endswith("Balıkesir Üniversitesi Bilgisayar Mühendisliği Bölümü")
-        assert "http" not in metin and "!" not in metin and "..." not in metin
-        # büyük harfle yazılmış uyarı yok
-        assert not any(k.isupper() and len(k) > 3 for k in metin.replace(":", " ").split())
-    konu, metin = metinler.giris_kodu("482913", timedelta(minutes=10))
-    assert konu == "Staj Yönetim Sistemi giriş kodunuz"
-    assert "482913" in metin and "10 dakika" in metin
+    konu, metin = metinler.giris_kodu("123456", timedelta(minutes=10))
+    assert konu == "Staj sistemi giriş kodunuz"
+    assert metin == ("Giriş kodunuz: 123456\n\n"
+                     "Kod 10 dakika geçerlidir ve bir kez kullanılır. Bu kodu siz istemediyseniz bu e-postayı "
+                     "dikkate almayın.\n\n"
+                     "Balıkesir Üniversitesi Bilgisayar Mühendisliği")
+    assert "http" not in metin and "!" not in metin
+
+
+def test_deneme_metni_sade():
+    from app.bildirim import metinler
+
+    konu, metin = metinler.deneme_epostasi(None)
+    assert konu == "Staj Yönetim Sistemi deneme e-postası"
+    assert metin.startswith("Merhaba,")
+    assert "Bu isteği siz yapmadıysanız bu e-postayı dikkate almayın." in metin
+    assert metin.endswith("Balıkesir Üniversitesi Bilgisayar Mühendisliği Bölümü")
+    assert "http" not in metin and "!" not in metin and "..." not in metin
+    assert not any(k.isupper() and len(k) > 3 for k in metin.replace(":", " ").split())
 
 
 def test_eposta_deneme_goster_basliklari_yazar(smtp_kaydi, monkeypatch):
@@ -337,9 +367,10 @@ def test_eposta_deneme_goster_basliklari_yazar(smtp_kaydi, monkeypatch):
     monkeypatch.setattr(eposta_deneme, "eposta_yontemi", lambda: "SMTP")
     basarili, cikti = eposta_deneme.gonder("a@ogr.balikesir.edu.tr", goster=True)
     assert basarili
-    for baslik in ("From:", "Reply-To:", "Date:", "Message-ID:", "MIME-Version:", "multipart/alternative",
-                   "text/plain", "text/html", "Content-Transfer-Encoding: quoted-printable"):
+    for baslik in ("From:", "Reply-To:", "Date:", "Message-ID:", "MIME-Version:",
+                   'text/plain; charset="utf-8"', "Content-Transfer-Encoding: quoted-printable"):
         assert baslik in cikti, baslik
+    assert "text/html" not in cikti                 # EPOSTA_HTML varsayılanı 0
     assert "uygulama-sifresi" not in cikti
     basarili, cikti = eposta_deneme.gonder("a@ogr.balikesir.edu.tr")
     assert "Message-ID" not in cikti

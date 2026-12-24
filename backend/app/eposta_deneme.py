@@ -51,7 +51,7 @@ def gonder(adres: str, goster: bool = False, yanitsiz: bool = False) -> tuple[bo
         if isinstance(gonderici, SmtpGonderici) and gonderici.son_ileti is not None:
             ileti = gonderici.son_ileti
         else:   # SMTP seçili değil: SMTP seçilseydi gidecek iletinin başlıkları
-            ileti = ileti_olustur(ayar.gonderen, mesaj, yanit_adresi)
+            ileti = ileti_olustur(ayar.gonderen, mesaj, yanit_adresi, ayar.eposta_html)
         ek.append("Başlıklar:\n" + basliklari_yaz(ileti))
     return basarili, "\n".join([sonuc, *ek])
 

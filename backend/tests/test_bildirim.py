@@ -28,7 +28,7 @@ from tests.test_hoca import baskan, gonderilmis, uye
 from tests.test_panel import kaydet, onizle
 from tests.test_telegram import telegram_bagla
 
-GIRIS_KONUSU = "Staj Yönetim Sistemi giriş kodunuz"
+GIRIS_KONUSU = "Staj sistemi giriş kodunuz"
 SOHBET = 7000000004        # uydurma Telegram sohbet numarası (32 bite sığmaz)
 
 

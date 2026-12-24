@@ -89,6 +89,9 @@ class Yapilandirma(BaseSettings):
     komisyon_eposta: str = "ceng@balikesir.edu.tr"
     # 0 olursa hiçbir e-postaya Reply-To (komisyon adresi) eklenmez
     komisyon_yanit_adresi_kullan: bool = True
+    # 0 (varsayılan): e-postalar yalnızca düz metin (text/plain, utf-8); 1: aynı içeriğin sade HTML hâli de
+    # eklenir (multipart/alternative)
+    eposta_html: bool = False
     site_adresi: str = "http://localhost:5173"
     # Teknik değerler (19 Aralık 2026, kullanıcı): öğrenci "Çıkış yap"a basmazsa son işleminden
     # 30 dakika sonra "eksikle çıktı" sayılır. Zamanlayıcı kaç dakikada bir bakar; gönderilemeyen

@@ -203,7 +203,7 @@ export async function postalar(request: APIRequestContext, alici: string): Promi
   const liste = await (await request.get(`${POSTA_KUTUSU}/api/v1/messages?limit=200`)).json();
   const sonuc: Posta[] = [];
   for (const m of [...liste.messages].reverse()) {
-    if (m.Subject === "Staj Yönetim Sistemi giriş kodunuz" || m.To[0]?.Address !== alici) continue;
+    if (m.Subject === "Staj sistemi giriş kodunuz" || m.To[0]?.Address !== alici) continue;
     const ayrinti = await (await request.get(`${POSTA_KUTUSU}/api/v1/message/${m.ID}`)).json();
     sonuc.push({ alici, konu: m.Subject, metin: ayrinti.Text });
   }
