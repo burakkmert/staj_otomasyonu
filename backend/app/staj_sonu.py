@@ -3,13 +3,20 @@
 Akış:
 1. Bitiş günü geçince Onaylandı, Büroda ve Stajda olan başvuru "Belgeler bekleniyor" olur.
 2. Öğrenci bitiş gününden itibaren defteri (PDF), vlog bağlantısını ve EK-2 verdiyse banka dekontunu
-   yükler; son teslim geçse de yükleyebilir. Sicil fişi zarfını elden verir: başkan "zarf teslim
+   yükler; son teslim geçse de yükleyebilir. Sicil fişi zarfını elden verir: komisyon (başkan ya da üye) "zarf teslim
    alındı" der ve fişi sisteme yükler. Öğrenci sicil fişini, içeriğini ve 34-37 sonuçlarını görmez.
-3. Defter ve sicil fişi arka planda okunur, 34-43 numaralı kontroller çalışır. İstenenlerin hepsi
-   gelip öğrencinin düzelteceği sorun kalmayınca başvuru "Değerlendirmede" olur.
+3. Defter ve sicil fişi arka planda okunur, 34-43 numaralı kontroller çalışır. Defterin sayfa
+   sayısını kod sayar (her staj günü için en az bir sayfa); imza ve kaşeye yalnızca ilk, son ve
+   rastgele 3 sayfada bakılır (app.okuma.defter). İstenenlerin hepsi gelip öğrencinin düzelteceği
+   sorun kalmayınca başvuru "Değerlendirmede" olur.
+4. Komisyon defterde düzeltme isteyebilir: başvuru "Belgeler bekleniyor"a döner, öğrenci yeni
+   defteri yükleyince istek kapanır.
+5. Komisyon stajı değerlendirip kapatır: başarılı (kabul edilen iş günüyle) ya da başarısız. Başvuru
+   "Tamamlandı" olur; başarılı stajı danışman görür ve "OBS'ye işlendi" işaretler. Sicil fişindeki
+   notların ortalaması (A=4 ... D=1) ve paneldeki geçme sınırı yalnızca öneridir; kararı komisyon verir.
 
 Panelde kapalı olan şart istenmez, maddesi çalışmaz. Dekont okunmaz, hoca bakar. Vlog bağlantısını
-sunucu açmaz. Kabul ve ret bu modülde değildir; hocanın işidir.
+sunucu açmaz.
 """
 
 import re
@@ -138,7 +145,7 @@ class StajSonu:
     # "Teslim edilmiş": hatırlatmada artık sayılmaz. Okunmayı bekleyen defter teslim edilmiştir.
     @property
     def defter_teslim(self) -> bool:
-        return DEFTER in self.belgeler and not self._engel(38, 39)
+        return DEFTER in self.belgeler and not self._engel(38, 39) and self.basvuru.defter_duzeltme is None
 
     @property
     def vlog_teslim(self) -> bool:
@@ -170,6 +177,8 @@ class StajSonu:
         i, satirlar = self.istenen, []
         if i.defter and DEFTER not in self.belgeler:
             satirlar.append("Staj defteri yüklenmedi.")
+        elif i.defter and self.basvuru.defter_duzeltme is not None:
+            satirlar.append(f"Komisyon defterde düzeltme istedi: {self.basvuru.defter_duzeltme}")
         if i.vlog and not self.basvuru.vlog_baglantisi:
             satirlar.append("Vlog bağlantısı yazılmadı.")
         if i.sicil and not self.sicil_teslim:
@@ -210,6 +219,9 @@ def hesapla(db: Session, basvuru: Basvuru, bugun: date | None = None) -> StajSon
 @dataclass
 class _Baglam:
     sartla_duran: frozenset[int]
+    # Kontrolcu "sistemde doldurulan form" ayrımı için EK-1/EK-2'ye bakar; staj sonunda yoktur
+    ek1: None = None
+    ek2: None = None
 
 
 OGRENCI_ITIRAZI = " Öğrenci defterinde doğru olduğunu, yanlış okunduğunu söylüyor."
@@ -338,32 +350,22 @@ class StajSonuKontrolcu(Kontrolcu):
         except TakvimEksikHatasi as e:
             self._hocaya(38, str(e))
             return
+        # Sayfaları kod sayar (model okumaz); "yanlış okunmuş" denemez. Günlerin tarihleri tek tek
+        # eşleştirilmez: model yalnızca örnek sayfalara bakar, gerisini komisyon defteri açıp görür.
+        self._calisti(38)
         adet, ref = self.defter.sayfa_sayisi or 0, self._ref(DEFTER, "madde_38")
-        if adet < len(gunler):          # sayfayı kod sayar; "yanlış okunmuş" denemez
+        if adet < len(gunler):
             self._sorun(38, f"Staj defterinde {adet} sayfa var; {len(gunler)} staj gününün her biri için en az "
                             "bir sayfa olmalı.", ref, duzeltilebilir=False)
-            return
-        sayfalar = self._sayfalar(38)
-        if sayfalar is None:
-            return
-        tarihler = {s["sayfa"]: sayfa_tarihi(s["tarih"]) if s["tarih_emin"] == "evet" else None
-                    for s in sayfalar if s["tur"] == "gunluk"}
-        bulunan = set(tarihler.values())
-        eksik = [_gun(g) for g in gunler if g not in bulunan]
-        if not eksik:
-            return
-        tarihsiz = [str(n) for n, t in tarihler.items() if t is None]
-        if tarihsiz or not tarihler:
-            ek = f" Tarihi okunamayan sayfalar: {_birkac(tarihsiz, 20)}." if tarihsiz else ""
-            self._hocaya(38, f"Defterde şu günlerin sayfası bulunamadı: {_birkac(eksik)}.{ek}", ref)
-        else:
-            self._defter_sorunu(38, f"Staj defterinde şu günlerin sayfası yok: {_birkac(eksik)}.")
 
     def k39_imza_kase(self) -> None:
         sayfalar = self._sayfalar(39)
         if sayfalar is None:
             return
         eksik, belirsiz, diger = [], [], []
+        bakilan = ", ".join(str(s["sayfa"]) for s in sayfalar)
+        self._hocaya(39, f"İmza ve kaşeye bakılan sayfalar: {bakilan} (ilk, son ve rastgele seçilenler). "
+                         "Diğer sayfalara defteri açıp bakın.", rutin=True)
         for s in sayfalar:
             if s["imza"] == "var" and s["kase"] == "var":
                 continue
@@ -544,6 +546,10 @@ def belge_ekle(db: Session, basvuru: Basvuru, kullanici: Kullanici, tur: str, ic
     db.add(belge)
     db.flush()
     db.refresh(basvuru, ["belgeler"])
+    if tur == DEFTER and basvuru.defter_duzeltme is not None:
+        bi.islem_yaz(db, "defter_duzeltme_kapandi", kullanici_id=kullanici.id, basvuru_id=basvuru.id,
+                     belge_id=belge.id, eski=basvuru.defter_duzeltme, neden="Öğrenci yeni defteri yükledi.")
+        basvuru.defter_duzeltme = basvuru.defter_duzeltme_zamani = None
     bi.islem_yaz(db, "belge_yuklendi", kullanici_id=kullanici.id, basvuru_id=basvuru.id, belge_id=belge.id,
                  yeni=tur, ayrinti={"boyut": len(icerik), "tur": mime, "sayfa": sayfa})
     yeniden_kontrol(db, basvuru, kullanici.id, f"{ADLAR[tur]} yüklendi.")
@@ -585,7 +591,7 @@ def defter_itirazi(db: Session, basvuru: Basvuru, ogrenci: Kullanici, madde: int
                     else "Öğrenci \"yanlış okunmuş\" işaretini geri aldı.")
 
 
-# --- başkanın işlemleri ---------------------------------------------------------------------
+# --- komisyonun işlemleri -------------------------------------------------------------------
 
 
 def _sicil_acik(db: Session, basvuru: Basvuru) -> None:
@@ -595,7 +601,7 @@ def _sicil_acik(db: Session, basvuru: Basvuru) -> None:
         raise IsKuraliHatasi(409, "Bu dönemde sicil fişi istenmiyor.")
 
 
-def zarf_isaretle(db: Session, basvuru: Basvuru, baskan: Kullanici, gun: date | None) -> None:
+def zarf_isaretle(db: Session, basvuru: Basvuru, kullanici: Kullanici, gun: date | None) -> None:
     """Zarfın teslim alındığı gün. None: yanlış işareti geri alır (fiş yüklenmediyse)."""
     _sicil_acik(db, basvuru)
     if gun is None and SICIL in bi.gecerli_belgeler(basvuru):
@@ -604,10 +610,92 @@ def zarf_isaretle(db: Session, basvuru: Basvuru, baskan: Kullanici, gun: date | 
         raise IsKuraliHatasi(422, "Teslim günü staj başlangıcından önce ya da bugünden sonra olamaz.")
     if gun == basvuru.zarf_teslim:
         return
-    bi.islem_yaz(db, "zarf_teslim", kullanici_id=baskan.id, basvuru_id=basvuru.id,
+    bi.islem_yaz(db, "zarf_teslim", kullanici_id=kullanici.id, basvuru_id=basvuru.id,
                  eski=basvuru.zarf_teslim, yeni=gun)
     basvuru.zarf_teslim = gun
-    yeniden_kontrol(db, basvuru, baskan.id, "Sicil fişi zarfı teslim alındı." if gun else "Zarf işareti kaldırıldı.")
+    yeniden_kontrol(db, basvuru, kullanici.id, "Sicil fişi zarfı teslim alındı." if gun else "Zarf işareti kaldırıldı.")
+
+
+def defter_duzeltme_iste(db: Session, basvuru: Basvuru, kullanici: Kullanici, gerekce: str) -> None:
+    """Komisyon defterde düzeltme ister; başvuru "Belgeler bekleniyor"a döner, öğrenci yeniden yükler."""
+    durum = BasvuruDurumu(basvuru.durum)
+    if durum not in (BasvuruDurumu.belgeler_bekleniyor, BasvuruDurumu.degerlendirmede):
+        raise IsKuraliHatasi(409, "Defterde düzeltme, staj sonu belgeleri beklenirken ya da değerlendirmedeyken istenir.")
+    if DEFTER not in bi.gecerli_belgeler(basvuru):
+        raise IsKuraliHatasi(409, "Öğrenci henüz defter yüklemedi.")
+    gerekce = (gerekce or "").strip()
+    if not gerekce:
+        raise IsKuraliHatasi(422, "Neyin düzeltileceğini yazın; öğrenci bunu görecek.")
+    bi.islem_yaz(db, "defter_duzeltme_istendi", kullanici_id=kullanici.id, basvuru_id=basvuru.id,
+                 eski=basvuru.defter_duzeltme, yeni=gerekce[:500])
+    basvuru.defter_duzeltme, basvuru.defter_duzeltme_zamani = gerekce, saat.simdi()
+    if durum == BasvuruDurumu.degerlendirmede:
+        bi.durum_degistir(db, basvuru, BasvuruDurumu.belgeler_bekleniyor, kullanici.id,
+                          f"Komisyon defterde düzeltme istedi: {gerekce}")
+    yeniden_kontrol(db, basvuru, kullanici.id, "Komisyon defterde düzeltme istedi.")
+
+
+SONUCLAR = ("basarili", "basarisiz")
+NOT_PUANI = {"A": 4, "B": 3, "C": 2, "D": 1}
+VARSAYILAN_GECME_ORTALAMASI = 2
+
+
+def gecme_ortalamasi(db: Session, donem_id: int) -> float:
+    try:
+        return float(ayarlar.deger(db, donem_id, "sicil_gecme_ortalama"))
+    except (ayarlar.AyarBulunamadi, TypeError, ValueError):
+        return float(VARSAYILAN_GECME_ORTALAMASI)
+
+
+def sicil_puani(db: Session, basvuru: Basvuru) -> dict | None:
+    """Sicil fişindeki beş notun ortalaması (A=4, B=3, C=2, D=1). Not eksikse ortalama hesaplanmaz.
+    Yalnızca komisyona gösterilir; geçme sınırı paneldendir, karar komisyonundur."""
+    belge = bi.gecerli_belgeler(basvuru).get(SICIL)
+    if belge is None or belge.okuma is None:
+        return None
+    gb = gecerli_belge(belge, bi.belge_esigi(db, basvuru))
+    notlar = {a: (gb.deger(a) or "").strip().upper() for a in SICIL_NOTLARI}
+    puanlar = [NOT_PUANI.get(n) for n in notlar.values()]
+    sinir = gecme_ortalamasi(db, basvuru.donem_id)
+    if None in puanlar:
+        return {"notlar": notlar, "ortalama": None, "sinir": sinir, "geciyor": None}
+    ortalama = round(sum(puanlar) / len(puanlar), 2)
+    return {"notlar": notlar, "ortalama": ortalama, "sinir": sinir, "geciyor": ortalama >= sinir}
+
+
+def staj_sonucu_ver(db: Session, basvuru: Basvuru, kullanici: Kullanici, sonuc: str,
+                    kabul_gun: int | None, notu: str | None) -> None:
+    """Komisyon stajı kapatır. Başarılıda kabul edilen iş günü, başarısızda gerekçe zorunludur."""
+    if basvuru.durum != BasvuruDurumu.degerlendirmede.value:
+        raise IsKuraliHatasi(409, "Staj, belgeleri tamamlanıp \"Değerlendirmede\" olunca kapatılır.")
+    if sonuc not in SONUCLAR:
+        raise IsKuraliHatasi(422, "Sonuç basarili ya da basarisiz olmalı.")
+    notu = (notu or "").strip() or None
+    if sonuc == "basarili":
+        if not kabul_gun or kabul_gun < 1:
+            raise IsKuraliHatasi(422, "Kabul edilen iş günü sayısını yazın.")
+        try:
+            en_cok = len(staj_gunleri(db, basvuru))
+        except TakvimEksikHatasi:
+            en_cok = None
+        if en_cok is not None and kabul_gun > en_cok:
+            raise IsKuraliHatasi(422, f"Kabul edilen gün, stajın {en_cok} iş gününden fazla olamaz.")
+    else:
+        kabul_gun = None
+        if not notu:
+            raise IsKuraliHatasi(422, "Başarısız sayarken gerekçe yazmalısınız; öğrenci bunu görecek.")
+    basvuru.staj_sonucu, basvuru.kabul_gun, basvuru.sonuc_notu = sonuc, kabul_gun, notu
+    basvuru.sonuc_zamani, basvuru.sonuc_veren_id = saat.simdi(), kullanici.id
+    metin = (f"Staj başarılı; {kabul_gun} iş günü kabul edildi." if sonuc == "basarili"
+             else "Staj başarısız sayıldı.")
+    bi.durum_degistir(db, basvuru, BasvuruDurumu.tamamlandi, kullanici.id, metin + (f" Not: {notu}" if notu else ""))
+
+
+def sonuc_bilgisi(basvuru: Basvuru) -> dict | None:
+    if basvuru.staj_sonucu is None:
+        return None
+    return {"sonuc": basvuru.staj_sonucu, "kabul_gun": basvuru.kabul_gun, "notu": basvuru.sonuc_notu,
+            "zaman": basvuru.sonuc_zamani}
 
 
 def sicil_yuklenebilir_mi(db: Session, basvuru: Basvuru) -> None:
@@ -641,6 +729,8 @@ def bilgi(db: Session, basvuru: Basvuru) -> dict | None:
         "yuklenebilir": durum in YUKLEME_DURUMLARI and saat.bugun() >= basvuru.bitis,
         "son_teslim": s.son_teslim,
         "gecikti": s.son_teslim is not None and saat.bugun() > s.son_teslim,
+        "kalan_gun": None if s.son_teslim is None else (s.son_teslim - saat.bugun()).days,
+        "bugun": saat.bugun(),
         "staj_gunu": gun_sayisi,
         "defter": {"istenir": i.defter, "belge": _belge(defter), "teslim": s.defter_teslim,
                    "itirazlar": sorted(int(k.removeprefix("madde_")) for k in duzeltmeler),
@@ -649,11 +739,14 @@ def bilgi(db: Session, basvuru: Basvuru) -> dict | None:
                  "en_az_dakika": ayarlar.deger(db, basvuru.donem_id, "vlog_en_az_dakika")},
         "dekont": {"istenir": i.dekont, "belge": _belge(s.belgeler.get(DEKONT)), "teslim": s.dekont_teslim},
         "sicil": {"istenir": i.sicil, "zarf_teslim": basvuru.zarf_teslim},
+        "duzeltme": None if basvuru.defter_duzeltme is None else {
+            "gerekce": basvuru.defter_duzeltme, "zaman": basvuru.defter_duzeltme_zamani},
+        "sonuc": sonuc_bilgisi(basvuru),
     }
 
 
 def sicil_bilgisi(db: Session, basvuru: Basvuru) -> dict:
-    """Sicil fişinin belgesi ve okunanları; yalnızca komisyon başkanına gönderilir."""
+    """Sicil fişinin belgesi ve okunanları; yalnızca komisyona (başkan ve üye) gönderilir."""
     belge = bi.gecerli_belgeler(basvuru).get(SICIL)
     gb = gecerli_belge(belge, bi.belge_esigi(db, basvuru)) if belge else None
     return {
@@ -665,4 +758,5 @@ def sicil_bilgisi(db: Session, basvuru: Basvuru) -> dict:
         if gb else [],
         "isaretler": [{"alan": i.anahtar, "etiket": etiket(i.anahtar), "deger": i.deger}
                       for i in gb.isaretler.values()] if gb else [],
+        "puan": sicil_puani(db, basvuru),
     }

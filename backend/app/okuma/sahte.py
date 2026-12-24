@@ -297,8 +297,11 @@ class SahteOkuyucu:
 
     def defter_oku(self, belge: Belge) -> OkumaSonucu:
         self.okunanlar.append(belge)
-        veri = {"sayfalar": self._defterci(belge)}
-        sorunlar = defter.cevabi_dogrula(veri, defter.sayfa_sayisi(belge.icerik) or 0)
+        # Gerçek okuyucu gibi yalnızca ilk, son ve rastgele seçilen sayfalara "bakar"
+        toplam = defter.sayfa_sayisi(belge.icerik) or 0
+        secilen = defter.ornek_sayfalar(toplam, hashlib.sha256(belge.icerik).hexdigest())
+        veri = {"sayfalar": [s for s in self._defterci(belge) if s["sayfa"] in secilen], "toplam": toplam}
+        sorunlar = defter.cevabi_dogrula(veri, secilen)
         if sorunlar:
             raise OkumaHatasi("Sahte cevap şemaya uymuyor: " + "; ".join(sorunlar[:5]))
         return OkumaSonucu(veri=veri, saglayici=self.saglayici, model=self.model)

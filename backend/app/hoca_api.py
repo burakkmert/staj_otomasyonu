@@ -24,7 +24,9 @@ from sqlalchemy.orm import Session
 from app import ayarlar, basvuru_islemleri as bi, belge_dosyasi, denetim_raporu, okuma_isi, saat, staj_sonu, talepler
 from app.basvuru_api import basvuru_detay, dosya_oku, gizli_ek3
 from app.bildirim.gonderim import KANAL_ADLARI
-from app.bildirim.kurallar import hocaya_dustu_mu, karar_bildirimi
+from app.bildirim.kurallar import (
+    defter_duzeltme_bildirimi, hocaya_dustu_mu, karar_bildirimi, staj_sonucu_bildirimi,
+)
 from app.bildirim.zamanlayici import hemen_gonder
 from app.giris import rol_gerekli
 from app.kontroller import etiket
@@ -41,7 +43,7 @@ from app.modeller import (
     Rol,
     Talep,
 )
-from app.tarih import sgk_son_gun
+from app.tarih import TakvimEksikHatasi, sgk_son_gun
 from app.veritabani import db_oturumu
 
 router = APIRouter(prefix="/api/hoca")
@@ -82,6 +84,8 @@ def komisyon_mu(kullanici: Kullanici) -> bool:
 
 def gorebilir_mi(kullanici: Kullanici, basvuru: Basvuru) -> bool:
     durumlar = GORUNEN_DURUMLAR.get(kullanici.rol)
+    if kullanici.rol == Rol.danisman and basvuru.staj_sonucu != "basarili":
+        return False            # danışman yalnızca başarıyla kapanan stajı görür (OBS'ye işler)
     return durumlar is None or BasvuruDurumu(basvuru.durum) in durumlar
 
 KARARLAR = {
@@ -152,6 +156,8 @@ def _liste_satiri(db: Session, basvuru: Basvuru, komisyon: bool) -> dict:
         "gonderim_zamani": basvuru.gonderim_zamani,
         "incelemede": basvuru.incelemeye_alinma is not None,
         "obs_islendi": basvuru.obs_islendi,
+        "staj_sonucu": basvuru.staj_sonucu,
+        "kabul_gun": basvuru.kabul_gun,
         "isaretli": bool(dikkat),
         "dikkat": dikkat,
         "rutin": rutin,
@@ -201,7 +207,8 @@ def _gecmis(db: Session, basvuru: Basvuru) -> list[dict]:
     kayitlar = db.execute(
         select(IslemKaydi, Kullanici).outerjoin(Kullanici, Kullanici.id == IslemKaydi.kullanici_id)
         .where(IslemKaydi.basvuru_id == basvuru.id, IslemKaydi.islem.in_(("durum", "gec_istisna", "incelemeye_alindi", "geri_cekildi", "talep",
-                                                                      "talep_karari", "obs_islendi")))
+                                                                      "talep_karari", "obs_islendi",
+                                                                      "defter_duzeltme_istendi", "zarf_teslim")))
         .order_by(IslemKaydi.zaman, IslemKaydi.id)
     ).all()
     return [{
@@ -248,6 +255,12 @@ def basvuru_incele(basvuru_id: int, kullanici: Kullanici = Depends(HOCA),
         "obs_isaretlenebilir": (kullanici.rol == Rol.danisman and basvuru.durum == BasvuruDurumu.tamamlandi.value
                                 and basvuru.obs_islendi is None),
         "obs": _obs_bilgisi(db, basvuru),
+        "staj_sonucu": staj_sonu.sonuc_bilgisi(basvuru),
+        "sonuc_verilebilir": komisyon and basvuru.durum == BasvuruDurumu.degerlendirmede.value,
+        "defter_duzeltme_istenebilir": (komisyon and basvuru.durum in (
+            BasvuruDurumu.belgeler_bekleniyor.value, BasvuruDurumu.degerlendirmede.value)
+            and staj_sonu.DEFTER in bi.gecerli_belgeler(basvuru)),
+        "staj_gunu": _staj_gunu(db, basvuru),
         "sgk_son_gun": sgk_son_gun(basvuru.baslangic),
         "gec_istisna": _istisna_bilgisi(db, basvuru),
         "istisna_taninabilir": baskan and detay["gec_basvuru"] and basvuru.gec_istisna_zamani is None,
@@ -260,6 +273,7 @@ BILDIRIM_TURLERI = {
     "karar_onay": "Karar: onay", "karar_duzeltme": "Karar: düzeltme", "karar_ret": "Karar: ret",
     "hatirlatma_onay": "Onay gelmedi hatırlatması", "hatirlatma_dilekce": "Dilekçe hatırlatması",
     "hatirlatma_sgk": "SGK hatırlatması", "hatirlatma_teslim": "Teslim hatırlatması",
+    "defter_duzeltme": "Defterde düzeltme", "staj_basarili": "Staj başarılı", "staj_basarisiz": "Staj başarısız",
 }
 BILDIRIM_DURUMLARI = {"bekliyor": "Gönderilecek", "gonderildi": "Gönderildi", "hata": "Gönderilemedi"}
 
@@ -351,6 +365,55 @@ async def sicil_fisi(basvuru_id: int, dosya: UploadFile = File(...), kullanici: 
     db.commit()
     okuma_isi.hemen_calistir()
     return basvuru_incele(basvuru_id, kullanici, db)
+
+
+class DefterDuzeltmeIstegi(BaseModel):
+    gerekce: str = Field(max_length=2000)
+
+
+@router.post("/basvurular/{basvuru_id}/defter-duzeltme")
+def defter_duzeltme(basvuru_id: int, istek: DefterDuzeltmeIstegi, kullanici: Kullanici = Depends(KOMISYON),
+                    db: Session = Depends(db_oturumu)) -> dict:
+    """Komisyon defterde düzeltme ister; öğrenciye bildirim gider, yeni defteri yükler."""
+    basvuru = _hoca_basvurusu(db, basvuru_id)
+    try:
+        staj_sonu.defter_duzeltme_iste(db, basvuru, kullanici, istek.gerekce)
+    except bi.IsKuraliHatasi as e:
+        db.rollback()
+        raise HTTPException(e.durum_kodu, str(e))
+    defter_duzeltme_bildirimi(db, basvuru)
+    db.commit()
+    hemen_gonder()
+    return basvuru_incele(basvuru_id, kullanici, db)
+
+
+class StajSonucuIstegi(BaseModel):
+    sonuc: str
+    kabul_gun: int | None = None
+    not_: str | None = Field(default=None, max_length=2000, alias="not")
+
+
+@router.post("/basvurular/{basvuru_id}/staj-sonucu")
+def staj_sonucu(basvuru_id: int, istek: StajSonucuIstegi, kullanici: Kullanici = Depends(KOMISYON),
+                db: Session = Depends(db_oturumu)) -> dict:
+    """Komisyon stajı değerlendirip kapatır: başarılı (kabul edilen iş günüyle) ya da başarısız."""
+    basvuru = _hoca_basvurusu(db, basvuru_id)
+    try:
+        staj_sonu.staj_sonucu_ver(db, basvuru, kullanici, istek.sonuc, istek.kabul_gun, istek.not_)
+    except bi.IsKuraliHatasi as e:
+        db.rollback()
+        raise HTTPException(e.durum_kodu, str(e))
+    staj_sonucu_bildirimi(db, basvuru)
+    db.commit()
+    hemen_gonder()
+    return basvuru_incele(basvuru_id, kullanici, db)
+
+
+def _staj_gunu(db: Session, basvuru: Basvuru) -> int | None:
+    try:
+        return len(staj_sonu.staj_gunleri(db, basvuru))
+    except TakvimEksikHatasi:
+        return None
 
 
 # --- geç başvuru istisnası --------------------------------------------------------------

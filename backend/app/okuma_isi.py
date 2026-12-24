@@ -62,6 +62,7 @@ def defter_anahtari(ozet: str, okuyucu: Okuyucu) -> str:
         "ozet": ozet, "belge": staj_sonu.DEFTER, "saglayici": okuyucu.saglayici, "model": okuyucu.model,
         "cozunurluk": getattr(okuyucu, "cozunurluk", None), "dusunme": getattr(okuyucu, "dusunme", None),
         "talimat": defter.TALIMAT, "sema": defter.SEMA, "parca": defter.PARCA_SAYFA,
+        "ornek": defter.RASTGELE_SAYFA,
     }
     return hashlib.sha256(json.dumps(parcalar, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
 

@@ -188,6 +188,25 @@ def karar_bildirimi(db: Session, basvuru: Basvuru, karar: str, notu: str | None)
                         konu=konu, metin=metin, ayrinti={"eksik_turu": basvuru.eksik_turu})
 
 
+def defter_duzeltme_bildirimi(db: Session, basvuru: Basvuru) -> Bildirim | None:
+    """Komisyon defterde düzeltme istedi: öğrenciye tek mesaj (gerekçe komisyonun kendi yazısı)."""
+    konu, metin = metinler.defter_duzeltme(basvuru.ogrenci.ad_soyad, basvuru.defter_duzeltme or "")
+    return kuyruga_ekle(db, kullanici=basvuru.ogrenci, basvuru=basvuru, tur="defter_duzeltme",
+                        anahtar=f"defter_duzeltme:{basvuru.id}:{basvuru.defter_duzeltme_zamani.isoformat()}",
+                        konu=konu, metin=metin)
+
+
+def staj_sonucu_bildirimi(db: Session, basvuru: Basvuru) -> Bildirim | None:
+    """Komisyon stajı kapattı: öğrenciye sonuç."""
+    ad = basvuru.ogrenci.ad_soyad
+    if basvuru.staj_sonucu == "basarili":
+        konu, metin = metinler.staj_basarili(ad, basvuru.kabul_gun or 0, basvuru.sonuc_notu)
+    else:
+        konu, metin = metinler.staj_basarisiz(ad, basvuru.sonuc_notu or "")
+    return kuyruga_ekle(db, kullanici=basvuru.ogrenci, basvuru=basvuru, tur=f"staj_{basvuru.staj_sonucu}",
+                        anahtar=f"staj_sonucu:{basvuru.id}", konu=konu, metin=metin)
+
+
 def panel_bildirimi(db: Session, basvuru: Basvuru) -> Bildirim | None:
     """Panel değişikliğiyle "Eksik var"a dönen başvuru: yeni turun ilk mesajı."""
     liste = eksik_listesi(db, basvuru)

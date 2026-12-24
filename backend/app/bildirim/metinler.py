@@ -201,6 +201,25 @@ def karar_onay(ad: str | None, donem_adi: str, baslangic: date, bitis: date) -> 
             f"komisyona elden teslim ediniz.\n\n{adres()}")
 
 
+def defter_duzeltme(ad: str | None, notu: str) -> tuple[str, str]:
+    return ("Staj defterinizde düzeltme istendi",
+            f"{_selam(ad)}\n\nStaj komisyonu staj defterinizde düzeltme istedi. Komisyonun notu: \"{notu}\"\n\n"
+            f"Düzeltilmiş defteri yeniden yükleyiniz: {adres('/basvurum/staj-sonu')}")
+
+
+def staj_basarili(ad: str | None, kabul_gun: int, notu: str | None) -> tuple[str, str]:
+    ek = f" Komisyonun notu: \"{notu}\"" if notu else ""
+    return ("Stajınız başarıyla tamamlandı",
+            f"{_selam(ad)}\n\nStaj komisyonu stajınızı değerlendirdi ve {kabul_gun} iş günü olarak kabul etti.{ek} "
+            f"Sonuç danışmanınıza iletildi; OBS'ye danışmanınız işleyecektir.\n\n{adres('/basvurum/staj-sonu')}")
+
+
+def staj_basarisiz(ad: str | None, notu: str) -> tuple[str, str]:
+    return ("Stajınız kabul edilmedi",
+            f"{_selam(ad)}\n\nStaj komisyonu stajınızı değerlendirdi ve kabul etmedi. Komisyonun notu: \"{notu}\"\n\n"
+            f"{adres('/basvurum/staj-sonu')}")
+
+
 def karar_duzeltme(ad: str | None, notu: str) -> tuple[str, str]:
     return ("Staj başvurunuzda düzeltme istendi",
             f"{_selam(ad)}\n\nStaj komisyonu başvurunuzda düzeltme istedi. Komisyonun notu: \"{notu}\"\n\n"

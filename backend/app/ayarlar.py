@@ -60,6 +60,9 @@ VARSAYILAN_AYARLAR: list[tuple[str, Any, bool]] = [
     # Defter ve sicil fişi: yaz stajında güz yarıyılı başlangıcından, dönem içinde bitişten bu kadar gün
     ("teslim_suresi_gun", 30, True),
     ("vlog_en_az_dakika", 10, True),
+    # Sicil fişi not ortalaması (A=4, B=3, C=2, D=1) bunun altındaysa komisyona "geçme sınırının
+    # altında" uyarısı çıkar. Sicil fişinde sınır yazmıyor; 7. aşamada varsayılan "Orta" seçildi.
+    ("sicil_gecme_ortalama", 2, True),
     # Tek tuşla açılıp kapananlar
     ("staj_defteri", None, True),
     ("vlog", None, True),

@@ -75,6 +75,7 @@ SAYILAR = [
     ("teslim_en_az_gun_once", "EK-1, staj başlangıcından en az (değilse geç başvuru)", "gün önce yüklenir", 0),
     ("ucret_alt_sinir_yuzde", "Ücret, net asgari ücretin en az", "yüzdesi", 0),
     ("vlog_en_az_dakika", "Vlog en az", "dakika", 1),
+    ("sicil_gecme_ortalama", "Sicil fişi not ortalaması (A=4, D=1), geçmek için en az", "puan", 1),
     ("en_buyuk_dosya_mb", "En büyük dosya", "MB", 1),
     ("defter_en_buyuk_mb", "Staj defteri (PDF) en büyük", "MB", 1),
     ("belge_okunamadi_esik_yuzde", "Belge okunamadı sayılır, belirsiz alan oranı", "yüzdeden fazlaysa", 1),

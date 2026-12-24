@@ -271,6 +271,15 @@ class Basvuru(Taban):
     # Komisyon "İncelemeye aldım" deyince başvuru kilitlenir; öğrenci artık geri çekemez
     incelemeye_alinma: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     inceleyen_id: Mapped[int | None] = mapped_column(ForeignKey("kullanicilar.id"))
+    # Komisyonun defterde istediği düzeltme; öğrenci yeni defteri yükleyince boşalır
+    defter_duzeltme: Mapped[str | None] = mapped_column(Text)
+    defter_duzeltme_zamani: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Komisyonun stajı kapatması: "basarili" ya da "basarisiz", kabul edilen iş günü ve not
+    staj_sonucu: Mapped[str | None] = mapped_column(String(20))
+    kabul_gun: Mapped[int | None] = mapped_column(Integer)
+    sonuc_notu: Mapped[str | None] = mapped_column(Text)
+    sonuc_zamani: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    sonuc_veren_id: Mapped[int | None] = mapped_column(ForeignKey("kullanicilar.id"))
     # Danışmanın "OBS'ye işlendi" işareti (yalnızca tamamlanan stajda)
     obs_islendi: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     obs_isleyen_id: Mapped[int | None] = mapped_column(ForeignKey("kullanicilar.id"))

@@ -1,11 +1,16 @@
-"""Staj defterinin sayfa sayfa okunması (kontrol 38, 39 ve 40).
+"""Staj defterinin okunması (kontrol 39 ve 40; 38'de sayfaları kod sayar).
 
-Defter uzun bir PDF'dir; en çok 10 sayfalık parçalara bölünür ve her parça ayrı istekle okunur.
-Her sayfa için yalnızca şunlar sorulur: sayfanın türü, tarihi, işyeri imzası ve kaşesi, bağlantı ve
-karekod. Sayfada anlatılan iş okunmaz, saklanmaz. Karar burada verilmez (app.staj_sonu).
+Defterin bütün sayfaları gönderilmez: ilk sayfa, son sayfa ve aradan rastgele seçilen 3 sayfa
+okunur (hoca_kararlari 8. bölüm). Kısa defterde (5 sayfa ve altı) bütün sayfalara bakılır. Seçim
+dosyanın özetinden türetilir; aynı dosya her seferinde aynı sayfalarla okunur.
+Seçilen sayfalar en çok 10 sayfalık parçalar hâlinde gönderilir. Her sayfa için yalnızca şunlar
+sorulur: sayfanın türü, tarihi, işyeri imzası ve kaşesi, bağlantı ve karekod. Sayfada anlatılan iş
+okunmaz, saklanmaz. Karar burada verilmez (app.staj_sonu).
 """
 
+import hashlib
 import io
+import random
 from collections.abc import Callable, Iterator
 
 from pypdf import PdfReader, PdfWriter
@@ -15,11 +20,14 @@ from app.okuma.temel import Belge, OkumaHatasi, OkumaSonucu
 PARCA_SAYFA = 10
 # Taranmış büyük sayfalarda istek çok büyümesin: parça bu boyutu aşarsa ikiye bölünür
 PARCA_BAYT = 12 * 1024 * 1024
+# Uzun defterde bakılan sayfalar: ilk, son ve aradan bu kadar rastgele sayfa
+RASTGELE_SAYFA = 3
+TAMAMINA_BAKILAN = 2 + RASTGELE_SAYFA
 
 ISARET = ["var", "yok", "emin_degil"]
 SAYFA_TURLERI = ["gunluk", "diger"]
 
-TALIMAT = """Sen bir belge okuyucususun. Sana bir öğrencinin staj defterinden ardışık sayfalar verilecek.
+TALIMAT = """Sen bir belge okuyucususun. Sana bir öğrencinin staj defterinden seçilmiş sayfalar verilecek.
 Her sayfa için yalnızca istenen bilgileri yaz.
 
 Kurallar:
@@ -60,18 +68,28 @@ SEMA = {
 }
 
 
+def ornek_sayfalar(toplam: int, ozet: str) -> list[int]:
+    """Bakılacak sayfa numaraları (1'den başlar): ilk, son ve aradan rastgele 3 sayfa."""
+    if toplam <= TAMAMINA_BAKILAN:
+        return list(range(1, toplam + 1))
+    secici = random.Random(int(ozet, 16))
+    return sorted({1, toplam, *secici.sample(range(2, toplam), RASTGELE_SAYFA)})
+
+
 def parca_metni(sayfa_sayisi: int) -> str:
     return f"Bu dosyada staj defterinin {sayfa_sayisi} sayfası var. {sayfa_sayisi} kayıt ver (sayfa 1-{sayfa_sayisi})."
 
 
-def cevabi_dogrula(veri: object, sayfa_sayisi: int) -> list[str]:
-    """Cevap şemaya uyuyor ve her sayfa için tam bir kayıt var mı? Sorunları döndürür."""
+def cevabi_dogrula(veri: object, sayfa_sayisi: int | list[int]) -> list[str]:
+    """Cevap şemaya uyuyor ve her sayfa için tam bir kayıt var mı? Sorunları döndürür.
+    sayfa_sayisi: parçadaki sayfa adedi (1..n) ya da beklenen sayfa numaraları."""
+    numaralar = list(range(1, sayfa_sayisi + 1)) if isinstance(sayfa_sayisi, int) else sayfa_sayisi
     sayfalar = veri.get("sayfalar") if isinstance(veri, dict) else None
     if not isinstance(sayfalar, list) or not all(isinstance(s, dict) for s in sayfalar):
         return ["'sayfalar' listesi yok."]
     sorunlar = []
-    if sorted(str(s.get("sayfa")) for s in sayfalar) != sorted(str(n) for n in range(1, sayfa_sayisi + 1)):
-        sorunlar.append(f"{sayfa_sayisi} sayfanın her biri için bir kayıt yok.")
+    if sorted(str(s.get("sayfa")) for s in sayfalar) != sorted(str(n) for n in numaralar):
+        sorunlar.append(f"{len(numaralar)} sayfanın her biri için bir kayıt yok.")
     for s in sayfalar:
         for ad, kural in _ALANLAR.items():
             deger = s.get(ad)
@@ -92,9 +110,13 @@ def sayfa_sayisi(icerik: bytes) -> int | None:
 
 
 def _yaz(okuyucu: PdfReader, ilk: int, adet: int) -> bytes:
+    return _sayfalari_yaz(okuyucu, range(ilk, ilk + adet))
+
+
+def _sayfalari_yaz(okuyucu: PdfReader, siralar) -> bytes:
     yazici = PdfWriter()
-    for sayfa in okuyucu.pages[ilk: ilk + adet]:
-        yazici.add_page(sayfa)
+    for sira in siralar:
+        yazici.add_page(okuyucu.pages[sira])
     tampon = io.BytesIO()
     yazici.write(tampon)
     return tampon.getvalue()
@@ -120,16 +142,32 @@ def parcala(icerik: bytes, parca_sayfa: int = PARCA_SAYFA, parca_bayt: int = PAR
         raise OkumaHatasi(f"Defterin PDF'i bölünemedi ({type(e).__name__}).") from None
 
 
+def ornek_belge(icerik: bytes) -> tuple[list[int], bytes]:
+    """(bakılacak sayfa numaraları, yalnızca o sayfalardan oluşan PDF)."""
+    toplam = sayfa_sayisi(icerik)
+    if not toplam:
+        raise OkumaHatasi("Defterde sayfa yok ya da PDF açılamadı.")
+    secilen = ornek_sayfalar(toplam, hashlib.sha256(icerik).hexdigest())
+    if len(secilen) == toplam:
+        return secilen, icerik
+    try:
+        return secilen, _sayfalari_yaz(PdfReader(io.BytesIO(icerik)), [n - 1 for n in secilen])
+    except Exception as e:
+        raise OkumaHatasi(f"Defterin PDF'inden sayfa alınamadı ({type(e).__name__}).") from None
+
+
 def parcalari_oku(belge: Belge, sor: Callable[[Belge, int], OkumaSonucu]) -> OkumaSonucu:
-    """Her parçayı sorar, sonuçları defterin kendi sayfa numaralarıyla birleştirir."""
+    """Seçilen sayfaları parça parça sorar, sonuçları defterin kendi sayfa numaralarıyla birleştirir."""
+    secilen, pdf = ornek_belge(belge.icerik)
     sayfalar, sonuclar = [], []
-    for adet, parca in parcala(belge.icerik):
+    for adet, parca in parcala(pdf):
         sonuc = sor(Belge(parca, "application/pdf"), adet)
         ilk = len(sayfalar)
-        sayfalar += [{**s, "sayfa": ilk + s["sayfa"]} for s in sorted(sonuc.veri["sayfalar"], key=lambda s: s["sayfa"])]
+        sayfalar += [{**s, "sayfa": secilen[ilk + s["sayfa"] - 1]}
+                     for s in sorted(sonuc.veri["sayfalar"], key=lambda s: s["sayfa"])]
         sonuclar.append(sonuc)
     if not sonuclar:
         raise OkumaHatasi("Defterde sayfa yok.")
     toplam = {ad: sum(getattr(s, ad) for s in sonuclar) for ad in (
         "sure_sn", "giris_token", "cikis_token", "dusunme_token", "goruntu_token", "deneme_sayisi")}
-    return OkumaSonucu(veri={"sayfalar": sayfalar}, saglayici=sonuclar[0].saglayici, model=sonuclar[0].model, **toplam)
+    return OkumaSonucu(veri={"sayfalar": sayfalar, "toplam": len(PdfReader(io.BytesIO(belge.icerik)).pages)}, saglayici=sonuclar[0].saglayici, model=sonuclar[0].model, **toplam)

@@ -575,9 +575,11 @@ def test_danisman_ve_buro_talebe_karar_veremez(istemci, okuyucu):
 # --- danışman: OBS işareti -----------------------------------------------------------------------
 
 
-def _tamamlanmis(db, bid):
+def _tamamlanmis(db, bid, sonuc="basarili"):
+    """Komisyonun stajı kapatmış hâli (akışın kendisi test_staj_sonu.py'de)."""
     from app.modeller import Basvuru
-    db.get(Basvuru, bid).durum = "tamamlandi"
+    b = db.get(Basvuru, bid)
+    b.durum, b.staj_sonucu, b.kabul_gun = "tamamlandi", sonuc, 20 if sonuc == "basarili" else None
     db.commit()
 
 
@@ -593,6 +595,13 @@ def test_danisman_tamamlanan_staji_gorur_ve_obs_isaretler(okuyucu, db):
     assert d["obs"]["kim"] == "Danışman Hoca (deneme)" and d["obs_isaretlenebilir"] is False
     assert h.post(f"/api/hoca/basvurular/{bid}/obs").status_code == 409
     assert db.scalar(select(IslemKaydi).where(IslemKaydi.islem == "obs_islendi")).basvuru_id == bid
+
+
+def test_danisman_basarisiz_staji_gormez(okuyucu, db):
+    _, bid = _onaylanmis(okuyucu)
+    _tamamlanmis(db, bid, sonuc="basarisiz")
+    assert danisman().get("/api/hoca/basvurular?sekme=hepsi").json()["basvurular"] == []
+    assert danisman().get(f"/api/hoca/basvurular/{bid}").status_code in (403, 404)
 
 
 def test_obs_isareti_yalnizca_danismanda_ve_tamamlananda(okuyucu, db):
