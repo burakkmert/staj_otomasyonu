@@ -21,6 +21,9 @@ from app.panel_api import router as panel_router
 from app.portal_api import router as portal_router
 from app.sohbet_api import router as sohbet_router
 from app.modeller import KOMISYON_ROLLERI, Donem, Kullanici, Rol
+from app import ogrenci_bilgileri
+from app.basvuru_api import _hata as kural_hatasi
+from app.basvuru_islemleri import IsKuraliHatasi
 from app.veritabani import db_oturumu
 from app.yapilandirma import yapilandirma
 
@@ -112,8 +115,8 @@ def profil_doldur(
 ) -> dict:
     """İlk girişte öğrenciye ad soyad, öğrenci no ve telefon sorulur.
 
-    Ad soyad ve öğrenci no ilk girişten sonra kilitlenir; düzeltmeyi komisyon başkanı yapar.
-    Telefon /api/ben/telefon ile her zaman değişir.
+    Öğrenci no ilk girişten sonra değişmez. Ad soyad ve telefon "Bilgilerim" sayfasında (/api/ben/bilgiler),
+    başvuru komisyona gönderilene kadar düzeltilir; sonra düzeltmeyi komisyon başkanı yapar.
     """
     if not kullanici.profil_eksik:
         raise HTTPException(
@@ -124,6 +127,10 @@ def profil_doldur(
     degerler = {k: v.strip() for k, v in istek.model_dump().items()}
     if not all(degerler.values()):
         raise HTTPException(422, "Bütün alanları doldurun.")
+    degerler["ad_soyad"] = " ".join(degerler["ad_soyad"].split())
+    hatalar = ogrenci_bilgileri.bicim_hatalari(degerler["ad_soyad"], degerler["telefon"])
+    if hatalar:
+        raise HTTPException(422, " ".join(hatalar.values()))
     kullanici = db.merge(kullanici)
     # Numarayla açılan hesapta numara girişte yazıldı; başka numara yazılamaz
     if kullanici.ogrenci_no and degerler["ogrenci_no"] != kullanici.ogrenci_no:
@@ -226,13 +233,45 @@ def telefon_degistir(
     kullanici: Kullanici = Depends(rol_gerekli(Rol.ogrenci)),
     db: Session = Depends(db_oturumu),
 ) -> dict:
-    """Öğrenci telefonunu her zaman değiştirebilir."""
-    telefon = istek.telefon.strip()
-    if not telefon:
-        raise HTTPException(422, "Telefon numarasını yazın.")
-    kullanici.telefon = telefon
+    """Yalnızca telefonu değiştirir; kurallar Bilgilerim sayfasıyla aynı (app.ogrenci_bilgileri)."""
+    try:
+        ogrenci_bilgileri.bilgileri_degistir(db, kullanici, kullanici.ad_soyad or "", istek.telefon,
+                                             degistiren=kullanici)
+    except IsKuraliHatasi as e:
+        db.rollback()
+        raise kural_hatasi(e)
     db.commit()
     return _kullanici_bilgisi(kullanici)
+
+
+class BilgilerIstegi(BaseModel):
+    ad_soyad: str = Field(max_length=200)
+    telefon: str = Field(max_length=20)
+
+
+@app.get("/api/ben/bilgiler")
+def bilgilerim(kullanici: Kullanici = Depends(rol_gerekli(Rol.ogrenci)), db: Session = Depends(db_oturumu)) -> dict:
+    """Bilgilerim sayfası: ad soyad ve telefon (düzenlenebilir mi), numara ve e-postalar (salt okunur)."""
+    return ogrenci_bilgileri.bilgi_durumu(db, kullanici)
+
+
+@app.put("/api/ben/bilgiler")
+def bilgilerimi_degistir(
+    istek: BilgilerIstegi,
+    kullanici: Kullanici = Depends(rol_gerekli(Rol.ogrenci)),
+    db: Session = Depends(db_oturumu),
+) -> dict:
+    """Ad soyad ve telefonu düzeltir (başvuru komisyona gönderilene kadar). Formlar daha önce indirildiyse
+    eskiyen formlar döner; öğrenci formu yeniden indirip imzalatır."""
+    try:
+        eskiyen = ogrenci_bilgileri.bilgileri_degistir(db, kullanici, istek.ad_soyad, istek.telefon,
+                                                       degistiren=kullanici)
+    except IsKuraliHatasi as e:
+        db.rollback()
+        raise kural_hatasi(e)
+    db.commit()
+    return {**ogrenci_bilgileri.bilgi_durumu(db, kullanici), "eskiyen_formlar": eskiyen,
+            "kullanici": _kullanici_bilgisi(kullanici)}
 
 
 @app.get("/api/yonetim/donemler")

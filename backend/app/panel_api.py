@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
-from app import panel
+from app import ogrenci_bilgileri, panel
 from app.basvuru_api import _hata
 from app.basvuru_islemleri import IsKuraliHatasi
 from app.bildirim.gonderim import deneme_epostasi_gonder
@@ -179,7 +179,7 @@ def _ogrenci_hesabi(db: Session, ogrenci_no: str) -> Kullanici:
 
 
 def _hesap_bilgisi(k: Kullanici) -> dict:
-    return {"ad_soyad": k.ad_soyad, "ogrenci_no": k.ogrenci_no, "okul_eposta": k.eposta,
+    return {"ad_soyad": k.ad_soyad, "ogrenci_no": k.ogrenci_no, "telefon": k.telefon, "okul_eposta": k.eposta,
             "kisisel_eposta": k.kisisel_eposta, "okul_dogrulandi": k.okul_dogrulandi}
 
 
@@ -204,3 +204,24 @@ def kisisel_eposta_sifirla(istek: NumaraIstegi, kullanici: Kullanici = Depends(B
                       ayrinti={"ogrenci_id": ogrenci.id}))
     db.commit()
     return _hesap_bilgisi(ogrenci)
+
+
+class OgrenciBilgileriIstegi(NumaraIstegi):
+    ad_soyad: str = Field(max_length=200)
+    telefon: str = Field(max_length=20)
+
+
+@router.post("/ogrenci-hesabi/bilgiler")
+def ogrenci_bilgilerini_duzelt(istek: OgrenciBilgileriIstegi, kullanici: Kullanici = Depends(BASKAN),
+                               db: Session = Depends(db_oturumu)) -> dict:
+    """Başkan öğrencinin ad soyadını ve telefonunu her zaman düzeltir (biçim kuralları aynı; kayda geçer).
+    Öğrencideki başvurularda formlar eskiyebilir; komisyona gönderilmiş başvurular geri gönderilmez."""
+    ogrenci = _ogrenci_hesabi(db, istek.ogrenci_no)
+    try:
+        eskiyen = ogrenci_bilgileri.bilgileri_degistir(db, ogrenci, istek.ad_soyad, istek.telefon,
+                                                       degistiren=kullanici, baskan=True)
+    except IsKuraliHatasi as e:
+        db.rollback()
+        raise _hata(e)
+    db.commit()
+    return {**_hesap_bilgisi(ogrenci), "eskiyen_formlar": eskiyen}
