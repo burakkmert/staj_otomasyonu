@@ -124,114 +124,74 @@ Aynı botu aynı anda yalnızca bir sunucu çalıştırmalıdır (Telegram günc
 
 ## 2. Linux sunucuya kurulum
 
-Hedef: komisyon başkanının sanal sunucusu (VPS), Ubuntu 24.04 ya da benzeri. Aynı sunucuda başka
-projeler de çalışabilir; bu yüzden sistem dışarıya hiçbir port açmaz. HTTPS'i ve alt alan adını
-sunucuda **bir tane** ortak Caddy verir; her proje yalnızca `127.0.0.1` üzerindeki kendi portuna bağlanır.
+Bu akşamki kurulumun kopyala-yapıştır rehberi **`docs/canliya_alma.md`**'dir (Google Cloud, Ubuntu 24.04,
+sslip.io adresleri). Bu bölüm yalnızca düzeni ve ayrıntıları anlatır.
+
+Aynı sunucuda başka projeler de (ör. game jam sitesi) çalışır; bu yüzden hiçbir proje dışarıya port açmaz.
+HTTPS'i ve adresleri sunucuda **bir tane** ortak Caddy verir; Caddy de bir Docker kapsayıcısıdır
+(`sunucu/docker-compose.yml`, `sunucu/Caddyfile`) ve projelere `ortak_ag` adlı Docker ağı üzerinden ulaşır.
 
 ```
-İnternet ──443──> Caddy (sunucuda, tek) ──> 127.0.0.1:8090  web  (derlenmiş ön yüz)
-                                       └─> 127.0.0.1:8091  backend (/api)
-                                             └─> db (PostgreSQL, port açık değil)
+İnternet ──80/443──> Caddy (sunucu/, tek) ──ortak_ag──> staj-web:80        (derlenmiş ön yüz)
+                                         │            └> staj-backend:8000 (/api)
+                                         │                  └─ db (PostgreSQL, yalnızca projenin ağında)
+                                         └──ortak_ag──> game jam servisi   (o projenin compose'u)
 ```
 
-### 2.1 Gerekenler
+### 2.1 Dosyalar
 
-- Docker ve Docker Compose eklentisi (`docker compose version` çalışmalı).
-- Caddy (`sudo apt install caddy`); sunucuda 80 ve 443'ü yalnızca Caddy dinler.
-- Alan adı yöneticisinde alt alan adı için A kaydı (ör. `staj.ornek-alan-adi.com.tr` → sunucunun IP'si).
-- Güvenlik duvarında yalnızca 22, 80 ve 443 açık: `sudo ufw allow OpenSSH; sudo ufw allow 80,443/tcp; sudo ufw enable`.
+| Dosya | Ne işe yarar |
+|---|---|
+| `sunucu/kur.sh` | Taze Ubuntu'yu hazırlar: güncelleme, 4 GB swap, Docker, güvenlik duvarı (22, 80, 443), `ortak_ag`, Caddy. Tekrar çalıştırılabilir. |
+| `sunucu/docker-compose.yml`, `sunucu/Caddyfile` | Ortak Caddy. Adresler `staj.<IP>.sslip.io`, `gamejam.<IP>.sslip.io`; IP `sunucu/.env`'den. |
+| `docker-compose.prod.yml` | Staj projesi: db, backend, web. Port açmaz; backend ve web `ortak_ag`'a `staj-backend`, `staj-web` adlarıyla katılır. |
+| `.env.uretim.ornek` | Üretimde gereken bütün değişkenler, açıklamaları ve nasıl üretilecekleri. `.env` adıyla kopyalanır. |
+| `sunucu/staj.sh` | Kısa komutlar: `baslat`, `saglik`, `gunluk`, `baskan`, `hesap`, `eposta-dene`, `guncelle`, `yedek`, `geri-yukle`, `anahtar-uret`… |
 
-### 2.2 Kod ve `.env`
+### 2.2 Üretimde değişen davranış (`ORTAM=uretim`)
 
-```
-git clone <depo adresi> /opt/staj && cd /opt/staj
-cp .env.example .env
-chmod 600 .env
-```
+- Uydurma hesap açılmaz; yalnızca `BASKAN_EPOSTA`'daki gerçek adres başkan olarak açılır (adres uydurmaysa,
+  ör. `@ornek.test`, hiç açılmaz). Diğer hocalar `./sunucu/staj.sh hesap <rol> <eposta> "<Ad>"` ile eklenir.
+- Sabit test kodu (`E2E_GIRIS_KODU`) ve elle "bugün" (`SAHTE_BUGUN`) yok sayılır.
+- Giriş kodu terminale yazılmaz, yalnızca e-postayla gider. E-posta ayarlanmamışsa gönderim hata olarak kaydedilir.
+- Beklenmeyen hatada kullanıcı genel bir mesaj görür; ayrıntı yalnızca sunucu günlüğündedir. `/docs` kapalıdır.
+- Oturum çerezi yalnızca HTTPS'te gönderilir. Açılışta `app.uretim_denetimi` unutulan ayarları günlüğe yazar
+  (`./sunucu/staj.sh denetle` ile de çalışır).
 
-`.env` içinde en az şunlar değişir (değerler örnektir):
+### 2.3 Hoca hesapları
 
-```
-ORTAM=uretim
-POSTGRES_PASSWORD=<uzun rastgele parola>
-JWT_GIZLI_ANAHTAR=<python -c "import secrets; print(secrets.token_urlsafe(48))">
-STAJ_SIFRELEME_ANAHTARI=<aşağıdaki 2.5'e bakın>
-SITE_ADRESI=https://staj.ornek-alan-adi.com.tr
-IZINLI_ALAN_ADLARI=balikesir.edu.tr,ogr.balikesir.edu.tr
-OGRENCI_ALAN_ADLARI=ogr.balikesir.edu.tr
-BASKAN_EPOSTA=<başkanın kurum e-postası>
-KOMISYON_EPOSTA=<komisyonun ortak adresi>
-
-# Okuma ve soru-cevap sağlayıcısı (kurum dışına çıkmayan yerel model için 3. bölüm)
-OKUMA_SAGLAYICI=gemini
-OKUMA_MODELI=gemini-3.5-flash-lite
-STAJ_GEMINI_KEY=<anahtar>
-
-# E-posta (1.1'deki okul SMTP'si, gönderim servisi ya da Gmail)
-BILDIRIM_EPOSTA=smtp
-SMTP_SUNUCU=smtp.ornek.edu.tr
-SMTP_PORT=587
-SMTP_TLS=1
-SMTP_KULLANICI=staj.komisyonu@ornek.edu.tr
-SMTP_SIFRE=<parola>
-BILDIRIM_GONDEREN=Staj Komisyonu <staj.komisyonu@ornek.edu.tr>
-
-# İsteğe bağlı: web push (1.2) ve Telegram (1.3)
-BILDIRIM_PUSH=webpush
-VAPID_GENEL_ANAHTAR=...
-VAPID_GIZLI_ANAHTAR=...
-
-# Aynı sunucudaki başka projeler bu portları kullanıyorsa değiştirin (Caddyfile'da da)
-WEB_PORTU=8090
-API_PORTU=8091
-
-# Boş kalmalı: yalnızca geliştirme içindir
-SAHTE_BUGUN=
-E2E_GIRIS_KODU=
-```
-
-`ORTAM=uretim` iken giriş kodu terminale yazılmaz, "bugün" elle ayarlanamaz ve oturum çerezi yalnızca
-HTTPS'te gönderilir. Uydurma deneme hesapları açılmaz; yalnızca `BASKAN_EPOSTA` hesabı açılır.
-
-### 2.3 Çalıştırma
+Panelde hesap yönetimi yoktur:
 
 ```
-docker compose -f docker-compose.prod.yml up -d --build
-docker compose -f docker-compose.prod.yml ps
-docker compose -f docker-compose.prod.yml logs -f backend
-```
-
-Açılışta veritabanı şeması (`alembic upgrade head`) kendiliğinden güncellenir. Güncelleme:
-`git pull` ve aynı `up -d --build` komutu.
-
-Hoca hesapları (panelde hesap yönetimi yoktur):
-
-```
-docker compose -f docker-compose.prod.yml exec backend python -m app.hesap_ekle uye ad.soyad@balikesir.edu.tr "Ad Soyad"
+./sunucu/staj.sh hesap uye ad.soyad@balikesir.edu.tr "Ad Soyad"
 ```
 
 Roller: `baskan`, `uye`, `danisman`, `buro`. Öğrenci hesabı ilk girişte kendiliğinden açılır.
 
-### 2.4 Caddy ile HTTPS ve alt alan adı
+### 2.4 Başka bir projeyi aynı sunucuya eklemek
 
-`docker/Caddyfile.sunucu` örneğini sunucudaki `/etc/caddy/Caddyfile` dosyasına ekleyin, alan adını
-değiştirin ve yeniden yükleyin:
+O projenin compose dosyasında web servisi dış ağa katılır ve port yayımlamaz:
 
+```yaml
+services:
+  web:
+    networks: [default, ortak]
+networks:
+  ortak:
+    external: true
+    name: ortak_ag
 ```
-sudo caddy validate --config /etc/caddy/Caddyfile
-sudo systemctl reload caddy
-```
 
-Caddy sertifikayı Let's Encrypt'ten kendisi alır ve yeniler. Başka bir proje aynı dosyaya kendi alt
-alan adı ve portuyla eklenir; projeler birbirinin portuna dokunmaz. `/api` doğrudan arka uca gider;
-böylece arka uç, soru-cevaptaki girişsiz sorular için ziyaretçinin gerçek IP'sini görür.
+Sonra `sunucu/Caddyfile`'daki örnek bloğun yorumu kaldırılır, servis adı ve iç portu yazılır,
+`./sunucu/staj.sh caddy-yenile` çalıştırılır. Servis adları ağda çakışmasın diye ağdaki takma ad
+(`aliases`) projeye özgü seçilir (bu projede `staj-web`, `staj-backend`).
 
 ### 2.5 Şifreleme anahtarı
 
 TC kimlik no ve IBAN veritabanında `STAJ_SIFRELEME_ANAHTARI` ile şifrelidir. Anahtarı bir kez üretin:
 
 ```
-docker compose -f docker-compose.prod.yml run --rm backend python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+./sunucu/staj.sh anahtar-uret
 ```
 
 - Anahtar yalnızca `.env`'de (izin 600) ve **sunucunun dışında** bir parola yöneticisinde durur.
@@ -240,8 +200,8 @@ docker compose -f docker-compose.prod.yml run --rm backend python -c "from crypt
 
 ### 2.6 Bellek sınırları
 
-`docker-compose.prod.yml` her kapsayıcıya üst sınır koyar; toplam yaklaşık 1,7 GB. 2 GB belleği olan
-bir sunucuda da çalışır, aynı sunucudaki diğer projeler için de yer kalır.
+`docker-compose.prod.yml` her kapsayıcıya üst sınır koyar; toplam yaklaşık 1,7 GB (ortak Caddy 256 MB).
+e2-standard-2'de (8 GB + 4 GB swap) aynı sunucudaki game jam projesine (ClamAV ~1,5-3 GB) de yer kalır.
 
 | Kapsayıcı | Bellek | İşlemci |
 |---|---|---|
@@ -253,19 +213,20 @@ Arka uç tek işlemle çalışır: okuma ve bildirim zamanlayıcıları uygulama
 
 ### 2.7 Yedekleme
 
-`docker/yedekle.sh` veritabanının dökümünü ve yüklenen belgeleri (`veri/`) alır, 14 günden eskileri siler:
+`./sunucu/staj.sh yedek` (içinde `docker/yedekle.sh`) veritabanının dökümünü ve yüklenen belgeleri (`veri/`)
+`~/yedek/staj` klasörüne alır, 14 günden eskileri siler. Her gece kendiliğinden almak için (sudo'suz):
 
 ```
-sudo crontab -e
+crontab -e
 # her gece 03.15'te
-15 3 * * * cd /opt/staj && sh docker/yedekle.sh /yedek/staj >> /var/log/staj_yedek.log 2>&1
+15 3 * * * /opt/staj/sunucu/staj.sh yedek >> $HOME/yedek/yedek.log 2>&1
 ```
 
-Yedek klasörü başka bir diske ya da sunucuya da kopyalanmalıdır (ör. `rsync`). Geri yükleme:
+Yedek klasörü başka bir yere de kopyalanmalıdır (ör. bilgisayarınıza `scp`; docs/canliya_alma.md 12. adım).
+Geri yükleme (önce onay ister, mevcut durumun yedeğini de alır):
 
 ```
-docker compose -f docker-compose.prod.yml exec -T db pg_restore -U staj -d staj --clean < /yedek/staj/veritabani_<zaman>.dump
-tar -xzf /yedek/staj/veri_<zaman>.tar.gz -C /opt/staj
+./sunucu/staj.sh geri-yukle ~/yedek/staj/veritabani_<zaman>.dump ~/yedek/staj/veri_<zaman>.tar.gz
 ```
 
 ### 2.8 Telefonda uygulama gibi kullanma
