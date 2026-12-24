@@ -266,20 +266,33 @@ Dış adres ilk seferde hata verirse sertifika alınıyordur; 1 dakika sonra `sa
 Başkan hesabı `BASKAN_EPOSTA`'dan ilk açılışta kendiliğinden açılır (uydurma hesap açılmaz). Diğer hocalar:
 
 ```bash
-./sunucu/staj.sh hesap uye <ad.soyad>@balikesir.edu.tr "<Ad Soyad>"
+./sunucu/staj.sh hesap uye <ad.soyad>@balikesir.edu.tr "<Ad Soyad>" <kisisel.adres>@gmail.com
 ./sunucu/staj.sh hesap danisman <ad.soyad>@balikesir.edu.tr "<Ad Soyad>"
 ./sunucu/staj.sh hesap buro <ad.soyad>@balikesir.edu.tr "<Ad Soyad>"
+./sunucu/staj.sh hesap uye <kisisel.adres>@gmail.com "<Ad Soyad>"      # yalnızca Gmail adresi olan hoca
 ```
 
-Başkanı sonradan değiştirmek ya da ikinci başkan eklemek: `./sunucu/staj.sh baskan <eposta> "<Ad Soyad>"`.
-Hoca hesabı istenen adresle açılabilir (kişisel adres de olur); okul dışındaki bir adresle yalnızca bu komutla
-açılmış hesap girebilir. Öğrenci hesabı ilk girişte kendiliğinden açılır.
+Son değer (kişisel e-posta) isteğe bağlıdır. Yazılırsa hoca giriş ekranında kurum ya da kişisel adresini yazabilir;
+kod yazdığı adrese gider (okulun sunucusu otomatik postaları geri çevirebiliyor). Sonradan eklemek, değiştirmek ya
+da silmek:
+
+```bash
+./sunucu/staj.sh personel-eposta <ad.soyad>@balikesir.edu.tr <kisisel.adres>@gmail.com
+./sunucu/staj.sh personel-eposta <ad.soyad>@balikesir.edu.tr -        # siler
+```
+
+Başkan da yönetim panelindeki "Personel e-postaları" kartından görür ve değiştirir (her değişiklik kayda geçer).
+
+Başkanı sonradan değiştirmek ya da ikinci başkan eklemek: `./sunucu/staj.sh baskan <eposta> "<Ad Soyad>" [kişisel]`.
+Hoca hesabı istenen adresle açılabilir (yalnızca Gmail adresi de olur); `IZINLI_ALAN_ADLARI` dışındaki bir adresle
+yalnızca bu komutla açılmış hesap girebilir. Öğrenci hesabı ilk girişte kendiliğinden açılır.
 
 Kod bir hocaya hiç ulaşmıyorsa (acil durum): `./sunucu/staj.sh kod-uret <eposta>`. Sunucu 30 dakika geçerli, tek
 kullanımlık bir kod yazar, e-posta göndermez; üretildiği kayda geçer. Kişi giriş ekranında her zamanki gibi
 "Doğrulama kodu gönder"e basar ve bu kodu yazar.
 
-✔ **Bunu görmelisin:** her komut için `<eposta> hesabı açıldı (uye).` gibi bir satır.
+✔ **Bunu görmelisin:** her komut için `<eposta> hesabı açıldı (uye).` gibi bir satır (kişisel e-posta
+yazıldıysa `Kişisel e-posta: <adres>.` da).
 
 ---
 
@@ -426,6 +439,8 @@ cd /opt/staj
 ./sunucu/staj.sh geri-yukle ~/yedek/staj/veritabani_<zaman>.dump ~/yedek/staj/veri_<zaman>.tar.gz
 ./sunucu/staj.sh push-anahtari  # isteğe bağlı: "bu cihazda bildirim" için VAPID anahtarları
 ./sunucu/staj.sh kod-uret <eposta>  # acil durum: 30 dakikalık giriş kodu ekrana (e-posta gitmez)
+./sunucu/staj.sh hesap uye <eposta> "<Ad Soyad>" [kişisel]   # hoca hesabı (kişisel e-posta isteğe bağlı)
+./sunucu/staj.sh personel-eposta <eposta> <kişisel|->        # hocanın kişisel e-postası (- siler)
 ./sunucu/staj.sh caddy-gunluk   # sertifika sorunları
 ```
 
@@ -442,6 +457,11 @@ kişisel e-postasına da isteyebilir (`KISISEL_EPOSTA_GIRISI=1`, panelden de aç
 değiştirilemez (başkan panelden sıfırlar); okul e-postasıyla hiç girmemiş öğrencinin başvurusu komisyonda
 "Okul e-postası doğrulanmadı" etiketiyle görünür; ıslak imzalı EK-1 elden teslim edilir. Okul bir gönderici
 adresi (ör. bölümün kendi SMTP hesabı) verirse bu ayar kapatılabilir.
+
+Okulun sunucusu otomatik postaları hocaların kurum adresinden de geri çevirebiliyor. Bu yüzden personel hesabına
+isteğe bağlı bir kişisel e-posta eklenir (`hesap ... [kişisel]`, `personel-eposta` ya da yönetim paneli). Hoca giriş
+ekranına kurum ya da kişisel adresini yazar, kod yazılan adrese gider; e-posta bildirimleri de kişisel adrese
+gider. Kayıtlı olmayan bir adres yazılırsa davranış değişmez.
 
 ---
 

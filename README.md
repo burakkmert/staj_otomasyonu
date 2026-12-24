@@ -22,7 +22,16 @@ Sunucuya kurulum: `docs/canliya_alma.md`.
 
 Parola yoktur; e-postaya gelen tek kullanımlık kodla girilir. Öğrenci numarasını yazar ve kodun nereye
 gideceğini seçer: okul e-postası (varsayılan) ya da kişisel e-posta. Komisyon üyeleri, danışmanlar ve staj bürosu
-e-postayla girer; hesapları sunucuda komutla açılır.
+e-postayla girer; hesapları sunucuda komutla açılır. Personel hesabına isteğe bağlı kişisel e-posta eklenebilir;
+giriş ekranına kurum ya da kişisel adres yazılır, kod yazılan adrese gider.
+
+```bash
+./sunucu/staj.sh hesap uye ad.soyad@balikesir.edu.tr "Ad Soyad" kisisel.adres@gmail.com
+./sunucu/staj.sh hesap danisman kisisel.adres@gmail.com "Ad Soyad"     # yalnızca Gmail adresi olan hoca
+./sunucu/staj.sh personel-eposta ad.soyad@balikesir.edu.tr kisisel.adres@gmail.com   # sonradan; "-" siler
+```
+
+Başkan kişisel e-postayı yönetim panelindeki "Personel e-postaları" kartından da değiştirir.
 
 ### Neden kişisel e-posta?
 
