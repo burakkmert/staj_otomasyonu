@@ -312,6 +312,11 @@ test.describe("telefonda menü", () => {
     await expect(page).toHaveURL(/\/bize-ulasin$/);
     await expect(page.getByRole("heading", { name: "Bize ulaşın" })).toBeVisible();
     await expect(menu).toHaveAttribute("aria-expanded", "false");
+    // İletişim: e-postalar mailto:, telefon tel: bağlantısı; her adresin ne için olduğu yazar
+    await expect(page.getByRole("link", { name: "mfstaj@balikesir.edu.tr" })).toHaveAttribute("href", "mailto:mfstaj@balikesir.edu.tr");
+    await expect(page.getByText("SGK ve sigorta işlemleri", { exact: true })).toBeVisible();
+    await expect(page.getByRole("link", { name: "0266 612 14 00" })).toHaveAttribute("href", "tel:+902666121400");
+    await expect(page.getByText(/Oda/)).toHaveCount(0);
     await yatayKaydirmaYok(page);
   });
 });

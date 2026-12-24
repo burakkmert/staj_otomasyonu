@@ -373,6 +373,7 @@ a.adim-bag:hover .adim-ad { color: var(--ana-koyu); text-decoration: underline; 
 .ozet > div { display: flex; flex-direction: column; min-width: 0; }
 .ozet dt { font-size: 13px; font-weight: 600; color: var(--soluk); }
 .ozet dd { font-weight: 700; }
+.ozet dd .ozet-aciklama { display: block; font-weight: 400; margin-top: 2px; }
 
 .alanlar { display: flex; flex-wrap: wrap; gap: 0 40px; }
 .alanlar dl { flex: 1 1 320px; min-width: 0; }
