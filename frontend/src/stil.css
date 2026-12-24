@@ -57,9 +57,11 @@ h3 { font-size: 17px; line-height: 1.35; font-weight: 700; }
 }
 .yan-logo { display: flex; align-items: center; gap: 12px; padding: 4px 8px 18px; border-bottom: 1px solid var(--panel-cizgi); }
 .logo-daire {
+  /* Logo beyaz yuvarlak zeminde: koyu turkuaz panelde ve koyu temada da okunur, oranı korunur */
   flex: none; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center;
-  background: var(--panel-metin); color: var(--panel); font-size: 11px; font-weight: 800; letter-spacing: 0.02em;
+  background: #fff; padding: 2px; box-shadow: 0 0 0 1px rgb(0 0 0 / 0.08); overflow: hidden;
 }
+.logo-daire img { display: block; width: 100%; height: 100%; object-fit: contain; }
 .yan-logo > div b { display: block; font-size: 16px; line-height: 1.25; }
 .yan-logo > div span { display: block; font-size: 13px; color: var(--panel-soluk); line-height: 1.3; }
 .menu-grup { display: flex; flex-direction: column; gap: 4px; }
@@ -103,7 +105,7 @@ h3 { font-size: 17px; line-height: 1.35; font-weight: 700; }
 .ekmek { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; font-size: 15px; color: var(--soluk); }
 .ekmek b { color: var(--metin); font-weight: 700; }
 .marka { display: none; flex: 1; min-width: 0; align-items: center; gap: 10px; font-weight: 700; font-size: 16px; }
-.marka .logo-daire { width: 34px; height: 34px; font-size: 9px; background: var(--ana); color: var(--ana-ustu); }
+.marka .logo-daire { width: 34px; height: 34px; }
 .menu-dugme, .tema-dugme {
   display: inline-flex; align-items: center; justify-content: center; flex: none;
   width: 44px; height: 44px; border-radius: var(--kose-dugme);
@@ -488,7 +490,7 @@ a.adim-bag:hover .adim-ad { color: var(--ana-koyu); text-decoration: underline; 
 }
 .giris-desen { position: absolute; right: -180px; bottom: -180px; width: 560px; height: 560px; color: var(--panel-vurgu); opacity: 0.12; pointer-events: none; }
 .giris-kurum { position: relative; display: flex; align-items: center; gap: 14px; }
-.giris-kurum .logo-daire { width: 48px; height: 48px; font-size: 12px; }
+.giris-kurum .logo-daire { width: 52px; height: 52px; padding: 3px; }
 .giris-kurum > div b { display: block; font-size: 17px; }
 .giris-kurum > div span { display: block; font-size: 14px; color: var(--panel-soluk); }
 .giris-tanitim { position: relative; margin-top: auto; display: flex; flex-direction: column; gap: 18px; max-width: 440px; }
@@ -529,10 +531,6 @@ a.adim-bag:hover .adim-ad { color: var(--ana-koyu); text-decoration: underline; 
 .rol-secim input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; }
 .rol-secim:disabled label { cursor: not-allowed; opacity: 0.6; }
 
-.ekli-girdi { display: flex; align-items: stretch; border: 1.5px solid var(--kenar-girdi); border-radius: var(--kose-dugme); background: var(--yuzey); overflow: hidden; }
-.ekli-girdi:focus-within { border-color: var(--ana); box-shadow: 0 0 0 3px var(--ana-acik); }
-.ekli-girdi input { border: 0; border-radius: 0; min-height: 50px; box-shadow: none !important; flex: 1; min-width: 0; }
-.ekli-girdi span { display: flex; align-items: center; padding: 0 14px; background: var(--yuzey-2); color: var(--soluk); border-left: 1px solid var(--cizgi); font-size: 15px; white-space: nowrap; }
 .giris-form input[type="email"], .giris-form input[inputmode="numeric"] { min-height: 52px; }
 
 .kod-bilgi {
@@ -878,7 +876,7 @@ img.belge-gorunum { height: auto; min-height: 0; }
   .giris-sayfa { grid-template-columns: minmax(0, 1fr); }
   .giris-panel { display: none; }
   .giris-telefon-baslik { display: flex; align-items: center; gap: 10px; font-weight: 700; }
-  .giris-telefon-baslik .logo-daire { background: var(--ana); color: var(--ana-ustu); width: 36px; height: 36px; font-size: 10px; }
+  .giris-telefon-baslik .logo-daire { width: 36px; height: 36px; }
   .giris-ust { justify-content: space-between; align-items: center; }
   .karar-cubugu { margin: 0 -16px -96px; padding: 10px 16px; gap: 8px; }
   .karar-cubugu .kucuk-yazi { display: none; }
@@ -965,10 +963,40 @@ img.belge-gorunum { height: auto; min-height: 0; }
 /* İnceleme: okul e-postası doğrulanmadı bilgisi */
 .okul-dogrulama { margin: -4px 0 12px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 /* Giriş: kodun gideceği yer */
-.kod-yeri { border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 6px; }
-.kod-yeri legend { font-weight: 600; margin-bottom: 4px; padding: 0; }
-.kod-yeri .secenek { display: flex; gap: 8px; align-items: flex-start; cursor: pointer; overflow-wrap: anywhere; }
-.kod-yeri .secenek input { margin-top: 3px; flex: none; }
+/* Öğrenci girişi: kodun gideceği yer. İki parçalı seçim; altında iki görünüm aynı hücrede üst üste durur,
+   yükseklik ikisinin büyüğüdür, böylece seçim değişince sayfa kaymaz. */
+.kod-yeri { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.kod-yeri-soru { font-weight: 700; font-size: 15px; }
+.segment {
+  position: relative; display: grid; grid-template-columns: 1fr 1fr; padding: 4px; gap: 4px;
+  border: 1px solid var(--cizgi); border-radius: var(--kose-dugme); background: var(--yuzey-2);
+}
+.segment-gosterge {
+  position: absolute; top: 4px; bottom: 4px; left: 4px; width: calc(50% - 6px);
+  border-radius: calc(var(--kose-dugme) - 3px); background: var(--ana); transition: transform var(--gecis);
+}
+.segment[data-secim="kisisel"] .segment-gosterge { transform: translateX(calc(100% + 4px)); }
+.segment button {
+  position: relative; min-height: 44px; padding: 6px 8px; border: 0; border-radius: calc(var(--kose-dugme) - 3px);
+  background: transparent; color: var(--metin); font: 600 15px var(--yazi); cursor: pointer;
+  transition: color var(--gecis);
+}
+.segment button[aria-checked="true"] { color: var(--ana-ustu); }
+.segment button:focus-visible { outline: 3px solid var(--odak); outline-offset: 2px; }
+.segment button:disabled { cursor: not-allowed; }
+.segment[aria-disabled="true"] { opacity: 0.6; }
+.kod-yeri-alan { display: grid; }
+.kod-yeri-alan > * { grid-area: 1 / 1; min-width: 0; transition: opacity var(--gecis), visibility var(--gecis); }
+.kod-yeri-alan > [inert] { opacity: 0; visibility: hidden; }
+.kod-yeri-okul {
+  align-self: start; display: flex; align-items: center; gap: 10px; min-height: 52px; margin: 0; padding: 8px 14px;
+  border: 1px solid var(--cizgi); border-radius: var(--kose-dugme); background: var(--yuzey-2); color: var(--soluk);
+  font-size: 15px; line-height: 1.35; overflow-wrap: anywhere;
+}
+.kod-yeri-okul .simge { flex: none; color: var(--ana); }
+.kod-yeri-okul b { color: var(--metin); font-weight: 600; }
+.kod-yeri-kisisel { display: flex; flex-direction: column; gap: 6px; }
+.kod-yeri-kisisel .ipucu { font-size: 14px; }
 
 /* Öğrencinin kişi kartı Bilgilerim'i açar */
 .kimlik-bag { text-decoration: none; color: inherit; border-radius: 8px; }

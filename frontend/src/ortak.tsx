@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { HOCA_ROLLERI, type Kullanici } from "./api";
 import { DurumEtiketi } from "./bilesenler/DurumEtiketi";
 import { Iskelet } from "./bilesenler/Iskelet";
+import { Logo } from "./bilesenler/Logo";
 import { Simge } from "./bilesenler/Simge";
 import { Uyari, type UyariTuru } from "./bilesenler/Uyari";
 import type { Renk } from "./durum";
@@ -93,7 +94,7 @@ export function Cerceve({ kullanici, cikisYap, children }: { kullanici: Kullanic
         {acik && <div className="perde" onClick={() => setAcik(false)} />}
         <nav ref={yanMenu} id="yan-menu" className={acik ? "yan acik" : "yan"} aria-label="Ana menü">
           <div className="yan-logo">
-            <span className="logo-daire" aria-hidden="true">BAÜN</span>
+            <Logo />
             <div>
               <b>Staj Yönetim Sistemi</b>
               <span>Bilgisayar Mühendisliği</span>
@@ -143,7 +144,7 @@ export function Cerceve({ kullanici, cikisYap, children }: { kullanici: Kullanic
               <Simge ad={acik ? "kapat" : "menu"} boyut={22} />
             </button>
             <div className="marka">
-              <span className="logo-daire" aria-hidden="true">BAÜN</span>
+              <Logo />
               <span>Staj Yönetim Sistemi</span>
             </div>
             <div className="ekmek">

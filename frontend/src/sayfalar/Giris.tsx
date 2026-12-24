@@ -3,13 +3,14 @@
 // filtresi kodları bazı öğrencilerde tutuyor.
 // ilk girişte profil doldurma ekranları. Giriş ekranı iki parçalıdır: solda kurumsal tanıtım, sağda form;
 // telefonda yalnızca form görünür.
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import {
   ApiHatasi, ben, girisSecenekleri, kodGir, kodIste, profilDoldur, type GirisKimligi, type GirisSecenekleri,
   type Kullanici,
 } from "../api";
 import { Dugme } from "../bilesenler/Dugme";
 import { FormAlani } from "../bilesenler/FormAlani";
+import { Logo } from "../bilesenler/Logo";
 import { Simge } from "../bilesenler/Simge";
 import { Uyari } from "../bilesenler/Uyari";
 import { ORNEK_EPOSTA } from "../bilgiler";
@@ -41,7 +42,7 @@ function Tanitim() {
     <aside className="giris-panel" aria-label="Sistem hakkında">
       <Desen />
       <div className="giris-kurum">
-        <span className="logo-daire" aria-hidden="true">BAÜN</span>
+        <Logo />
         <div>
           <b>Balıkesir Üniversitesi</b>
           <span>Mühendislik Fakültesi</span>
@@ -86,12 +87,97 @@ function KodBilgisi({ adres, dakika, kisisel }: { adres: string; dakika: number;
 
 const sureYazisi = (sn: number) => `${Math.floor(sn / 60)}:${String(sn % 60).padStart(2, "0")}`;
 
+type Kanal = "okul" | "kisisel";
+
+/**
+ * Öğrencinin kodu nereye isteyeceği: iki parçalı seçim ve altında her zaman aynı yükseklikte tek bir alan
+ * (okulda salt okunur adres satırı, kişiselde e-posta kutusu). İki görünüm üst üste durur; yalnızca biri
+ * görünür, böylece seçim değişince sayfa kaymaz. Ayar kapalıysa seçim gösterilmez, yalnızca okul satırı kalır.
+ */
+function KodYeri({ kanal, setKanal, secimVar, kilitli, okulAdresi, kisiselAdres, setKisiselAdres }: {
+  kanal: Kanal; setKanal: (k: Kanal) => void; secimVar: boolean; kilitli: boolean; okulAdresi: string;
+  kisiselAdres: string; setKisiselAdres: (a: string) => void;
+}) {
+  const id = useId();
+  const dugmeler = useRef<Record<Kanal, HTMLButtonElement | null>>({ okul: null, kisisel: null });
+  const secili: Kanal = secimVar ? kanal : "okul";
+
+  // Ok tuşları seçimi değiştirir ve odağı seçilene taşır (radyo grubu davranışı)
+  function tus(e: KeyboardEvent<HTMLDivElement>) {
+    const ileri = e.key === "ArrowRight" || e.key === "ArrowDown";
+    const geri = e.key === "ArrowLeft" || e.key === "ArrowUp";
+    let hedef: Kanal | null = null;
+    if (ileri || geri) hedef = secili === "okul" ? "kisisel" : "okul";
+    else if (e.key === "Home") hedef = "okul";
+    else if (e.key === "End") hedef = "kisisel";
+    if (!hedef) return;
+    e.preventDefault();
+    setKanal(hedef);
+    dugmeler.current[hedef]?.focus();
+  }
+
+  const parca = (k: Kanal, yazi: string) => (
+    <button
+      ref={(el) => { dugmeler.current[k] = el; }}
+      type="button"
+      role="radio"
+      aria-checked={secili === k}
+      aria-describedby={k === "okul" ? `${id}-okul` : undefined}
+      tabIndex={secili === k ? 0 : -1}
+      disabled={kilitli}
+      onClick={() => setKanal(k)}
+    >
+      {yazi}
+    </button>
+  );
+
+  return (
+    <div className="kod-yeri">
+      {secimVar && (
+        <>
+          <span id={`${id}-soru`} className="kod-yeri-soru">Kod nereye gelsin?</span>
+          <div className="segment" role="radiogroup" aria-labelledby={`${id}-soru`} data-secim={secili}
+            aria-disabled={kilitli || undefined} onKeyDown={tus}>
+            <span className="segment-gosterge" aria-hidden="true" />
+            {parca("okul", "Okul e-postam")}
+            {parca("kisisel", "Kişisel e-postam")}
+          </div>
+        </>
+      )}
+      <div className="kod-yeri-alan" data-secim={secili}>
+        <p id={`${id}-okul`} className="kod-yeri-okul" inert={secili !== "okul"} aria-hidden={secili !== "okul" || undefined}>
+          <Simge ad="posta" boyut={18} />
+          <span>
+            {okulAdresi
+              ? <>Kod <b>{okulAdresi.split("@")[0]}@<wbr />{okulAdresi.split("@")[1]}</b> adresine gönderilecek</>
+              : "Kod okul e-postanıza gönderilecek"}
+          </span>
+        </p>
+        <div className="kod-yeri-kisisel" inert={secili !== "kisisel"} aria-hidden={secili !== "kisisel" || undefined}>
+          <input
+            type="email"
+            aria-label="Kişisel e-posta adresi"
+            aria-describedby={`${id}-not`}
+            placeholder="e-posta adresiniz"
+            value={kisiselAdres}
+            onChange={(e) => setKisiselAdres(e.target.value)}
+            disabled={kilitli}
+            autoComplete="email"
+            required={secili === "kisisel"}
+          />
+          <span id={`${id}-not`} className="ipucu">İlk girişte bu adres numaranıza bağlanır.</span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function Giris({ girdi, uyari }: { girdi: (k: Kullanici) => void; uyari?: string }) {
   // Öğrenci numarasıyla, akademik ve idari personel (komisyon, danışman, büro) e-postayla girer. Rolü sunucu belirler.
   const [rol, setRol] = useState<"ogrenci" | "ogretmen">("ogrenci");
   const [kimlik, setKimlik] = useState("");
   // Öğrenci: kodun gideceği yer (okul e-postası varsayılan) ve kişisel e-posta adresi
-  const [kanal, setKanal] = useState<"okul" | "kisisel">("okul");
+  const [kanal, setKanal] = useState<Kanal>("okul");
   const [kisiselAdres, setKisiselAdres] = useState("");
   const [secenekler, setSecenekler] = useState<GirisSecenekleri | null>(null);
   const [kod, setKod] = useState("");
@@ -193,7 +279,7 @@ export function Giris({ girdi, uyari }: { girdi: (k: Kullanici) => void; uyari?:
       <main id="icerik" className="giris-ana" tabIndex={-1}>
         <div className="giris-ust">
           <div className="giris-telefon-baslik">
-            <span className="logo-daire" aria-hidden="true">BAÜN</span>
+            <Logo />
             <span>Staj Yönetim Sistemi</span>
           </div>
           <button type="button" className="tema-dugme" aria-label="Koyu tema" aria-pressed={koyu} onClick={temaDegistir}>
@@ -225,9 +311,9 @@ export function Giris({ girdi, uyari }: { girdi: (k: Kullanici) => void; uyari?:
                 </label>
               </fieldset>
               {rol === "ogrenci" ? (
-                <FormAlani etiket="Öğrenci numarası" yardim="Numaranızı girmeniz yeterlidir; adres otomatik tamamlanır.">
-                  {(b) => (
-                    <div className="ekli-girdi">
+                <>
+                  <FormAlani etiket="Öğrenci numarası">
+                    {(b) => (
                       <input
                         {...b}
                         type="text"
@@ -241,10 +327,18 @@ export function Giris({ girdi, uyari }: { girdi: (k: Kullanici) => void; uyari?:
                         required
                         autoFocus
                       />
-                      <span aria-hidden="true">@{okulAlanAdi}</span>
-                    </div>
-                  )}
-                </FormAlani>
+                    )}
+                  </FormAlani>
+                  <KodYeri
+                    kanal={kanal}
+                    setKanal={setKanal}
+                    secimVar={kisiselAcik}
+                    kilitli={asama === "kod"}
+                    okulAdresi={kimlik ? `${kimlik}@${okulAlanAdi}` : ""}
+                    kisiselAdres={kisiselAdres}
+                    setKisiselAdres={setKisiselAdres}
+                  />
+                </>
               ) : (
                 <FormAlani etiket="Kurum e-posta adresi" yardim="Komisyon üyeleri, danışmanlar ve staj bürosu için.">
                   {(b) => (
@@ -261,35 +355,6 @@ export function Giris({ girdi, uyari }: { girdi: (k: Kullanici) => void; uyari?:
                     />
                   )}
                 </FormAlani>
-              )}
-              {rol === "ogrenci" && kisiselAcik && (
-                <fieldset className="kod-yeri" disabled={asama === "kod"}>
-                  <legend>Kodu nereye gönderelim?</legend>
-                  <label className="secenek">
-                    <input type="radio" name="kanal" value="okul" checked={kanal === "okul"} onChange={() => setKanal("okul")} />
-                    <span>Okul e-postam <span className="soluk">({kimlik || "numara"}@{okulAlanAdi})</span></span>
-                  </label>
-                  <label className="secenek">
-                    <input type="radio" name="kanal" value="kisisel" checked={kanal === "kisisel"} onChange={() => setKanal("kisisel")} />
-                    <span>Kişisel e-postam</span>
-                  </label>
-                  {kanal === "kisisel" && (
-                    <FormAlani etiket="Kişisel e-posta adresi"
-                      yardim="İlk girişte bu adres numaranıza bağlanır; sonraki girişlerde yalnızca bu adres kabul edilir.">
-                      {(b) => (
-                        <input
-                          {...b}
-                          type="email"
-                          placeholder="ad.soyad@gmail.com"
-                          value={kisiselAdres}
-                          onChange={(e) => setKisiselAdres(e.target.value)}
-                          autoComplete="email"
-                          required
-                        />
-                      )}
-                    </FormAlani>
-                  )}
-                </fieldset>
               )}
               {asama === "kod" && bilgi && (
                 <>
