@@ -10,7 +10,7 @@ from datetime import date
 import pytest
 from pypdf import PdfWriter
 from pypdf.generic import DictionaryObject, NameObject, NumberObject, StreamObject
-from sqlalchemy import select
+from sqlalchemy import delete, select
 
 from app import ayarlar, okuma_isi
 from app.ek1_bicim import (
@@ -314,6 +314,8 @@ def test_1_model_emin_degilse_hocaya():
 
 
 def test_20_guz_baslamadan_bitmiyorsa_mesaj(db):
+    db.execute(delete(AkademikTakvim).where(AkademikTakvim.akademik_yil == "2027-2028",
+                                            AkademikTakvim.olay == "guz_yariyili"))
     db.add(AkademikTakvim(akademik_yil="2027-2028", olay="guz_yariyili",
                           baslangic=date(2027, 7, 26), bitis=date(2028, 1, 10)))
     db.commit()

@@ -24,6 +24,8 @@ from app.modeller import (
 )
 from app.takvim_verisi import (
     AKADEMIK_TAKVIM_2026_2027,
+    GUZ_YARIYILI_2027_2028,
+    SONRAKI_AKADEMIK_YIL,
     AKADEMIK_YIL,
     TAM_TATILLER_2027,
     YARIM_GUNLER_2027,
@@ -77,6 +79,11 @@ def yukle(db: Session) -> None:
             AkademikTakvim.akademik_yil == AKADEMIK_YIL, AkademikTakvim.olay == olay
         )) is None:
             db.add(AkademikTakvim(akademik_yil=AKADEMIK_YIL, olay=olay, baslangic=bas, bitis=son))
+    olay, bas, son = GUZ_YARIYILI_2027_2028
+    if db.scalar(select(AkademikTakvim).where(
+        AkademikTakvim.akademik_yil == SONRAKI_AKADEMIK_YIL, AkademikTakvim.olay == olay
+    )) is None:
+        db.add(AkademikTakvim(akademik_yil=SONRAKI_AKADEMIK_YIL, olay=olay, baslangic=bas, bitis=son))
 
     mevcut_tatiller = set(db.scalars(select(Tatil.tarih)))
     for liste, tur in ((TAM_TATILLER_2027, TatilTuru.tam), (YARIM_GUNLER_2027, TatilTuru.yarim)):

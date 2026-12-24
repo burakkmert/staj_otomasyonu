@@ -30,8 +30,9 @@ test.describe("01: hatasız, ücretsiz staj (telefon genişliğinde)", () => {
 
     await page.getByRole("link", { name: "Ana sayfaya dön" }).click();
     await expect(page.getByRole("heading", { name: "Belgeleriniz tamam" })).toBeVisible();
-    // Yaz stajında son teslim güz yarıyılından sayılır; 2027-2028 güz tarihi girilmediği için yazmaz
-    await expect(page.getByText("Defter ve vlog için son gün")).toHaveCount(0);
+    // Yaz stajında son teslim güz yarıyılından (başlangıç verisinde örnek 27 Eylül 2027) 30 gün sonra
+    await expect(page.getByText("Defter ve vlog için son gün")).toBeVisible();
+    await expect(page.getByText(/27 Ekim 2027/).first()).toBeVisible();
     await page.getByRole("link", { name: "EK-3'ü kontrol et" }).click();
 
     await expect(page.getByRole("heading", { name: "EK-3 öğrenci bilgileri" })).toBeVisible();

@@ -23,6 +23,11 @@ AKADEMIK_TAKVIM_2026_2027 = [
     ("yaz_ogretimi", date(2027, 7, 19), date(2027, 8, 20)),
 ]
 
+# 2027-2028 güz yarıyılı: ÖRNEK tarih (resmî takvim henüz yok). Yaz stajında defter, sicil fişi ve vlogun
+# son teslim günü bu günden sayılır. Komisyon başkanı yönetim panelinin "Takvim ve formlar" bölümünden değiştirir.
+SONRAKI_AKADEMIK_YIL = "2027-2028"
+GUZ_YARIYILI_2027_2028 = ("guz_yariyili", date(2027, 9, 27), date(2028, 1, 14))
+
 # (tarih, ad)
 TAM_TATILLER_2027 = [
     (date(2027, 1, 1), "Yılbaşı"),

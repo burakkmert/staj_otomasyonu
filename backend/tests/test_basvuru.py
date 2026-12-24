@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import select
+from sqlalchemy import delete, select
 
 from app import belge_dosyasi, giris, okuma_isi, saat
 from app.baslangic_verisi import yukle
@@ -362,8 +362,16 @@ def test_bitisi_kod_hesaplar():
     assert d["bitis"] == "2027-07-28"
 
 
+def guz_sil(db):
+    """Başlangıç verisindeki örnek 2027-2028 güz yarıyılını kaldırır."""
+    db.execute(delete(AkademikTakvim).where(AkademikTakvim.akademik_yil == "2027-2028",
+                                            AkademikTakvim.olay == "guz_yariyili"))
+    db.commit()
+
+
 def guz_ekle(db, baslangic=date(2027, 9, 27)):
     """2027-2028 güz yarıyılı (uydurma tarih). Yaz stajının son teslim günü buradan sayılır."""
+    guz_sil(db)
     db.add(AkademikTakvim(akademik_yil="2027-2028", olay="guz_yariyili", baslangic=baslangic,
                           bitis=date(2028, 1, 14)))
     db.commit()
@@ -380,8 +388,9 @@ def test_yaz_staji_son_teslim_guz_yariyilindan_30_gun_sonra(baslangic, cumartesi
     assert c.get("/api/basvurular").json()[0]["son_teslim"] == "2027-10-27"
 
 
-def test_guz_yariyili_girilmediyse_son_teslim_yok():
+def test_guz_yariyili_girilmediyse_son_teslim_yok(db):
     c = istemci_ac(1)
+    guz_sil(db)
     assert basvur(c, date(2027, 7, 5)).json()["son_teslim"] is None
 
 
@@ -554,9 +563,9 @@ def test_hocaya_dusen_madde_gonderimi_engellemez(okuyucu):
     d = detay(c, bid)
     madde31 = next(k for k in d["kontroller"] if k["no"] == 31)
     assert madde31["sonuc"] == "hocaya_duser" and "asgari" in madde31["mesaj"]
-    # 10, 20 ve asgari ücret girilmemişken 31 her başvuruda rutin bakılır; dikkat işareti değildir.
+    # 10 ve asgari ücret girilmemişken 31 her başvuruda rutin bakılır; dikkat işareti değildir.
     rutin = {k["no"] for k in d["kontroller"] if k["sonuc"] == "hocaya_duser"}
-    assert {10, 20, 31} <= rutin
+    assert {10, 31} <= rutin
     assert not any(k["dikkat"] for k in d["kontroller"])
     assert not d["hocaya_isaretli"] and onayla_gonder(c, bid).status_code == 200
 
