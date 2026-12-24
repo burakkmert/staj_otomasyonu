@@ -264,7 +264,7 @@ def indir(db: Session, basvuru: Basvuru, kullanici: Kullanici, tur: str) -> tupl
 
     _turu_denetle(db, basvuru, tur)
     if taslak(db, basvuru, tur) is None:
-        raise _hata(409, f"Önce {tur} formunu doldur.")
+        raise _hata(409, f"Önce {tur} formunu doldurun.")
     ham = ham_degerler(db, basvuru, tur)
     sorunlar = hatalar(db, basvuru, tur, ham)
     if sorunlar:
@@ -283,7 +283,7 @@ def indir(db: Session, basvuru: Basvuru, kullanici: Kullanici, tur: str) -> tupl
     try:
         pdf = sablon.pdf_uret(tur, degerler, kimlik, f"{tur} {FORM_ADLARI[tur]}")
     except sablon.SablonHatasi as e:
-        raise _hata(503, f"Form şu an hazırlanamadı ({e}). Biraz sonra yeniden dene.") from None
+        raise _hata(503, f"Form şu an hazırlanamadı ({e}). Biraz sonra yeniden deneyin.") from None
     islem_yaz(db, "form_indirildi", kullanici_id=kullanici.id, basvuru_id=basvuru.id, yeni=f"{tur} sürüm {kayit.surum}")
     return pdf, dosya_adi(basvuru, tur)
 
@@ -299,19 +299,19 @@ def yuklemeyi_eslestir(db: Session, basvuru: Basvuru, belge_turu_: str, icerik: 
         if son_indirilen(db, basvuru.id, tur) is not None:
             raise _hata(409, f"{tur} formundaki bilgiler, formu indirdikten sonra değişti. Formu yeniden indirip "
                              "imzalatman ve kaşeletmen gerekiyor.", {"kod": "yeniden_indir"})
-        raise _hata(409, f"Önce {tur} formunu sistemde doldurup indir; imzalatıp kaşelettikten sonra yükle.",
+        raise _hata(409, f"Önce {tur} formunu sistemde doldurup indirin; imzalatıp kaşelettikten sonra yükleyin.",
                     {"kod": "once_indir"})
     kimlik = sablon.kimlik_oku(icerik)
     if kimlik is None:
         return guncel.surum, "yok"
     if kimlik.basvuru_id != basvuru.id:
-        raise _hata(422, "Yüklediğin form başka bir başvuruya ait. Kendi başvurunun formunu indirip yükle.",
+        raise _hata(422, "Yüklediğiniz form başka bir başvuruya ait. Kendi başvurunuzun formunu indirip yükleyin.",
                     {"kod": "baska_basvuru"})
     if kimlik.tur != tur:
-        raise _hata(422, f"Yüklediğin dosya {kimlik.tur} formu; buraya {tur} yüklemelisin.", {"kod": "baska_form"})
+        raise _hata(422, f"Yüklediğiniz dosya {kimlik.tur} formu; buraya {tur} yüklemelisiniz.", {"kod": "baska_form"})
     if kimlik.surum != guncel.surum:
-        raise _hata(422, f"Yüklediğin {tur} eski bilgilerle indirilmiş (sürüm {kimlik.surum}). Bilgilerin değişti; "
-                         "güncel formu indirip imzalatman gerekiyor.", {"kod": "eski_surum"})
+        raise _hata(422, f"Yüklediğiniz {tur} eski bilgilerle indirilmiş (sürüm {kimlik.surum}). Bilgileriniz değişti; "
+                         "güncel formu indirip imzalatmanız gerekiyor.", {"kod": "eski_surum"})
     return guncel.surum, "eslesti"
 
 

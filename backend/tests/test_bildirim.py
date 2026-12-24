@@ -28,7 +28,7 @@ from tests.test_hoca import baskan, gonderilmis, uye
 from tests.test_panel import kaydet, onizle
 from tests.test_telegram import telegram_bagla
 
-GIRIS_KONUSU = "Staj Portalı giriş kodun"
+GIRIS_KONUSU = "Staj Yönetim Sistemi giriş kodunuz"
 SOHBET = 7000000004        # uydurma Telegram sohbet numarası (32 bite sığmaz)
 
 
@@ -133,11 +133,11 @@ def test_cikis_yapinca_butun_eksikler_tek_mesajda_gider(okuyucu, db):
     cikis(c, db)
     assert len(giden()) == 1
     m = giden()[0]
-    assert m.alici == "ogrenci4@ornek.test" and m.konu == "Staj başvurunda eksik var"
-    assert m.metin.startswith("Merhaba Barış Hayalioğlu,")
-    assert "Başvurunda şunlar henüz tamam değil:" in m.metin
+    assert m.alici == "ogrenci4@ornek.test" and m.konu == "Staj başvurunuzda eksik var"
+    assert m.metin.startswith("Sayın Barış Hayalioğlu,")
+    assert "Başvurunuzda şunlar henüz tamam değil:" in m.metin
     assert f"• {ekran[4]}" in m.metin                  # öğrencinin ekranda gördüğü yazı
-    assert "• EK-3'ü okuyup onay kutusunu işaretlemelisin." in m.metin
+    assert "• EK-3'ü okuyup onay kutusunu işaretlemelisiniz." in m.metin
     assert "http://localhost:5173/basvurum" in m.metin
     assert "(4)" not in m.metin and "4. madde" not in m.metin       # numara öğrenciye görünmez
     kayit = mesajlar(db, bid)[0]
@@ -203,8 +203,8 @@ def test_iki_gunde_bir_uc_hatirlatma_sonra_hocaya_duser(okuyucu, db):
     assert "3 hatırlatmaya rağmen eksik" not in dikkat()
     assert tur(db, gun(6, 9))["hatirlatma"] == 0      # en çok 3
     assert tur(db, gun(6, 13))["hatirlatma"] == 0
-    assert [m.konu for m in giden()] == ["Staj başvurunda eksik var"] + [
-        f"Hatırlatma ({n}/3): Staj başvurunda eksik var" for n in (1, 2, 3)]
+    assert [m.konu for m in giden()] == ["Staj başvurunuzda eksik var"] + [
+        f"Hatırlatma ({n}/3): Staj başvurunuzda eksik var" for n in (1, 2, 3)]
     assert "3 hatırlatmaya rağmen eksik" in dikkat()
     db.expire_all()
     assert db.get(Basvuru, bid).durum == "eksik_var"   # durum değişmez
@@ -224,7 +224,7 @@ def test_hatirlatma_guncel_listeyi_tasir_sayac_sifirlanmaz(okuyucu, db):
     okuma_isi.bekleyenleri_isle(okuyucu=SahteOkuyucu(lambda belge, tanim: cevap))
     tur(db, gun(6, 3))
     son = giden()[-1]
-    assert son.konu == "Hatırlatma (1/3): Staj başvurunda eksik var"
+    assert son.konu == "Hatırlatma (1/3): Staj başvurunuzda eksik var"
     assert "Doğum tarihi" not in son.metin and "onay kutusunu" in son.metin
 
 
@@ -237,7 +237,7 @@ def test_aralik_ve_sayi_panelden(okuyucu, db):
     cikis(c, db)
     assert tur(db, gun(6, 2))["hatirlatma"] == 1
     assert tur(db, gun(6, 3))["hatirlatma"] == 0
-    assert giden()[-1].konu == "Hatırlatma (1/1): Staj başvurunda eksik var"
+    assert giden()[-1].konu == "Hatırlatma (1/1): Staj başvurunuzda eksik var"
 
 
 def test_pazartesi_disi_sebepli_basvuruda_gun_eksik_sayilmaz(okuyucu, db):
@@ -265,9 +265,9 @@ def test_onay_mesaji(okuyucu, db):
     assert baskan().post(f"/api/hoca/basvurular/{bid}/karar", json={"karar": "onayla"}).status_code == 200
     gonderim.bekleyenleri_gonder(db)
     m = giden()[-1]
-    assert m.konu == "Staj başvurun onaylandı"
-    assert "2027 yaz stajı başvurunu (5 Temmuz – 2 Ağustos 2027) komisyon başkanı onayladı" in m.metin
-    assert "SGK girişin staj bürosu tarafından yapılacak" in m.metin
+    assert m.konu == "Staj başvurunuz onaylandı"
+    assert "2027 yaz stajı başvurunuzu (5 Temmuz – 2 Ağustos 2027) staj komisyonu onayladı" in m.metin
+    assert "SGK girişiniz staj bürosu tarafından yapılacaktır" in m.metin
 
 
 def test_duzeltme_mesaji_sonra_ayni_hatirlatma_duzeni(okuyucu, db):
@@ -275,12 +275,12 @@ def test_duzeltme_mesaji_sonra_ayni_hatirlatma_duzeni(okuyucu, db):
     notu = "EK-1'deki işyeri adresini tam yaz."
     baskan().post(f"/api/hoca/basvurular/{bid}/karar", json={"karar": "duzeltme", "gerekce": notu})
     gonderim.bekleyenleri_gonder(db)
-    assert giden()[-1].konu == "Staj başvurunda düzeltme istendi" and f"\"{notu}\"" in giden()[-1].metin
+    assert giden()[-1].konu == "Staj başvurunuzda düzeltme istendi" and f"\"{notu}\"" in giden()[-1].metin
     cikis(c, db)                                      # ilk mesaj karar mesajıydı; yenisi gitmez
     assert len(giden()) == 1
     tur(db, gun(6, 3))
     son = giden()[-1]
-    assert son.konu == "Hatırlatma (1/3): Staj başvurunda eksik var"
+    assert son.konu == "Hatırlatma (1/3): Staj başvurunuzda eksik var"
     assert f"Komisyon başkanının istediği düzeltme: \"{notu}\"" in son.metin
 
 
@@ -289,7 +289,7 @@ def test_ret_mesaji(okuyucu, db):
     baskan().post(f"/api/hoca/basvurular/{bid}/karar", json={"karar": "reddet", "gerekce": "Staj alanı uygun değil."})
     gonderim.bekleyenleri_gonder(db)
     m = giden()[-1]
-    assert m.konu == "Staj başvurun reddedildi"
+    assert m.konu == "Staj başvurunuz reddedildi"
     assert "\"Staj alanı uygun değil.\"" in m.metin and "staj.komisyonu@ornek.test" in m.metin
     assert tur(db, gun(6, 10))["hatirlatma"] == 0     # reddedilen başvuruya hatırlatma yok
 
@@ -309,13 +309,13 @@ def test_panelden_eklenen_sart_mesaj_gonderir_sayac_bastan(okuyucu, db):
     assert kaydet(h, d, "ayar", "ek2", {"acik": True}).status_code == 200
     gonderim.bekleyenleri_gonder(db)
     m = giden()[-1]
-    assert m.konu == "Staj başvurunda yeni bir şart var"
-    assert "Komisyon staj şartlarını değiştirdi ve başvurun \"Eksik var\" durumuna döndü." in m.metin
+    assert m.konu == "Staj başvurunuzda yeni bir şart var"
+    assert "Komisyon staj şartlarını değiştirdi ve başvurunuz \"Eksik var\" durumuna döndü." in m.metin
     assert "EK-2" in m.metin
     kayit = mesajlar(db, bid)[0]
     assert kayit.tur == "panel_eksik" and kayit.anahtar == f"eksik:{bid}:1:0"
     tur(db, gun(6, 3))
-    assert giden()[-1].konu == "Hatırlatma (1/3): Staj başvurunda eksik var"
+    assert giden()[-1].konu == "Hatırlatma (1/3): Staj başvurunuzda eksik var"
 
 
 # --- takvim hatırlatmaları -------------------------------------------------------------------
@@ -326,21 +326,21 @@ def test_takvim_hatirlatmalari_bir_kez(okuyucu, db):
     _, bid = gonderilmis("01", okuyucu)               # 5 Temmuz - 2 Ağustos
     assert tur(db, gun(6, 24))["takvim"] == 0
     assert tur(db, gun(6, 25))["takvim"] == 1          # 10 gün kala, onay yok
-    assert giden()[-1].konu == "Staj başvurun henüz onaylanmadı"
-    assert "Stajın 5 Temmuz 2027'de başlıyor ama başvurun henüz onaylanmadı" in giden()[-1].metin
+    assert giden()[-1].konu == "Staj başvurunuz henüz onaylanmadı"
+    assert "Stajınız 5 Temmuz 2027'de başlıyor ancak başvurunuz henüz onaylanmadı" in giden()[-1].metin
     assert tur(db, gun(6, 26))["takvim"] == 0
     baskan().post(f"/api/hoca/basvurular/{bid}/karar", json={"karar": "onayla"})
     assert tur(db, gun(6, 27))["takvim"] == 0
     assert tur(db, gun(6, 28))["takvim"] == 1          # 7 gün kala: dilekçe
-    assert "en az 5 gün önce dilekçeyle fakülteye bildirmelisin" in giden()[-1].metin
+    assert "en az 5 gün önce dilekçeyle fakülteye bildirmeniz gerekir" in giden()[-1].metin
     assert tur(db, gun(7, 2))["takvim"] == 1           # 3 gün kala: SGK
-    assert "SGK kaydının yapıldığını e-Devlet'ten kontrol et" in giden()[-1].metin
+    assert "SGK kaydınızın yapıldığını e-Devlet'ten kontrol ediniz" in giden()[-1].metin
     assert tur(db, gun(7, 3))["takvim"] == 0
     assert tur(db, gun(8, 1))["takvim"] == 0
     assert tur(db, gun(8, 2))["takvim"] == 1           # bitiş günü
     m = giden()[-1]
-    assert "Stajın bugün, 2 Ağustos 2027'de bitiyor." in m.metin
-    assert "Staj defterini, vlog bağlantını ve sicil fişini 27 Ekim 2027'ye kadar teslim et." in m.metin
+    assert "Stajınız bugün, 2 Ağustos 2027'de bitiyor." in m.metin
+    assert "Staj defterinizi, vlog bağlantınızı ve sicil fişinizi 27 Ekim 2027'ye kadar teslim ediniz." in m.metin
     assert tur(db, gun(8, 3))["takvim"] == 0
     assert tur(db, gun(10, 16))["takvim"] == 0
     assert tur(db, gun(10, 17))["takvim"] == 1         # son teslimden 10 gün önce
@@ -365,8 +365,8 @@ def test_cumartesi_stajinda_gercek_bitis_ve_son_teslim(okuyucu, db):
     baskan().post(f"/api/hoca/basvurular/{bid}/karar", json={"karar": "onayla"})
     assert tur(db, gun(8, 4))["takvim"] == 1
     metin = giden()[-1].metin
-    assert "Stajın bugün, 4 Ağustos 2027'de bitiyor." in metin
-    assert "27 Ekim 2027'ye kadar teslim et" in metin        # yaz stajında güz yarıyılından 30 gün
+    assert "Stajınız bugün, 4 Ağustos 2027'de bitiyor." in metin
+    assert "27 Ekim 2027'ye kadar teslim ediniz" in metin        # yaz stajında güz yarıyılından 30 gün
     assert detay(c, bid)["son_teslim"] == "2027-10-27"
 
 
@@ -378,7 +378,7 @@ def test_kapali_sart_teslim_mesajina_yazilmaz(okuyucu, db):
     assert kaydet(h, d, "ayar", "vlog", {"acik": False}).status_code == 200
     tur(db, gun(8, 2))
     metin = giden()[-1].metin
-    assert "vlog" not in metin.lower() and "Staj defterini ve sicil fişini" in metin
+    assert "vlog" not in metin.lower() and "Staj defterinizi ve sicil fişinizi" in metin
     for sart in ("staj_defteri", "sicil_fisi"):
         assert kaydet(h, d, "ayar", sart, {"acik": False}).status_code == 200
     assert tur(db, gun(10, 17))["takvim"] == 0         # üçü de kapalı: mesaj yok

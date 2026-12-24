@@ -101,7 +101,7 @@ def profil_doldur(
     kullanici = db.merge(kullanici)
     # Numarayla açılan hesapta numara girişte yazıldı; başka numara yazılamaz
     if kullanici.ogrenci_no and degerler["ogrenci_no"] != kullanici.ogrenci_no:
-        raise HTTPException(422, "Öğrenci numaran giriş yaptığın numarayla aynı olmalı.")
+        raise HTTPException(422, "Öğrenci numaranız giriş yaptığınız numarayla aynı olmalı.")
     kullanici.ad_soyad = degerler["ad_soyad"]
     kullanici.ogrenci_no = degerler["ogrenci_no"]
     kullanici.telefon = degerler["telefon"]

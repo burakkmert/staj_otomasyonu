@@ -54,12 +54,12 @@ BELGE_ACABILEN = KOMISYON_ROLLERI
 OGRENCI = rol_gerekli(Rol.ogrenci)
 
 SIRADAKI_ADIM = {
-    "taslak": "Formları doldurup indir, imzalatıp yükle",
-    "eksik_var": "Eksikleri düzelt",
-    "onay_bekliyor": "EK-3'ü kontrol edip onayla, sonra gönder",
+    "taslak": "Formları doldurup indirin, imzalatıp yükleyin",
+    "eksik_var": "Eksikleri düzeltin",
+    "onay_bekliyor": "EK-3'ü kontrol edip onaylayın, sonra gönderin",
     "komisyonda": "Hocan inceliyor",
     "duzeltme_istendi": "Hocanın istediği düzeltmeyi yap",
-    "belgeler_bekleniyor": "Staj sonu belgelerini tamamla",
+    "belgeler_bekleniyor": "Staj sonu belgelerinizi tamamlayın",
     "degerlendirmede": "Hocan staj sonu belgelerini değerlendiriyor",
 }
 
@@ -252,7 +252,7 @@ def basvuru_detay(db: Session, basvuru: Basvuru, sicil_gorunur: bool = False) ->
     # 33 numaralı madde gönderimde çalışır; ekranda onay eksikliğini önceden de gösteriyoruz.
     onay_gerekli = ayarlar.acik_mi(db, basvuru.donem_id, "ek3_onay_kutusu")
     if onay_gerekli and durum.gecerli_onay is None and engeller != ["Başvuru zaten gönderildi."]:
-        engeller.append("EK-3'ü okuyup onay kutusunu işaretlemelisin.")
+        engeller.append("EK-3'ü okuyup onay kutusunu işaretlemelisiniz.")
     belgeler = {}
     for tur, gb in (("EK-1", durum.ek1), ("EK-2", durum.ek2)):
         bilgi = bi.belge_bilgisi(gb.belge if gb else None)

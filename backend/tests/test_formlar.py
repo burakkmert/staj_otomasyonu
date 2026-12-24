@@ -138,7 +138,7 @@ def test_e_h_ile_evet_hayir_ayni_cevap():
                                   "calisan_sayisi", "muhendis_sayisi", "muhendis_alani", "yurt_disi",
                                   "ucret_aliyor_mu", "yetkili_ad", "yetkili_unvan"])
 def test_zorunlu_alan_bos_kalamaz(alan):
-    assert hatalar(**{alan: ""})[alan] == "Bu alanı doldur."
+    assert hatalar(**{alan: ""})[alan] == "Bu alanı doldurun."
 
 
 @pytest.mark.parametrize("alan", ["isyeri_telefon", "isyeri_eposta", "yetkili_telefon", "yetkili_eposta", "faks"])

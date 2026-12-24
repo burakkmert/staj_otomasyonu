@@ -203,7 +203,7 @@ def _sayi_coz(ad: str, deger: Any) -> int | float | None:
     try:
         sayi = float(str(deger).replace(",", "."))
     except (TypeError, ValueError):
-        raise IsKuraliHatasi(422, f"{etiket_} için bir sayı yaz.") from None
+        raise IsKuraliHatasi(422, f"{etiket_} için bir sayı yazın.") from None
     if sayi < en_kucuk:
         raise IsKuraliHatasi(422, f"{etiket_} en az {en_kucuk} olmalı.")
     return int(sayi) if sayi.is_integer() else sayi
@@ -211,12 +211,12 @@ def _sayi_coz(ad: str, deger: Any) -> int | float | None:
 
 def _form_coz(tur: str, deger: Any) -> dict:
     if not isinstance(deger, dict) or not str(deger.get("dokuman_no") or "").strip():
-        raise IsKuraliHatasi(422, f"{tur} için doküman numarasını yaz.")
+        raise IsKuraliHatasi(422, f"{tur} için doküman numarasını yazın.")
     temiz = {"dokuman_no": str(deger["dokuman_no"]).strip(),
              "revizyon_no": str(deger.get("revizyon_no") or "").strip(),
              "revizyon_tarihi": deger.get("revizyon_tarihi") or None}
     if not temiz["revizyon_no"]:
-        raise IsKuraliHatasi(422, f"{tur} için revizyon numarasını yaz.")
+        raise IsKuraliHatasi(422, f"{tur} için revizyon numarasını yazın.")
     if temiz["revizyon_tarihi"]:
         temiz["revizyon_tarihi"] = _gun_coz(temiz["revizyon_tarihi"], "Revizyon tarihi").isoformat()
     if tur == "EK-1":
@@ -224,7 +224,7 @@ def _form_coz(tur: str, deger: Any) -> dict:
         for s in deger.get("gecerli_surumler") or []:
             no = str(s.get("revizyon_no") or "").strip()
             if not no:
-                raise IsKuraliHatasi(422, "Her geçerli EK-1 sürümü için revizyon numarasını yaz.")
+                raise IsKuraliHatasi(422, "Her geçerli EK-1 sürümü için revizyon numarasını yazın.")
             tarih = s.get("revizyon_tarihi") or None
             surumler.append({"revizyon_no": no,
                              "revizyon_tarihi": _gun_coz(tarih, "Revizyon tarihi").isoformat() if tarih else None})
@@ -421,7 +421,7 @@ def madde_ekle(db: Session, donem: Donem, belge: str, aciklama: str, kullanici: 
     """Başkanın eklediği madde: sistem kontrol etmez, hoca elle bakar (12. bölüm, panelin sınırı)."""
     belge, aciklama = belge.strip(), aciklama.strip()
     if not belge or not aciklama:
-        raise IsKuraliHatasi(422, "Yeni kontrol için belgeyi ve açıklamayı yaz.")
+        raise IsKuraliHatasi(422, "Yeni kontrol için belgeyi ve açıklamayı yazın.")
     no = (db.scalar(select(func.max(KontrolMaddesi.no)).where(KontrolMaddesi.donem_id == donem.id)) or 0) + 1
     db.add(KontrolMaddesi(donem_id=donem.id, no=no, belge=belge[:50], aciklama=aciklama[:300],
                           karar_veren="Hoca (elle)", sorun_olursa=HOCAYA, sabit=False, acik=True))
@@ -431,7 +431,7 @@ def madde_ekle(db: Session, donem: Donem, belge: str, aciklama: str, kullanici: 
                          etkilenen=0, degistiren_id=kullanici.id)
     db.add(kayit)
     islem_yaz(db, "panel", kullanici_id=kullanici.id, yeni=aciklama[:300],
-              neden=f"Yönetim panelinde kontrol eklendi ({no}); hoca elle bakar.",
+              neden=f"Yönetim panelinde kontrol eklendi ({no}); komisyon elle bakar.",
               ayrinti={"donem_id": donem.id, "tur": "madde_ekle", "anahtar": str(no)})
     db.flush()
     return kayit

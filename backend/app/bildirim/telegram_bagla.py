@@ -25,13 +25,13 @@ from app.bildirim.saglayici import telegram_adresi
 from app.modeller import Kullanici, TelegramKodu
 from app.yapilandirma import yapilandirma
 
-BAGLANDI = "Bağlandı. Staj bildirimlerin artık buradan gelecek. İstersen siteden bağlantıyı kaldırabilirsin."
-ZATEN_BAGLI = "Bu hesap zaten bağlı. Staj bildirimlerin buradan geliyor."
-GECERSIZ = "Bağlantı kodu geçersiz ya da süresi dolmuş. Siteye dönüp \"Telegram'dan bildirim al\" düğmesine yeniden bas."
+BAGLANDI = "Bağlandı. Staj bildirimleriniz artık buradan gelecek. İsterseniz siteden bağlantıyı kaldırabilirsiniz."
+ZATEN_BAGLI = "Bu hesap zaten bağlı. Staj bildirimleriniz buradan geliyor."
+GECERSIZ = "Bağlantı kodu geçersiz ya da süresi dolmuş. Siteye dönüp \"Telegram'dan bildirim al\" düğmesine yeniden basın."
 BASKASINA_BAGLI = ("Bu Telegram hesabı başka bir öğrenciye bağlı. Önce o öğrencinin hesabıyla siteye girip "
-                   "bağlantıyı kaldır, sonra yeniden dene.")
+                   "bağlantıyı kaldırın, sonra yeniden deneyin.")
 TANITIM = ("Bu bot yalnızca staj bildirimlerini gönderir. Bağlanmak için sitede \"Telegram'dan bildirim al\" "
-           "düğmesine bas.")
+           "düğmesine basın.")
 
 
 class ZatenBagli(Exception):

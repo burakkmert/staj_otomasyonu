@@ -24,7 +24,7 @@ from app.tarih import AY_ADLARI
 
 SORU_SATIRI = "Ekranda cevaplaman gereken bir soru var."
 EK1_YOK_SATIRI = "EK-1 yüklenmedi."
-ONAY_SATIRI = "EK-3'ü okuyup onay kutusunu işaretlemelisin."   # öğrenci ekranındaki yazı
+ONAY_SATIRI = "EK-3'ü okuyup onay kutusunu işaretlemelisiniz."   # öğrenci ekranındaki yazı
 
 
 @dataclass

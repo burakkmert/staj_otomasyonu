@@ -224,7 +224,7 @@ def test_girissiz_soru_cevap_ve_kaynak(istemci):
 
 def test_girissiz_alakasiz_soru_hocaya_iletilir(istemci):
     cevap = istemci.post("/api/sohbet/sor", json={"soru": "Python'da bir listeyi nasıl sıralarım?"}).json()
-    assert cevap["durum"] == "hocada" and cevap["mesaj"] == "Sorunuz hocaya iletildi."
+    assert cevap["durum"] == "hocada" and cevap["mesaj"] == "Sorunuz komisyona iletildi."
     assert cevap["cevap"] is None and cevap["kaynaklar"] == []
 
 

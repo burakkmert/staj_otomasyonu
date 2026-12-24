@@ -306,7 +306,7 @@ def karar_ver(basvuru_id: int, istek: KararIstegi, kullanici: Kullanici = Depend
                                  "yalnızca komisyondaki başvuruya karar verilir.")
     gerekce = (istek.gerekce or "").strip()
     if istek.karar != "onayla" and not gerekce:
-        raise HTTPException(422, "Düzeltme isterken ve reddederken gerekçe yazmalısın; öğrenci bunu görecek.")
+        raise HTTPException(422, "Düzeltme isterken ve reddederken gerekçe yazmalısınız; öğrenci bunu görecek.")
     yeni, metin = KARARLAR[istek.karar]
     bi.durum_degistir(db, basvuru, yeni, kullanici.id, gerekce or metin)
     karar_bildirimi(db, basvuru, istek.karar, gerekce or None)     # öğrenciye mesaj

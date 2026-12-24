@@ -1,4 +1,4 @@
-"""Bütün mesaj metinleri (19 Aralık 2026'da kullanıcı onayladı).
+"""Bütün mesaj metinleri (19 Aralık 2026'da kullanıcı onayladı; 24 Aralık'ta resmî "siz" diline çevrildi).
 
 Kural: mesajda öğrencinin adı ve öğrencinin ekranda gördüğü sorun yazısı olur; o yazı okunan değer
 içeriyorsa yerine aşağıdaki değersiz sorun yazısı (SORUN_YAZILARI) gelir. TC kimlik no, IBAN, telefon ve belgeden okunan değerler hiçbir mesajda olmaz. Hocanın
@@ -12,7 +12,7 @@ from app.tarih import AY_ADLARI
 from app.yapilandirma import yapilandirma
 
 MADDE = "•"
-EKSIK_BASLIGI = "Başvurunda şunlar henüz tamam değil:"
+EKSIK_BASLIGI = "Başvurunuzda şunlar henüz tamam değil:"
 
 # Sayının okunuşunun son sözcüğüne göre ekler: (yönelme, bulunma). "2027'ye", "2027'de"
 _BIRLER = {1: ("e", "de"), 2: ("ye", "de"), 3: ("e", "te"), 4: ("e", "te"), 5: ("e", "te"),
@@ -53,7 +53,7 @@ def aralik_yaz(baslangic: date, bitis: date) -> str:
 
 
 def _selam(ad: str | None) -> str:
-    return f"Merhaba {ad}," if ad else "Merhaba,"
+    return f"Sayın {ad}," if ad else "Merhaba,"
 
 
 def adres(yol: str = "/basvurum") -> str:
@@ -75,9 +75,10 @@ def _sure_metni(sure: timedelta) -> str:
 
 
 def giris_kodu(kod: str, gecerlilik: timedelta) -> tuple[str, str]:
-    return ("Staj Portalı giriş kodun",
-            f"Giriş kodun: {kod}\n\n"
-            f"Kod {_sure_metni(gecerlilik)} geçerli. Bu kodu sen istemediysen bu e-postayı yok sayabilirsin.")
+    # Düz metin; bağlantı yok (kimlik avı e-postalarından ayırt edilsin diye).
+    return ("Staj Yönetim Sistemi giriş kodunuz",
+            f"Giriş kodunuz: {kod}\n\n"
+            f"Kod {_sure_metni(gecerlilik)} geçerlidir. Bu kodu siz istemediyseniz bu e-postayı dikkate almayınız.")
 
 
 # --- değersiz sorun yazıları ---------------------------------------------------------
@@ -86,30 +87,30 @@ def giris_kodu(kod: str, gecerlilik: timedelta) -> tuple[str, str]:
 # Kontrol listesindeki her maddenin burada bir yazısı olmalı (test_eksik_satirlari denetler).
 SORUN_YAZILARI: dict[int, str] = {
     1: "Formun sürümü geçerli değil ya da başlık kutusu değiştirilmiş.",
-    2: "Yüklediğin form staj türüne uygun değil.",
-    3: "Yüklediğin belge okunamadı.",
+    2: "Yüklediğiniz form staj türüne uygun değil.",
+    3: "Yüklediğiniz belge okunamadı.",
     4: "EK-1'de boş alanlar var: {alanlar}.",
     5: "EK-1'deki T.C. kimlik numarası geçerli değil.",
-    6: "EK-1'deki ad soyad ya da öğrenci numarası hesabındakiyle uyuşmuyor.",
+    6: "EK-1'deki ad soyad ya da öğrenci numarası hesabınızdakiyle uyuşmuyor.",
     7: "EK-1'deki doğum tarihi geçerli değil.",
     8: "EK-1'de telefon ya da e-posta biçimi yanlış: {alanlar}.",
-    9: "EK-1'de önceki staj bilgin yazılmamış.",
+    9: "EK-1'de önceki staj bilginiz yazılmamış.",
     10: "EK-1'deki işyerinin faaliyet alanı uygun görünmüyor.",
     11: "EK-1'e göre işyerinde mühendis yok.",
     12: "EK-1'deki mühendisin alanı uygun görünmüyor.",
     13: "EK-1'deki yurt dışı sorusunun cevabı anlaşılmıyor.",
-    14: "EK-1'deki staj tarihleri ya da cumartesi cevabı, seçtiğin staj günleriyle uyuşmuyor.",
-    15: "Stajın başlangıç günü uygun değil.",
+    14: "EK-1'deki staj tarihleri ya da cumartesi cevabı, seçtiğiniz staj günleriyle uyuşmuyor.",
+    15: "Stajınızın başlangıç günü uygun değil.",
     16: "EK-1'deki gün sayısı yanlış ya da yazılmamış.",
     17: "EK-1'deki bitiş tarihi, başlama tarihi ve gün sayısıyla uyuşmuyor.",
     18: "Başvuru dönemi şu anda açık değil.",
-    19: "Stajın, bahar bütünlemesi bitmeden başlıyor.",
-    20: "Stajın, güz dersleri başladıktan sonra bitiyor.",
+    19: "Stajınız, bahar bütünlemesi bitmeden başlıyor.",
+    20: "Stajınız, güz dersleri başladıktan sonra bitiyor.",
     21: "EK-1A'da haftalık staj günleri yetersiz.",
     22: "EK-1A'da işaretli günler, tarihler ve cumartesi cevabı birbiriyle uyuşmuyor.",
-    23: "Bu staj, diğer stajınla aynı tarihlere denk geliyor.",
+    23: "Bu staj, diğer stajınızla aynı tarihlere denk geliyor.",
     24: "EK-1'de işyeri imzası ya da kaşesi eksik ya da ıslak değil.",
-    25: "EK-1'de senin imzan ya da onay tarihin eksik ya da imzan ıslak değil.",
+    25: "EK-1'de sizin imzanız ya da onay tarihiniz eksik ya da imzanız ıslak değil.",
     26: "EK-1'de ücret sorusu cevaplanmamış.",
     27: "EK-2 ücret formu yüklenmedi.",
     28: "EK-2'de boş alanlar var: {alanlar}.",
@@ -130,8 +131,8 @@ SORUN_YAZILARI: dict[int, str] = {
     43: "Staj defteri ya da sicil fişi süresinde teslim edilmedi.",
     44: "EK-1'deki öğrenci numarası geçerli değil.",
     45: "EK-1'deki ad soyad eksik ya da hatalı yazılmış.",
-    46: "EK-1'de uyruğun yazılmamış.",
-    47: "EK-1'deki telefonun geçerli bir cep telefonu numarası değil.",
+    46: "EK-1'de uyruğunuz yazılmamış.",
+    47: "EK-1'deki telefonunuz geçerli bir cep telefonu numarası değil.",
     48: "EK-1'de firma ya da yetkili telefonu eksik ya da yanlış yazılmış: {alanlar}.",
     49: "EK-1'de firma ya da yetkili e-postası eksik ya da yanlış yazılmış: {alanlar}.",
     50: "EK-1'deki çalışan sayısı geçerli değil.",
@@ -140,9 +141,9 @@ SORUN_YAZILARI: dict[int, str] = {
     53: "EK-1'deki yetkili adı hatalı yazılmış.",
     54: "EK-1'deki onay tarihi geçerli değil ya da form staj başlangıcından yeterince önce yüklenmemiş.",
     55: "EK-1'deki \"Yapacağı Staj Türü ve Gün Sayısı\" alanında gün sayısı yanlış ya da yazılmamış.",
-    56: "Yüklediğin formda yazanlar sistemde girdiğin bilgilerle tutmuyor: {alanlar}.",
-    57: "Yüklediğin formda elle değiştirilmiş ya da üstü çizilmiş alan var: {alanlar}.",
-    58: "Yüklediğin form güncel değil ya da bu başvuruya ait değil; formu yeniden indirip imzalatman gerekiyor.",
+    56: "Yüklediğiniz formda yazanlar sistemde girdiğiniz bilgilerle tutmuyor: {alanlar}.",
+    57: "Yüklediğiniz formda elle değiştirilmiş ya da üstü çizilmiş alan var: {alanlar}.",
+    58: "Yüklediğiniz form güncel değil ya da bu başvuruya ait değil; formu yeniden indirip imzalatmanız gerekiyor.",
 }
 
 
@@ -159,11 +160,11 @@ def degersiz_sorun(no: int, alanlar: list[str]) -> str:
 
 def eksik(ad: str | None, satirlar: list[str], hatirlatma_no: int = 0, en_cok: int = 3) -> tuple[str, str]:
     """hatirlatma_no 0: ilk mesaj (öğrenci eksikle çıktı); 1..en_cok: hatırlatma."""
-    konu = "Staj başvurunda eksik var"
+    konu = "Staj başvurunuzda eksik var"
     if hatirlatma_no:
         konu = f"Hatırlatma ({hatirlatma_no}/{en_cok}): {konu}"
     return konu, (f"{_selam(ad)}\n\n{EKSIK_BASLIGI}\n{_liste(satirlar)}\n\n"
-                  f"Eksikleri tamamlayıp başvurunu gönder: {adres()}")
+                  f"Eksikleri tamamlayıp başvurunuzu gönderiniz: {adres()}")
 
 
 STAJ_SONU_BASLIGI = "Staj sonu belgelerinde şunlar henüz tamam değil:"
@@ -175,61 +176,62 @@ def staj_sonu_eksik(ad: str | None, satirlar: list[str], hatirlatma_no: int = 0,
     if hatirlatma_no:
         konu = f"Hatırlatma ({hatirlatma_no}/{en_cok}): {konu}"
     return konu, (f"{_selam(ad)}\n\n{STAJ_SONU_BASLIGI}\n{_liste(satirlar)}\n\n"
-                  f"Eksikleri \"Staj sonu\" sayfasından tamamla: {adres()}")
+                  f"Eksikleri \"Staj sonu\" sayfasından tamamlayınız: {adres()}")
 
 
 def panel_staj_sonu(ad: str | None, satirlar: list[str]) -> tuple[str, str]:
     return ("Staj sonu için yeni bir şart var",
-            f"{_selam(ad)}\n\nKomisyon staj şartlarını değiştirdi ve stajın \"Belgeler bekleniyor\" durumuna döndü."
-            f"\n\n{STAJ_SONU_BASLIGI}\n{_liste(satirlar)}\n\nEksikleri \"Staj sonu\" sayfasından tamamla: {adres()}")
+            f"{_selam(ad)}\n\nKomisyon staj şartlarını değiştirdi ve stajınız \"Belgeler bekleniyor\" durumuna döndü."
+            f"\n\n{STAJ_SONU_BASLIGI}\n{_liste(satirlar)}\n\nEksikleri \"Staj sonu\" sayfasından tamamlayınız: {adres()}")
 
 
 def panel_eksik(ad: str | None, satirlar: list[str]) -> tuple[str, str]:
-    return ("Staj başvurunda yeni bir şart var",
-            f"{_selam(ad)}\n\nKomisyon staj şartlarını değiştirdi ve başvurun \"Eksik var\" durumuna döndü.\n\n"
-            f"{EKSIK_BASLIGI}\n{_liste(satirlar)}\n\nEksikleri tamamlayıp başvurunu gönder: {adres()}")
+    return ("Staj başvurunuzda yeni bir şart var",
+            f"{_selam(ad)}\n\nKomisyon staj şartlarını değiştirdi ve başvurunuz \"Eksik var\" durumuna döndü.\n\n"
+            f"{EKSIK_BASLIGI}\n{_liste(satirlar)}\n\nEksikleri tamamlayıp başvurunuzu gönderiniz: {adres()}")
 
 
 # --- hocanın kararı ----------------------------------------------------------------
 
 
 def karar_onay(ad: str | None, donem_adi: str, baslangic: date, bitis: date) -> tuple[str, str]:
-    return ("Staj başvurun onaylandı",
-            f"{_selam(ad)}\n\n{donem_adi} başvurunu ({aralik_yaz(baslangic, bitis)}) komisyon başkanı onayladı. "
-            f"Sıradaki adım: SGK girişin staj bürosu tarafından yapılacak.\n\n{adres()}")
+    return ("Staj başvurunuz onaylandı",
+            f"{_selam(ad)}\n\n{donem_adi} başvurunuzu ({aralik_yaz(baslangic, bitis)}) staj komisyonu onayladı. "
+            f"Sıradaki adım: SGK girişiniz staj bürosu tarafından yapılacaktır. Islak imzalı EK-1'in aslını "
+            f"komisyona elden teslim ediniz.\n\n{adres()}")
 
 
 def karar_duzeltme(ad: str | None, notu: str) -> tuple[str, str]:
-    return ("Staj başvurunda düzeltme istendi",
-            f"{_selam(ad)}\n\nKomisyon başkanı başvurunda düzeltme istedi. Başkanın notu: \"{notu}\"\n\n"
-            f"Düzeltip yeniden gönder: {adres()}")
+    return ("Staj başvurunuzda düzeltme istendi",
+            f"{_selam(ad)}\n\nStaj komisyonu başvurunuzda düzeltme istedi. Komisyonun notu: \"{notu}\"\n\n"
+            f"Düzeltip yeniden gönderiniz: {adres()}")
 
 
 def karar_ret(ad: str | None, notu: str) -> tuple[str, str]:
-    return ("Staj başvurun reddedildi",
-            f"{_selam(ad)}\n\nKomisyon başkanı başvurunu reddetti. Başkanın notu: \"{notu}\"\n\n"
-            f"Sorun varsa komisyona yaz: {yapilandirma().komisyon_eposta}")
+    return ("Staj başvurunuz reddedildi",
+            f"{_selam(ad)}\n\nStaj komisyonu başvurunuzu reddetti. Komisyonun notu: \"{notu}\"\n\n"
+            f"Sorunuz varsa komisyona yazınız: {yapilandirma().komisyon_eposta}")
 
 
 # --- takvim hatırlatmaları ------------------------------------------------------------
 
 
 def hatirlatma_onay(ad: str | None, baslangic: date) -> tuple[str, str]:
-    return ("Staj başvurun henüz onaylanmadı",
-            f"{_selam(ad)}\n\nStajın {tarihte(baslangic)} başlıyor ama başvurun henüz onaylanmadı. "
-            f"Komisyona yaz: {yapilandirma().komisyon_eposta}")
+    return ("Staj başvurunuz henüz onaylanmadı",
+            f"{_selam(ad)}\n\nStajınız {tarihte(baslangic)} başlıyor ancak başvurunuz henüz onaylanmadı. "
+            f"Komisyona yazınız: {yapilandirma().komisyon_eposta}")
 
 
 def hatirlatma_dilekce(ad: str | None, baslangic: date, en_az_gun: int) -> tuple[str, str]:
-    return ("Staj tarihin değişirse dilekçe ver",
-            f"{_selam(ad)}\n\nStaj tarihlerin değişirse ya da stajdan vazgeçersen bunu en az {en_az_gun} gün önce "
-            f"dilekçeyle fakülteye bildirmelisin. Stajın {tarihte(baslangic)} başlıyor.")
+    return ("Staj tarihiniz değişirse dilekçe veriniz",
+            f"{_selam(ad)}\n\nStaj tarihleriniz değişirse ya da stajdan vazgeçerseniz bunu en az {en_az_gun} gün önce "
+            f"dilekçeyle fakülteye bildirmeniz gerekir. Stajınız {tarihte(baslangic)} başlıyor.")
 
 
 def hatirlatma_sgk(ad: str | None, baslangic: date) -> tuple[str, str]:
-    return ("SGK kaydını kontrol et",
-            f"{_selam(ad)}\n\nStajın {tarihte(baslangic)} başlıyor. "
-            f"SGK kaydının yapıldığını e-Devlet'ten kontrol et.")
+    return ("SGK kaydınızı kontrol ediniz",
+            f"{_selam(ad)}\n\nStajınız {tarihte(baslangic)} başlıyor. "
+            f"SGK kaydınızın yapıldığını e-Devlet'ten kontrol ediniz.")
 
 
 def _birlestir(parcalar: list[str]) -> str:
@@ -242,14 +244,14 @@ def hatirlatma_teslim(ad: str | None, bitis: date, son_teslim: date, defter: boo
                       dekont: bool = False, kalan_gun: int | None = None) -> tuple[str, str] | None:
     """Bitiş günü (kalan_gun None) ve son teslimden önce (kalan_gun dolu) gider. Yalnızca
     öğrencinin henüz teslim etmedikleri yazılır; hepsi geldiyse ya da kapalıysa mesaj yok (None). Sicil fişini öğrenci kapalı zarfla elden verir."""
-    parcalar = [p for p, acik in (("staj defterini", defter), ("vlog bağlantını", vlog), ("sicil fişini", sicil),
-                                   ("banka dekontunu", dekont))
+    parcalar = [p for p, acik in (("staj defterinizi", defter), ("vlog bağlantınızı", vlog), ("sicil fişinizi", sicil),
+                                   ("banka dekontunuzu", dekont))
                 if acik]
     if not parcalar:
         return None
-    ilk = f"Teslime {kalan_gun} gün kaldı." if kalan_gun is not None else f"Stajın bugün, {tarihte(bitis)} bitiyor."
-    metin = f"{_selam(ad)}\n\n{ilk} {_birlestir(parcalar).capitalize()} {tarihe(son_teslim)} kadar teslim et."
+    ilk = f"Teslime {kalan_gun} gün kaldı." if kalan_gun is not None else f"Stajınız bugün, {tarihte(bitis)} bitiyor."
+    metin = f"{_selam(ad)}\n\n{ilk} {_birlestir(parcalar).capitalize()} {tarihe(son_teslim)} kadar teslim ediniz."
     if sicil:
-        metin += " Sicil fişini kapalı zarfla komisyona elden teslim edersin."
-    konu = "Staj belgelerini teslim et" if kalan_gun is None else f"Teslime {kalan_gun} gün kaldı"
+        metin += " Sicil fişinizi kapalı zarfla komisyona elden teslim ediniz."
+    konu = "Staj belgelerinizi teslim ediniz" if kalan_gun is None else f"Teslime {kalan_gun} gün kaldı"
     return konu, metin + f"\n\n{adres()}"

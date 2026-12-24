@@ -168,7 +168,7 @@ def basvuru_olustur(
     if staj_turu != StajTuru.yaz.value:
         raise IsKuraliHatasi(422, "Staj türü yaz ya da dönem içi olmalı.")
     if ogrenci.profil_eksik:
-        raise IsKuraliHatasi(409, "Önce ad soyad, öğrenci numarası ve telefon bilgilerini doldur.")
+        raise IsKuraliHatasi(409, "Önce ad soyad, öğrenci numarası ve telefon bilgilerinizi doldurun.")
     donem = yaz_donemi(db, baslangic.year)
     _kacinci_kontrol(db, donem, kacinci_staj)
     bitis, _ = gunleri_hesapla(db, donem, baslangic, cumartesi)
@@ -261,7 +261,7 @@ def gunleri_degistir(
 
 def _degistirilebilir_mi(basvuru: Basvuru) -> None:
     if BasvuruDurumu(basvuru.durum) not in OGRENCIDE_DURUMLAR:
-        raise IsKuraliHatasi(409, "Başvuru gönderildi; artık değişiklik yapamazsın.")
+        raise IsKuraliHatasi(409, "Başvurunuz gönderildi; artık değişiklik yapamazsınız.")
 
 
 # --- belgeler ---------------------------------------------------------------------
@@ -339,23 +339,23 @@ def duzelt(db: Session, basvuru: Basvuru, ogrenci: Kullanici, tur: str, alan: st
     if gb.okunuyor is None:
         raise IsKuraliHatasi(409, f"{tur} henüz okunmadı.")
     if not gb.okunuyor:
-        raise IsKuraliHatasi(409, f"{tur} okunamadı; düzeltme yerine net bir belge yükle.")
+        raise IsKuraliHatasi(409, f"{tur} okunamadı; düzeltme yerine net bir belge yükleyin.")
     isaret_mi = alan in duzeltilebilir_isaretler(tur)
     if not isaret_mi and alan not in duzeltilebilir_alanlar(tur):
         raise IsKuraliHatasi(422, f"{tur} belgesinde '{alan}' adlı bir bilgi yok.")
     if gb.dogrulama and not isaret_mi:
-        raise IsKuraliHatasi(422, "Bu bilgi sistemde girildi; Formlar ekranında değiştirip formu yeniden indir. "
+        raise IsKuraliHatasi(422, "Bu bilgi sistemde girildi; Formlar ekranında değiştirip formu yeniden indirin. "
                                   "Belgede doğru yazıyorsa \"Formumda doğru yazıyor, yanlış okunmuş\" de.")
     if deger is not None:
         deger = deger.strip()
         if isaret_mi and deger != "var":
             raise IsKuraliHatasi(422, "İmza ve kaşe için yalnızca \"formumda var\" denebilir.")
         if not deger:
-            raise IsKuraliHatasi(422, "Doğru değeri yaz.")
+            raise IsKuraliHatasi(422, "Doğru değeri yazın.")
         if len(deger) > 300:
             raise IsKuraliHatasi(422, "Değer çok uzun.")
         if sifreleme.hassas_mi(alan) and sifreleme.GIZLI in deger:
-            raise IsKuraliHatasi(422, "Gizlenmiş numara kaydedilemez; numaranın tamamını yaz.")
+            raise IsKuraliHatasi(422, "Gizlenmiş numara kaydedilemez; numaranın tamamını yazın.")
 
     okuma = belge.okuma
     duzeltmeler = dict(okuma.duzeltmeler or {})
@@ -392,7 +392,7 @@ def yanlis_okunmus(db: Session, basvuru: Basvuru, ogrenci: Kullanici, tur: str, 
     if gb is None or not gb.dogrulama:
         raise IsKuraliHatasi(409, f"{tur} sistemde doldurulmuş bir form değil.")
     if not gb.kullanilabilir:
-        raise IsKuraliHatasi(409, f"{tur} henüz doğrulanmadı ya da geçersiz; yeni belge yükle.")
+        raise IsKuraliHatasi(409, f"{tur} henüz doğrulanmadı ya da geçersiz; yeni belge yükleyin.")
     a = gb.alanlar.get(alan)
     if a is None or a.uyum is None:
         raise IsKuraliHatasi(422, f"{tur} belgesinde '{alan}' adlı bir bilgi yok.")
@@ -695,10 +695,10 @@ def onayla(db: Session, basvuru: Basvuru, ogrenci: Kullanici) -> Onay:
         raise IsKuraliHatasi(409, "Belgeler okunmadan EK-3 onaylanamaz.")
     ek3 = ek3_olustur(durum)
     if ek3["sari_alanlar"] and ek3.get("girilenden"):
-        raise IsKuraliHatasi(409, "Sarı alanlar belgeyle tutmuyor. Yeni belge yükle ya da belgende doğru yazıyorsa "
+        raise IsKuraliHatasi(409, "Sarı alanlar belgeyle tutmuyor. Yeni belge yükleyin ya da belgenizde doğru yazıyorsa "
                                   "\"Formumda doğru yazıyor, yanlış okunmuş\" de.", {"sari_alanlar": ek3["sari_alanlar"]})
     if ek3["sari_alanlar"]:
-        raise IsKuraliHatasi(409, "Sarı alanları formuna bakıp doldurmadan onaylayamazsın.",
+        raise IsKuraliHatasi(409, "Sarı alanları formunuza bakıp doldurmadan onaylayamazsınız.",
                              {"sari_alanlar": ek3["sari_alanlar"]})
     if not ek3["tamam"]:
         raise IsKuraliHatasi(409, "EK-3 için gereken belgeler henüz tamam değil.")
@@ -767,7 +767,7 @@ def geri_cek(db: Session, basvuru: Basvuru, ogrenci: Kullanici) -> Basvuru:
     if basvuru.durum != BasvuruDurumu.komisyonda.value:
         raise IsKuraliHatasi(409, "Yalnızca komisyona gönderilmiş başvuru geri çekilebilir.")
     if basvuru.incelemeye_alinma is not None:
-        raise IsKuraliHatasi(409, "Komisyon başvurunu incelemeye aldı; artık geri çekemezsin.")
+        raise IsKuraliHatasi(409, "Komisyon başvurunuzu incelemeye aldı; artık geri çekemezsiniz.")
     islem_yaz(db, "geri_cekildi", kullanici_id=ogrenci.id, basvuru_id=basvuru.id,
               neden="Öğrenci başvurusunu inceleme başlamadan geri çekti.")
     durum_degistir(db, basvuru, BasvuruDurumu.onay_bekliyor, ogrenci.id, "Öğrenci başvurusunu geri çekti.")

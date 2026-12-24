@@ -22,7 +22,7 @@ from app.yapilandirma import yapilandirma
 
 router = APIRouter()
 
-HOCAYA_ILETILDI = "Sorunuz hocaya iletildi."
+HOCAYA_ILETILDI = "Sorunuz komisyona iletildi."
 DURUM_ADLARI = {
     SoruDurumu.cevaplandi.value: "Chatbot cevapladı",
     SoruDurumu.hocada.value: "Hoca bekleniyor",
@@ -78,11 +78,11 @@ def sor(
     ayar = yapilandirma()
     soru = " ".join(istek.soru.split())
     if not soru:
-        raise HTTPException(422, "Sorunu yaz.")
+        raise HTTPException(422, "Sorunuzu yazın.")
     if len(soru) > ayar.sohbet_soru_en_uzun:
         raise HTTPException(422, f"Soru en çok {ayar.sohbet_soru_en_uzun} karakter olabilir.")
     if kullanici is None and not sinir.izin_var(istemci_ip(request), ayar.sohbet_dakikada_soru):
-        raise HTTPException(429, "Çok sık soru sordun. Bir dakika sonra yeniden dene.")
+        raise HTTPException(429, "Çok sık soru sordunuz. Bir dakika sonra yeniden deneyin.")
     kayit = cevapla.sor(db, soru, kullanici)
     db.commit()
     db.refresh(kayit)
@@ -145,7 +145,7 @@ def hoca_cevapla(
         raise HTTPException(404, "Soru bulunamadı.")
     metin = istek.cevap.strip()
     if not metin:
-        raise HTTPException(422, "Cevabı yaz.")
+        raise HTTPException(422, "Cevabı yazın.")
     eski = soru.durum
     soru.hoca_cevabi = metin
     soru.kaynak_olsun = istek.kaynak_olsun

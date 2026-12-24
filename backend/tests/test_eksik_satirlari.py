@@ -288,10 +288,10 @@ def test_her_maddenin_degersiz_sorun_yazisi_var():
 
 # Ekrandaki yazısı okunan değer içeren maddelerin mesajdaki karşılığı
 @pytest.mark.parametrize("no, beklenen", [
-    (6, "EK-1'deki ad soyad ya da öğrenci numarası hesabındakiyle uyuşmuyor."),
-    (14, "EK-1'deki staj tarihleri ya da cumartesi cevabı, seçtiğin staj günleriyle uyuşmuyor."),
+    (6, "EK-1'deki ad soyad ya da öğrenci numarası hesabınızdakiyle uyuşmuyor."),
+    (14, "EK-1'deki staj tarihleri ya da cumartesi cevabı, seçtiğiniz staj günleriyle uyuşmuyor."),
     (17, "EK-1'deki bitiş tarihi, başlama tarihi ve gün sayısıyla uyuşmuyor."),
-    (47, "EK-1'deki telefonun geçerli bir cep telefonu numarası değil."),
+    (47, "EK-1'deki telefonunuz geçerli bir cep telefonu numarası değil."),
     (53, "EK-1'deki yetkili adı hatalı yazılmış."),
     (54, "EK-1'deki onay tarihi geçerli değil ya da form staj başlangıcından yeterince önce yüklenmemiş."),
 ])

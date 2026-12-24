@@ -173,7 +173,7 @@ test.describe("sistemde doldurulan form (telefon genişliğinde)", () => {
     await bolumeGec(page, "Staj yapılan yerin");
     await expect(page.getByRole("textbox", { name: "Staj bitiş tarihi" })).toHaveValue("2 Ağustos 2027");
     // Kaşe istisnası olan alanların yanında not
-    await expect(page.getByText("Kaşede yazıyorsa boş bırakabilirsin").first()).toBeVisible();
+    await expect(page.getByText("Kaşede yazıyorsa boş bırakabilirsiniz").first()).toBeVisible();
 
     // Önce eski bilgiyle (faaliyet alanı) ve hatalı T.C. kimlik numarasıyla doldurulur
     const dogru = girilenler("sistemden/EK-1_31_imzali_kaseli.pdf");
@@ -224,7 +224,7 @@ test.describe("sistemde doldurulan form (telefon genişliğinde)", () => {
 
     // Başka başvurunun formu (görünmez kimlik): yüklenmez
     await yukle(page, "EK-1 kabul formu", "Yeni belge yükle", "sistemden/EK-1_34_baska_basvurunun_formu.pdf");
-    await expect(page.getByText("Yüklediğin form başka bir başvuruya ait.", { exact: false })).toBeVisible();
+    await expect(page.getByText("Yüklediğiniz form başka bir başvuruya ait.", { exact: false })).toBeVisible();
 
     // İmzalı, kaşeli form: tamam
     await yukle(page, "EK-1 kabul formu", "Yeni belge yükle", "sistemden/EK-1_31_imzali_kaseli.pdf");
@@ -360,7 +360,7 @@ test.describe("portal ve chatbot (telefon genişliğinde)", () => {
     await page.goto("/soru-sor");
     await page.getByLabel("Sorunuz").fill("Python'da bir listeyi nasıl sıralarım?");
     await page.getByRole("button", { name: "Sor", exact: true }).click();
-    await expect(page.getByText("Sorunuz hocaya iletildi.")).toBeVisible();
+    await expect(page.getByText("Sorunuz komisyona iletildi.")).toBeVisible();
     await expect(page.getByText(/^Kaynak:/)).toHaveCount(0);
     await yatayKaydirmaYok(page);
   });
@@ -371,7 +371,7 @@ test.describe("portal ve chatbot (telefon genişliğinde)", () => {
     await soranOgrenci.goto("/soru-sor");
     await soranOgrenci.getByLabel("Sorunuz").fill(YEMEK_SORUSU);
     await soranOgrenci.getByRole("button", { name: "Sor", exact: true }).click();
-    await expect(soranOgrenci.getByText("Sorunuz hocaya iletildi.")).toBeVisible();
+    await expect(soranOgrenci.getByText("Sorunuz komisyona iletildi.")).toBeVisible();
     const sorularim = soranOgrenci.getByRole("region", { name: "Sorularım" });
     await expect(sorularim.getByText(YEMEK_SORUSU)).toBeVisible();
     await expect(sorularim.getByText("Hoca bekleniyor")).toBeVisible();
@@ -510,7 +510,7 @@ test.describe("komisyon başkanı", () => {
     await page.getByRole("button", { name: "Öğrenciye gönder" }).click();
     await expect(page.getByText("Düzeltme istendi; öğrenci gerekçenizi görecek.")).toBeVisible();
 
-    const posta = await postaBekle(request, "ogrenci2@ornek.test", "Staj başvurunda düzeltme istendi");
+    const posta = await postaBekle(request, "ogrenci2@ornek.test", "Staj başvurunuzda düzeltme istendi");
     expect(posta.metin).toContain(`"${gerekce}"`);
     expect(posta.metin).not.toMatch(/TR\d{2}/);           // IBAN yok
 
@@ -542,11 +542,11 @@ test.describe("bildirim: e-postalar posta kutusuna düşüyor, dışarı çıkm�
     await page.getByRole("button", { name: "Çıkış yap" }).click();
     await expect(page).toHaveURL(/\/giris/);
 
-    const ilk = await postaBekle(request, OGRENCI, "Staj başvurunda eksik var");
-    expect(ilk.metin).toContain("Merhaba Barış Hayalioğlu,");
-    expect(ilk.metin).toContain("Başvurunda şunlar henüz tamam değil:");
+    const ilk = await postaBekle(request, OGRENCI, "Staj başvurunuzda eksik var");
+    expect(ilk.metin).toContain("Sayın Barış Hayalioğlu,");
+    expect(ilk.metin).toContain("Başvurunuzda şunlar henüz tamam değil:");
     expect(ilk.metin).toContain("Doğum tarihi");
-    expect(ilk.metin).toContain("EK-3'ü okuyup onay kutusunu işaretlemelisin.");
+    expect(ilk.metin).toContain("EK-3'ü okuyup onay kutusunu işaretlemelisiniz.");
     expect(ilk.metin).not.toContain(TC_04);
     expect(await postalar(request, OGRENCI)).toHaveLength(1);
 
@@ -556,7 +556,7 @@ test.describe("bildirim: e-postalar posta kutusuna düşüyor, dışarı çıkm�
     expect(await postalar(request, OGRENCI)).toHaveLength(1);
     await bugunuAyarla(request, "2027-06-03");
     await bildirimTuru(request);
-    const hatirlatma = await postaBekle(request, OGRENCI, "Hatırlatma (1/3): Staj başvurunda eksik var");
+    const hatirlatma = await postaBekle(request, OGRENCI, "Hatırlatma (1/3): Staj başvurunuzda eksik var");
     expect(hatirlatma.metin).toContain("Doğum tarihi");
     expect(hatirlatma.metin).not.toContain(TC_04);
   });
@@ -587,7 +587,7 @@ test("Telegram: bağlanınca mesaj Telegram'dan gider, bot engellenince bağlant
   await page.getByRole("button", { name: "Çıkış yap" }).click();
   await expect(page).toHaveURL(/\/giris/);
   await expect.poll(async () => (await telegramMesajlari(request, SOHBET)).at(-1))
-    .toContain("Başvurunda şunlar henüz tamam değil:");
+    .toContain("Başvurunuzda şunlar henüz tamam değil:");
   expect(await postalar(request, OGRENCI)).toHaveLength(0);
 
   // Öğrenci botu engeller: bağlantı kalkar, ekran yeniden bağlamayı önerir

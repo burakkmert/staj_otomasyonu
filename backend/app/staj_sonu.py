@@ -106,7 +106,7 @@ def vlog_adresi_dogrula(baglanti: str) -> str:
     except ValueError:
         gecerli = False
     if not gecerli or re.search(r"[\s<>\"']", metin):
-        raise IsKuraliHatasi(422, "Vlog bağlantısını https:// ile başlayan tam adres olarak yaz.")
+        raise IsKuraliHatasi(422, "Vlog bağlantısını https:// ile başlayan tam adres olarak yazın.")
     if len(metin) > 500:
         raise IsKuraliHatasi(422, "Bağlantı çok uzun.")
     return metin
@@ -244,7 +244,7 @@ class StajSonuKontrolcu(Kontrolcu):
     def _sicil_hazir(self, no: int) -> bool:
         sicil = self.s.sicil
         if sicil.okuma_durumu == OkumaDurumu.hata.value or sicil.okunuyor is False:
-            self._hocaya(no, "Sicil fişi okunamadı; belgeye bakarak kontrol et.")
+            self._hocaya(no, "Sicil fişi okunamadı; belgeye bakarak kontrol edin.")
             return False
         return sicil.okunuyor is True
 
@@ -317,7 +317,7 @@ class StajSonuKontrolcu(Kontrolcu):
     def _sayfalar(self, no: int) -> list[dict] | None:
         """Okunan sayfalar; okuma sürüyorsa None, okunamadıysa madde hocaya düşer."""
         if self.defter.okuma_durumu == OkumaDurumu.hata.value:
-            self._hocaya(no, "Staj defteri okunamadı; defteri açıp kontrol et.")
+            self._hocaya(no, "Staj defteri okunamadı; defteri açıp kontrol edin.")
             return None
         if self.defter.okuma_durumu != OkumaDurumu.okundu.value or self.defter.okuma is None:
             return None
@@ -496,12 +496,12 @@ def defter_sorunlu(db: Session, basvuru: Basvuru) -> bool:
 def _yukleme_acik(basvuru: Basvuru) -> None:
     durum = BasvuruDurumu(basvuru.durum)
     if durum == BasvuruDurumu.degerlendirmede:
-        raise IsKuraliHatasi(409, "Staj sonu belgelerin değerlendirmede; artık değişiklik yapamazsın.")
+        raise IsKuraliHatasi(409, "Staj sonu belgeleriniz değerlendirmede; artık değişiklik yapamazsınız.")
     if durum not in YUKLEME_DURUMLARI:
         raise IsKuraliHatasi(409, "Staj sonu belgeleri onaylanan staj bitince yüklenir.")
     if saat.bugun() < basvuru.bitis:
         raise IsKuraliHatasi(409, "Staj sonu belgelerini stajın bittiği günden "
-                                  f"({_gun(basvuru.bitis)}) itibaren yükleyebilirsin.")
+                                  f"({_gun(basvuru.bitis)}) itibaren yükleyebilirsiniz.")
 
 
 def yuklenebilir_mi(db: Session, basvuru: Basvuru, tur: str) -> None:
@@ -523,10 +523,10 @@ def _dosya_denetle(tur: str, icerik: bytes) -> tuple[str, str, int | None]:
     if tur != DEFTER:
         return mime, uzanti, None
     if mime != "application/pdf":
-        raise IsKuraliHatasi(415, "Staj defterini tek bir PDF dosyası olarak yükle.")
+        raise IsKuraliHatasi(415, "Staj defterinizi tek bir PDF dosyası olarak yükleyin.")
     sayfa = sayfa_sayisi(icerik)
     if not sayfa:
-        raise IsKuraliHatasi(422, "PDF açılamadı ya da parolalı; dosyayı yeniden oluşturup yükle.")
+        raise IsKuraliHatasi(422, "PDF açılamadı ya da parolalı; dosyayı yeniden oluşturup yükleyin.")
     return mime, uzanti, sayfa
 
 
@@ -574,7 +574,7 @@ def defter_itirazi(db: Session, basvuru: Basvuru, ogrenci: Kullanici, madde: int
         sonuc = next((s for s in hesapla(db, basvuru).sonuclar if s.no == madde), None)
         if (madde not in DEFTER_MADDELERI or sonuc is None or sonuc.sonuc not in ENGELLEYEN
                 or not sonuc.duzeltilebilir):
-            raise IsKuraliHatasi(422, "Bu sorun için \"yanlış okunmuş\" denemez; defteri düzeltip yeniden yükle.")
+            raise IsKuraliHatasi(422, "Bu sorun için \"yanlış okunmuş\" denemez; defteri düzeltip yeniden yükleyin.")
         duzeltmeler[anahtar] = {"deger": "var", "zaman": saat.simdi().isoformat()}
     else:
         duzeltmeler.pop(anahtar, None)

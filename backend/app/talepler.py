@@ -59,10 +59,10 @@ def olustur(db: Session, basvuru: Basvuru, ogrenci: Kullanici, tur: str, sebep: 
     if not sebep:
         raise IsKuraliHatasi(422, "Sebebini yazman gerekiyor; kararı komisyon verir.")
     if bekleyen(db, basvuru) is not None:
-        raise IsKuraliHatasi(409, "Bekleyen bir talebin var; komisyon karar verince yenisini açabilirsin.")
+        raise IsKuraliHatasi(409, "Bekleyen bir talebiniz var; komisyon karar verince yenisini açabilirsiniz.")
     if tur == "tarih":
         if yeni_baslangic is None:
-            raise IsKuraliHatasi(422, "Yeni başlangıç gününü seç.")
+            raise IsKuraliHatasi(422, "Yeni başlangıç gününü seçin.")
         cumartesi = basvuru.cumartesi if yeni_cumartesi is None else yeni_cumartesi
         # Yeni gün kurallara uymalı (hafta sonu, tatil, bütünleme); bitişi kod hesaplar
         gunleri_hesapla(db, yaz_donemi(db, yeni_baslangic.year), yeni_baslangic, cumartesi)
@@ -85,7 +85,7 @@ def karar_ver(db: Session, talep: Talep, kullanici: Kullanici, kabul: bool, notu
     basvuru = db.get(Basvuru, talep.basvuru_id)
     notu = (notu or "").strip() or None
     if not kabul and not notu:
-        raise IsKuraliHatasi(422, "Reddederken gerekçe yazmalısın; öğrenci bunu görecek.")
+        raise IsKuraliHatasi(422, "Reddederken gerekçe yazmalısınız; öğrenci bunu görecek.")
     if kabul and not talep_edilebilir_mi(basvuru):
         raise IsKuraliHatasi(409, f"Başvuru \"{DURUM_METINLERI[basvuru.durum]}\" durumunda; talep uygulanamaz.")
     talep.durum = "kabul" if kabul else "ret"
