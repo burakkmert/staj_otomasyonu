@@ -32,7 +32,7 @@ from datetime import date, datetime, timedelta
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
-from app import basvuru_islemleri as bi, saat, staj_sonu
+from app import basvuru_islemleri as bi, demo, saat, staj_sonu
 from app.bildirim import metinler
 from app.bildirim.eksikler import EksikListesi, eksik_listesi, staj_sonu_listesi
 from app.bildirim.gonderim import ayar, kuyruga_ekle
@@ -288,11 +288,15 @@ def sgk_listesi_hatirlatmasi(db: Session, bugun: date) -> int:
     sayi = 0
     for son, liste in sorted(gruplar.items()):
         liste.sort(key=lambda b: (b.ogrenci.ogrenci_no or "", b.id))
-        ogrenciler = [(b.ogrenci.ad_soyad or "", b.ogrenci.ogrenci_no or "", b.baslangic) for b in liste]
         for buro in burolar:
+            # Demo başvuruları yalnız demo bürosuna, gerçekler yalnız gerçek büroya
+            dunya = [b for b in liste if demo.ayni_dunya(buro, b.ogrenci)]
+            if not dunya:
+                continue
+            ogrenciler = [(b.ogrenci.ad_soyad or "", b.ogrenci.ogrenci_no or "", b.baslangic) for b in dunya]
             konu, metin = metinler.sgk_listesi(buro.ad_soyad, son, ogrenciler)
             sayi += kuyruga_ekle(db, kullanici=buro, tur="sgk_listesi", anahtar=f"sgk_listesi:{son}:{buro.id}",
-                                 konu=konu, metin=metin, ayrinti={"basvurular": [b.id for b in liste]}) is not None
+                                 konu=konu, metin=metin, ayrinti={"basvurular": [b.id for b in dunya]}) is not None
     return sayi
 
 

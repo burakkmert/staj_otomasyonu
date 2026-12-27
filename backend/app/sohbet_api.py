@@ -21,10 +21,10 @@ from pathlib import Path
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Response, UploadFile
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from app import depolama, saat
+from app import demo, depolama, saat
 from app.giris import gecerli_kullanici, istege_bagli_kullanici
 from app.hoca_api import KOMISYON
 from app.modeller import IslemKaydi, KaynakBelge, KaynakParcasi, Kullanici, SohbetSorusu, SoruDurumu
@@ -199,13 +199,18 @@ def hoca_soru_bilgisi(s: SohbetSorusu) -> dict:
 
 
 @router.get("/api/hoca/sorular")
-def hoca_sorulari(durum: str = "bekleyen", _: Kullanici = Depends(KOMISYON),
+def hoca_sorulari(durum: str = "bekleyen", kullanici: Kullanici = Depends(KOMISYON),
                   db: Session = Depends(db_oturumu)) -> dict:
     if durum not in SEKMELER:
         raise HTTPException(422, "Bilinmeyen sekme.")
-    sorular = db.scalars(select(SohbetSorusu).where(SohbetSorusu.durum.in_(SEKMELER[durum]))
+    # Demo hesabı yalnız demo hesaplarının sorularını, gerçek komisyon yalnız gerçek soruları görür
+    demo_soranlar = select(Kullanici.id).where(Kullanici.eposta.like(demo.ON_EK + "%" + demo.ALAN))
+    dunya = (SohbetSorusu.soran_id.in_(demo_soranlar) if demo.demo_mu(kullanici)
+             else or_(SohbetSorusu.soran_id.is_(None), SohbetSorusu.soran_id.not_in(demo_soranlar)))
+    sorular = db.scalars(select(SohbetSorusu).where(SohbetSorusu.durum.in_(SEKMELER[durum]), dunya)
                          .order_by(SohbetSorusu.id.desc()).limit(500))
-    sayilar = dict(db.execute(select(SohbetSorusu.durum, func.count()).group_by(SohbetSorusu.durum)).all())
+    sayilar = dict(db.execute(select(SohbetSorusu.durum, func.count()).where(dunya)
+                              .group_by(SohbetSorusu.durum)).all())
     return {
         "sorular": [hoca_soru_bilgisi(s) for s in sorular],
         "bekleyen": sum(sayilar.get(d, 0) for d in SEKMELER["bekleyen"]),
@@ -213,9 +218,9 @@ def hoca_sorulari(durum: str = "bekleyen", _: Kullanici = Depends(KOMISYON),
     }
 
 
-def _soru(db: Session, soru_id: int) -> SohbetSorusu:
+def _soru(db: Session, soru_id: int, isteyen: Kullanici) -> SohbetSorusu:
     soru = db.get(SohbetSorusu, soru_id)
-    if soru is None:
+    if soru is None or not demo.ayni_dunya(isteyen, soru.soran):
         raise HTTPException(404, "Soru bulunamadı.")
     return soru
 
@@ -227,7 +232,7 @@ def hoca_cevapla(
     kullanici: Kullanici = Depends(KOMISYON),
     db: Session = Depends(db_oturumu),
 ) -> dict:
-    soru = _soru(db, soru_id)
+    soru = _soru(db, soru_id, kullanici)
     if soru.durum == SoruDurumu.onayli.value:
         raise HTTPException(409, "Bu soruya onaylı bir cevap gösterildi; o cevabı kendi sorusundan düzenleyin.")
     metin = istek.cevap.strip()
@@ -236,7 +241,7 @@ def hoca_cevapla(
     eski_durum, eski_cevap = soru.durum, soru.hoca_cevabi
     onaylandi = soru.durum == SoruDurumu.yz_cevabi.value and metin == (soru.cevap or "").strip()
     soru.hoca_cevabi = metin
-    soru.kaynak_olsun = True
+    soru.kaynak_olsun = not demo.demo_mu(kullanici)     # demo cevabı herkese açık listeye ve kaynağa girmez
     soru.cevaplayan_id = kullanici.id
     soru.cevap_zamani = saat.simdi()
     soru.durum = SoruDurumu.komisyon_cevapladi.value
@@ -252,7 +257,7 @@ def hoca_cevapla(
 
 @router.post("/api/hoca/sorular/{soru_id}/alakasiz")
 def hoca_alakasiz(soru_id: int, kullanici: Kullanici = Depends(KOMISYON), db: Session = Depends(db_oturumu)) -> dict:
-    soru = _soru(db, soru_id)
+    soru = _soru(db, soru_id, kullanici)
     eski = soru.durum
     soru.durum, soru.neden, soru.kaynak_olsun = SoruDurumu.alakasiz.value, "alakasiz", False
     parcalar.hoca_cevabini_guncelle(db, soru)
@@ -266,7 +271,7 @@ def hoca_alakasiz(soru_id: int, kullanici: Kullanici = Depends(KOMISYON), db: Se
 @router.post("/api/hoca/sorular/{soru_id}/kaldir")
 def hoca_listeden_kaldir(soru_id: int, kullanici: Kullanici = Depends(KOMISYON),
                          db: Session = Depends(db_oturumu)) -> dict:
-    soru = _soru(db, soru_id)
+    soru = _soru(db, soru_id, kullanici)
     if soru.durum != SoruDurumu.komisyon_cevapladi.value:
         raise HTTPException(409, "Yalnızca onaylı cevaplar listeden kaldırılabilir.")
     soru.kaynak_olsun = False
@@ -286,6 +291,7 @@ def ice_aktarma_sablonu(_: Kullanici = Depends(KOMISYON)) -> Response:
 @router.post("/api/hoca/sorular/ice-aktar")
 async def soru_cevap_ice_aktar(dosya: UploadFile = File(...), kullanici: Kullanici = Depends(KOMISYON),
                                db: Session = Depends(db_oturumu)) -> dict:
+    demo.yalniz_gercek(kullanici)
     icerik = await dosya.read(5 * 1024 * 1024 + 1)
     if len(icerik) > 5 * 1024 * 1024:
         raise HTTPException(413, "Dosya 5 MB'tan büyük olamaz.")
@@ -320,6 +326,7 @@ def kaynak_belgeler(_: Kullanici = Depends(KOMISYON), db: Session = Depends(db_o
 @router.post("/api/hoca/kaynaklar")
 async def kaynak_belge_yukle(dosya: UploadFile = File(...), ad: str = Form(""),
                              kullanici: Kullanici = Depends(KOMISYON), db: Session = Depends(db_oturumu)) -> dict:
+    demo.yalniz_gercek(kullanici)
     icerik = await dosya.read(kaynak_belge.EN_BUYUK_BAYT + 1)
     return kaynak_isle(db, kullanici, icerik, dosya.filename, ad)
 
@@ -349,6 +356,7 @@ def kaynak_isle(db: Session, kullanici: Kullanici, icerik: bytes, dosya_adi: str
 
 @router.delete("/api/hoca/kaynaklar/{belge_id}")
 def kaynak_belge_sil(belge_id: int, kullanici: Kullanici = Depends(KOMISYON), db: Session = Depends(db_oturumu)) -> dict:
+    demo.yalniz_gercek(kullanici)
     belge = db.get(KaynakBelge, belge_id)
     if belge is None:
         raise HTTPException(404, "Belge bulunamadı.")

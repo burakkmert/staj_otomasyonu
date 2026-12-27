@@ -21,7 +21,7 @@ from openpyxl import load_workbook
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import saat
+from app import demo, saat
 from app.basvuru_islemleri import (
     EK3_ISLETME, EK3_OGRENCI, IsKuraliHatasi, durum_degistir, durum_hesapla, ek3_olustur, gecerli_belgeler, gecerli_onay,
     islem_yaz,
@@ -43,12 +43,14 @@ def _ogrenci_sirasi(b: Basvuru) -> tuple:
     return (b.ogrenci.ogrenci_no or "", b.ogrenci.ad_soyad or "", b.id)
 
 
-def liste(db: Session, donem_id: int, durumlar=LISTEDEKI_DURUMLAR) -> list[Basvuru]:
+def liste(db: Session, donem_id: int, durumlar=LISTEDEKI_DURUMLAR,
+          isteyen: Kullanici | None = None) -> list[Basvuru]:
     """Toplu işlemdeki başvurular, öğrenci numarasına göre sıralı (Excel ve PDF aynı sırada)."""
     basvurular = db.scalars(select(Basvuru).where(
         Basvuru.donem_id == donem_id, Basvuru.durum.in_(durumlar),
     )).all()
-    return sorted(basvurular, key=_ogrenci_sirasi)
+    # Demo kayıtları yalnız demo hesabının listesinde; gerçek listeye karışmaz
+    return sorted((b for b in basvurular if demo.ayni_dunya(isteyen, b.ogrenci)), key=_ogrenci_sirasi)
 
 
 def imzali_ek1(basvuru: Basvuru) -> Belge | None:

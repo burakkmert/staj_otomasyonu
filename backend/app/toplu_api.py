@@ -13,6 +13,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app import demo
 from app import toplu_islem as ti
 from app.basvuru_api import _hata
 from app.basvuru_islemleri import DURUM_METINLERI, IsKuraliHatasi, islem_yaz
@@ -64,7 +65,7 @@ def toplu_durum(donem_id: int | None = None, kullanici: Kullanici = Depends(TOPL
     donem = _donem(db, donem_id)
     komisyon = komisyon_mu(kullanici)
     satirlar = []
-    for b in ti.liste(db, donem.id, ti.BURO_DURUMLARI):
+    for b in ti.liste(db, donem.id, ti.BURO_DURUMLARI, kullanici):
         satirlar.append({
             "id": b.id,
             "ogrenci": {"ad_soyad": b.ogrenci.ad_soyad, "ogrenci_no": b.ogrenci.ogrenci_no},
@@ -84,7 +85,7 @@ def toplu_durum(donem_id: int | None = None, kullanici: Kullanici = Depends(TOPL
         "donemler": [{"id": d.id, "yil": d.yil, "staj_turu": d.staj_turu.value} for d in donemler],
         "rol": kullanici.rol.value,
         "basvurular": satirlar,
-        "excel_sayisi": len(ti.liste(db, donem.id)),
+        "excel_sayisi": len(ti.liste(db, donem.id, isteyen=kullanici)),
     }
 
 
@@ -92,7 +93,7 @@ def toplu_durum(donem_id: int | None = None, kullanici: Kullanici = Depends(TOPL
 def ek3_indir(donem_id: int | None = None, kullanici: Kullanici = Depends(TOPLU),
               db: Session = Depends(db_oturumu)) -> Response:
     donem = _donem(db, donem_id)
-    basvurular = ti.liste(db, donem.id)
+    basvurular = ti.liste(db, donem.id, isteyen=kullanici)
     if not basvurular:
         raise HTTPException(409, "Listede onaylanmış başvuru yok.")
     try:
@@ -118,7 +119,7 @@ def islak_ek1(basvuru_id: int, istek: IslakIstegi, kullanici: Kullanici = Depend
               db: Session = Depends(db_oturumu)) -> dict:
     """Komisyon, öğrencinin ıslak imzalı EK-1'ini teslim aldığını işaretler (teslim: false kaldırır)."""
     basvuru = db.get(Basvuru, basvuru_id)
-    if basvuru is None:
+    if basvuru is None or not demo.ayni_dunya(kullanici, basvuru.ogrenci):
         raise HTTPException(404, "Başvuru bulunamadı.")
     try:
         ti.islak_ek1_isaretle(db, basvuru, kullanici, istek.teslim)
@@ -131,7 +132,7 @@ def islak_ek1(basvuru_id: int, istek: IslakIstegi, kullanici: Kullanici = Depend
 @router.post("/basvurular/{basvuru_id}/sgk")
 def sgk_isaretle(basvuru_id: int, kullanici: Kullanici = Depends(BURO), db: Session = Depends(db_oturumu)) -> dict:
     basvuru = db.get(Basvuru, basvuru_id)
-    if basvuru is None:
+    if basvuru is None or not demo.ayni_dunya(kullanici, basvuru.ogrenci):
         raise HTTPException(404, "Başvuru bulunamadı.")
     try:
         ti.sgk_isaretle(db, basvuru, kullanici)

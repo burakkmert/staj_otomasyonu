@@ -33,7 +33,7 @@ from pathlib import Path
 
 from fastapi.responses import Response
 
-from app import ayarlar, basvuru_islemleri as bi, belge_dosyasi, okuma_isi, pdf_inceleme, saat, staj_sonu, talepler
+from app import ayarlar, basvuru_islemleri as bi, belge_dosyasi, demo, okuma_isi, pdf_inceleme, saat, staj_sonu, talepler
 from app.formlar import islemler as formlar
 from app.formlar import sablon
 from app.sifreleme import gizle, hassas_mi
@@ -488,7 +488,7 @@ def defter_itirazi(basvuru_id: int, istek: ItirazIstegi, kullanici: Kullanici = 
 
 def _gorebilir_mi(db: Session, belge: Belge, kullanici: Kullanici) -> bool:
     if kullanici.rol in BELGE_ACABILEN:
-        return True
+        return demo.ayni_dunya(kullanici, db.get(Basvuru, belge.basvuru_id).ogrenci)
     if kullanici.rol != Rol.ogrenci:
         # Danışman ve staj bürosu komisyondan belge açamaz; denemesi de kaydedilir.
         bi.islem_yaz(db, "belge_acma_reddedildi", kullanici_id=kullanici.id, basvuru_id=belge.basvuru_id,

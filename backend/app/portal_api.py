@@ -17,7 +17,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import ayarlar, basvuru_islemleri as bi, saat
+from app import ayarlar, basvuru_islemleri as bi, demo, saat
 from app.giris import rol_gerekli
 from app.modeller import Donem, Duyuru, IslemKaydi, Kullanici, Rol
 from app.sohbet import parcalar
@@ -188,6 +188,7 @@ def duyurular(_: Kullanici = Depends(BASKAN), db: Session = Depends(db_oturumu))
 
 @router.post("/api/yonetim/duyurular")
 def duyuru_ekle(istek: DuyuruIstegi, kullanici: Kullanici = Depends(BASKAN), db: Session = Depends(db_oturumu)) -> dict:
+    demo.yalniz_gercek(kullanici)
     baslik, metin = _temiz(istek)
     d = Duyuru(baslik=baslik, metin=metin, acik=True, olusturan_id=kullanici.id)
     db.add(d)
@@ -197,6 +198,7 @@ def duyuru_ekle(istek: DuyuruIstegi, kullanici: Kullanici = Depends(BASKAN), db:
 @router.put("/api/yonetim/duyurular/{duyuru_id}")
 def duyuru_duzenle(duyuru_id: int, istek: DuyuruIstegi, kullanici: Kullanici = Depends(BASKAN),
                    db: Session = Depends(db_oturumu)) -> dict:
+    demo.yalniz_gercek(kullanici)
     d = _duyuru(db, duyuru_id)
     if not d.acik:
         raise HTTPException(409, "Kapatılmış duyuru düzenlenemez.")
@@ -207,6 +209,7 @@ def duyuru_duzenle(duyuru_id: int, istek: DuyuruIstegi, kullanici: Kullanici = D
 
 @router.post("/api/yonetim/duyurular/{duyuru_id}/kapat")
 def duyuru_kapat(duyuru_id: int, kullanici: Kullanici = Depends(BASKAN), db: Session = Depends(db_oturumu)) -> dict:
+    demo.yalniz_gercek(kullanici)
     d = _duyuru(db, duyuru_id)
     if not d.acik:
         raise HTTPException(409, "Duyuru zaten kapalı.")

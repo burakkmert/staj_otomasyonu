@@ -19,7 +19,7 @@ from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from app import basvuru_api, depolama, hoca_api, okuma_isi, saat, yukleme_izni
+from app import basvuru_api, demo, depolama, hoca_api, okuma_isi, saat, yukleme_izni
 from app.bildirim import zamanlayici as bildirim_zamanlayici
 from app.giris import gecerli_kullanici
 from app.modeller import KOMISYON_ROLLERI, Kullanici, Rol
@@ -82,7 +82,7 @@ def _hedef_denetle(db: Session, kullanici: Kullanici, hedef: str, basvuru_id: in
         _komisyon(kullanici)
         if basvuru_id is None:
             raise HTTPException(422, "Başvuru gerekli.")
-        basvuru = hoca_api._hoca_basvurusu(db, basvuru_id)
+        basvuru = hoca_api._hoca_basvurusu(db, basvuru_id, kullanici)
         try:
             staj_sonu.sicil_yuklenebilir_mi(db, basvuru)
         except IsKuraliHatasi as e:
@@ -90,6 +90,7 @@ def _hedef_denetle(db: Session, kullanici: Kullanici, hedef: str, basvuru_id: in
         return int(ayarlar.deger(db, basvuru.donem_id, "en_buyuk_dosya_mb") * 1024 * 1024)
     if hedef == "kaynak":
         _komisyon(kullanici)
+        demo.yalniz_gercek(kullanici)
         return kaynak_belge.EN_BUYUK_BAYT
     raise HTTPException(422, "Bilinmeyen yükleme hedefi.")
 
@@ -167,7 +168,7 @@ async def yukleme_tamamla(istek: TamamlaIstegi, kullanici: Kullanici = Depends(g
             belge = basvuru_api.belge_isle(db, basvuru, kullanici, fis.tur, icerik, istek.ozgun_ad)
             return await basvuru_api._okut_ve_don(db, basvuru, belge)
         if fis.hedef == "sicil":
-            basvuru = hoca_api._hoca_basvurusu(db, fis.basvuru_id)
+            basvuru = hoca_api._hoca_basvurusu(db, fis.basvuru_id, kullanici)
             belge = hoca_api.sicil_isle(db, basvuru, kullanici, icerik, istek.ozgun_ad)
             await run_in_threadpool(okuma_isi.hemen_calistir, belge.id)
             return hoca_api.basvuru_incele(fis.basvuru_id, kullanici, db)

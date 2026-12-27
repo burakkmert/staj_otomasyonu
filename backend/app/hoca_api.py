@@ -22,7 +22,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
-from app import ayarlar, basvuru_islemleri as bi, belge_dosyasi, denetim_raporu, okuma_isi, saat, staj_sonu, talepler
+from app import ayarlar, basvuru_islemleri as bi, belge_dosyasi, demo, denetim_raporu, okuma_isi, saat, staj_sonu, talepler
 from app.basvuru_api import basvuru_detay, dosya_oku, gizli_ek3
 from app.bildirim.gonderim import KANAL_ADLARI
 from app.bildirim.kurallar import (
@@ -85,6 +85,8 @@ def komisyon_mu(kullanici: Kullanici) -> bool:
 
 
 def gorebilir_mi(kullanici: Kullanici, basvuru: Basvuru) -> bool:
+    if not demo.ayni_dunya(kullanici, basvuru.ogrenci):
+        return False
     durumlar = GORUNEN_DURUMLAR.get(kullanici.rol)
     if kullanici.rol == Rol.danisman and basvuru.staj_sonucu != "basarili":
         return False            # danışman yalnızca başarıyla kapanan stajı görür (OBS'ye işler)
@@ -97,9 +99,9 @@ KARARLAR = {
 }
 
 
-def _hoca_basvurusu(db: Session, basvuru_id: int) -> Basvuru:
+def _hoca_basvurusu(db: Session, basvuru_id: int, kullanici: Kullanici) -> Basvuru:
     basvuru = db.get(Basvuru, basvuru_id)
-    if basvuru is None:
+    if basvuru is None or not demo.ayni_dunya(kullanici, basvuru.ogrenci):
         raise HTTPException(404, "Başvuru bulunamadı.")
     return basvuru
 
@@ -228,7 +230,7 @@ def _gecmis(db: Session, basvuru: Basvuru) -> list[dict]:
 @router.get("/basvurular/{basvuru_id}")
 def basvuru_incele(basvuru_id: int, kullanici: Kullanici = Depends(HOCA),
                    db: Session = Depends(db_oturumu)) -> dict:
-    basvuru = _hoca_basvurusu(db, basvuru_id)
+    basvuru = _hoca_basvurusu(db, basvuru_id, kullanici)
     if not gorebilir_mi(kullanici, basvuru):
         raise HTTPException(403, f"{ROL_METINLERI[kullanici.rol]} bu başvuruyu göremez.")
     baskan = kullanici.rol == Rol.baskan
@@ -295,14 +297,14 @@ def _bildirimler(db: Session, basvuru: Basvuru) -> list[dict]:
 
 
 @router.get("/denetim-raporu.xlsx")
-def denetim_raporu_indir(donem_id: int | None = None, _: Kullanici = Depends(KOMISYON),
+def denetim_raporu_indir(donem_id: int | None = None, kullanici: Kullanici = Depends(KOMISYON),
                          db: Session = Depends(db_oturumu)) -> Response:
     """Dönemdeki bütün başvurular için hocanın EK-1 maddelerine göre kararlar ve gerekçeler."""
     donem = db.get(Donem, donem_id) if donem_id is not None else \
         db.scalars(select(Donem).order_by(Donem.yil.desc(), Donem.id.desc())).first()
     if donem is None:
         raise HTTPException(404, "Dönem bulunamadı.")
-    icerik = denetim_raporu.donem_excel(db, donem)
+    icerik = denetim_raporu.donem_excel(db, donem, kullanici)
     ad = f"denetim_raporu_{donem.yil}_{donem.staj_turu.value}.xlsx"
     return Response(icerik, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                     headers={"Content-Disposition": f'attachment; filename="{ad}"'})
@@ -319,7 +321,7 @@ def karar_ver(basvuru_id: int, istek: KararIstegi, kullanici: Kullanici = Depend
     """Onayla, düzeltme iste ya da reddet. Düzeltme ve ret için gerekçe zorunludur."""
     if istek.karar not in KARARLAR:
         raise HTTPException(422, "Karar onayla, duzeltme ya da reddet olmalı.")
-    basvuru = _hoca_basvurusu(db, basvuru_id)
+    basvuru = _hoca_basvurusu(db, basvuru_id, kullanici)
     if basvuru.durum != BasvuruDurumu.komisyonda.value:
         raise HTTPException(409, f"Bu başvuru şu an \"{bi.DURUM_METINLERI[basvuru.durum]}\" durumunda; "
                                  "yalnızca komisyondaki başvuruya karar verilir.")
@@ -345,7 +347,7 @@ class ZarfIstegi(BaseModel):
 def zarf(basvuru_id: int, istek: ZarfIstegi, kullanici: Kullanici = Depends(KOMISYON),
          db: Session = Depends(db_oturumu)) -> dict:
     """Öğrencinin elden getirdiği sicil fişi zarfının teslim alındığı gün."""
-    basvuru = _hoca_basvurusu(db, basvuru_id)
+    basvuru = _hoca_basvurusu(db, basvuru_id, kullanici)
     try:
         staj_sonu.zarf_isaretle(db, basvuru, kullanici, istek.gun)
     except bi.IsKuraliHatasi as e:
@@ -359,7 +361,7 @@ def zarf(basvuru_id: int, istek: ZarfIstegi, kullanici: Kullanici = Depends(KOMI
 async def sicil_fisi(basvuru_id: int, dosya: UploadFile = File(...), kullanici: Kullanici = Depends(KOMISYON),
                      db: Session = Depends(db_oturumu)) -> dict:
     """Zarftan çıkan sicil fişini yükler; okuma arka planda yapılır. Öğrenci bu belgeyi göremez."""
-    basvuru = _hoca_basvurusu(db, basvuru_id)
+    basvuru = _hoca_basvurusu(db, basvuru_id, kullanici)
     try:
         staj_sonu.sicil_yuklenebilir_mi(db, basvuru)
         icerik = await dosya_oku(dosya, ayarlar.deger(db, basvuru.donem_id, "en_buyuk_dosya_mb"))
@@ -392,7 +394,7 @@ class DefterDuzeltmeIstegi(BaseModel):
 def defter_duzeltme(basvuru_id: int, istek: DefterDuzeltmeIstegi, kullanici: Kullanici = Depends(KOMISYON),
                     db: Session = Depends(db_oturumu)) -> dict:
     """Komisyon defterde düzeltme ister; öğrenciye bildirim gider, yeni defteri yükler."""
-    basvuru = _hoca_basvurusu(db, basvuru_id)
+    basvuru = _hoca_basvurusu(db, basvuru_id, kullanici)
     try:
         staj_sonu.defter_duzeltme_iste(db, basvuru, kullanici, istek.gerekce)
     except bi.IsKuraliHatasi as e:
@@ -414,7 +416,7 @@ class StajSonucuIstegi(BaseModel):
 def staj_sonucu(basvuru_id: int, istek: StajSonucuIstegi, kullanici: Kullanici = Depends(KOMISYON),
                 db: Session = Depends(db_oturumu)) -> dict:
     """Komisyon stajı değerlendirip kapatır: başarılı (kabul edilen iş günüyle) ya da başarısız."""
-    basvuru = _hoca_basvurusu(db, basvuru_id)
+    basvuru = _hoca_basvurusu(db, basvuru_id, kullanici)
     try:
         staj_sonu.staj_sonucu_ver(db, basvuru, kullanici, istek.sonuc, istek.kabul_gun, istek.not_)
     except bi.IsKuraliHatasi as e:
@@ -453,7 +455,7 @@ def gec_istisna(basvuru_id: int, istek: IstisnaIstegi, kullanici: Kullanici = De
                 db: Session = Depends(db_oturumu)) -> dict:
     """Geç başvuruya (EK-1 staj başlangıcından 10 günden az önce yüklendi) istisna tanır.
     Öğrenci bunu görmez; listede başvurunun işareti kalkar. İşlem kaydına yazılır."""
-    basvuru = _hoca_basvurusu(db, basvuru_id)
+    basvuru = _hoca_basvurusu(db, basvuru_id, kullanici)
     if not bi.gec_basvuru(db, basvuru):
         raise HTTPException(409, "Bu başvuru geç başvuru değil; istisnaya gerek yok.")
     if basvuru.gec_istisna_zamani is not None:
@@ -491,7 +493,7 @@ def _obs_bilgisi(db: Session, basvuru: Basvuru) -> dict | None:
 def incelemeye_al(basvuru_id: int, kullanici: Kullanici = Depends(KOMISYON),
                   db: Session = Depends(db_oturumu)) -> dict:
     """Başvuruyu incelemeye alır: öğrenci artık geri çekemez. İşlem kaydına yazılır."""
-    basvuru = _hoca_basvurusu(db, basvuru_id)
+    basvuru = _hoca_basvurusu(db, basvuru_id, kullanici)
     try:
         bi.incelemeye_al(db, basvuru, kullanici)
     except bi.IsKuraliHatasi as e:
@@ -528,7 +530,7 @@ def talep_karari(talep_id: int, istek: TalepKarari, kullanici: Kullanici = Depen
 def obs_isaretle(basvuru_id: int, kullanici: Kullanici = Depends(DANISMAN),
                  db: Session = Depends(db_oturumu)) -> dict:
     """Danışman, tamamlanan stajın OBS'ye işlendiğini işaretler."""
-    basvuru = _hoca_basvurusu(db, basvuru_id)
+    basvuru = _hoca_basvurusu(db, basvuru_id, kullanici)
     if basvuru.durum != BasvuruDurumu.tamamlandi.value:
         raise HTTPException(409, "Yalnızca tamamlanan staj OBS'ye işlenir.")
     if basvuru.obs_islendi is not None:

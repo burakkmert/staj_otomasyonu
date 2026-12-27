@@ -10,6 +10,7 @@ Anahtar tekil olduğu için aynı olay iki kez yazılmaz.
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app import demo
 from app.bildirim import gonderim, metinler
 from app.modeller import KOMISYON_ROLLERI, Bildirim, Kullanici, SohbetSorusu, SoruDurumu
 
@@ -18,7 +19,10 @@ def komisyona(db: Session, soru: SohbetSorusu) -> int:
     neden = "yz_cevabi" if soru.durum == SoruDurumu.yz_cevabi.value else (soru.neden or "emin_degil")
     yz = soru.cevap if soru.durum == SoruDurumu.yz_cevabi.value or neden == "ogrenci_iletti" else None
     adet = 0
+    soran = db.get(Kullanici, soru.soran_id) if soru.soran_id is not None else None
     for uye in db.scalars(select(Kullanici).where(Kullanici.rol.in_(KOMISYON_ROLLERI)).order_by(Kullanici.id)):
+        if not demo.ayni_dunya(uye, soran):
+            continue
         konu, metin = metinler.soru_komisyona(uye.ad_soyad, soru.soru, neden, yz)
         if gonderim.kuyruga_ekle(db, kullanici=uye, tur="soru_komisyona",
                                  anahtar=f"soru:{soru.id}:{neden}:uye:{uye.id}", konu=konu, metin=metin,

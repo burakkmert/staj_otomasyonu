@@ -31,7 +31,8 @@ from sqlalchemy.orm import Session
 from app.basvuru_islemleri import DURUM_METINLERI, durum_hesapla, gecerli_belgeler
 from app.kontrol_listesi import donem_maddeleri
 from app.kontroller import etiket
-from app.modeller import Basvuru, Donem, KontrolSonucuKaydi
+from app import demo
+from app.modeller import Basvuru, Donem, KontrolSonucuKaydi, Kullanici
 from app.sifreleme import gizle
 
 DOGRU, YANLIS, HOCAYA, DEGERLENDIRILEMEDI = "doğru", "yanlış", "hocaya kaldı", "değerlendirilemedi"
@@ -210,9 +211,10 @@ def esleme_tablosu(db: Session, donem_id: int) -> list[dict]:
     } for m in esleme(staj_turu)]
 
 
-def donem_excel(db: Session, donem: Donem) -> bytes:
+def donem_excel(db: Session, donem: Donem, isteyen: Kullanici | None = None) -> bytes:
     """Üç sayfa: Kararlar (başvuru başına bir satır), Gerekçeler (madde başına bir satır), Eşleme."""
     basvurular = db.scalars(select(Basvuru).where(Basvuru.donem_id == donem.id)).all()
+    basvurular = [b for b in basvurular if demo.ayni_dunya(isteyen, b.ogrenci)]     # demo kayıtları ayrı
     basvurular = sorted(basvurular, key=lambda b: (b.ogrenci.ogrenci_no or "", b.id))
     kitap = Workbook()
     kalin = Font(bold=True)

@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
-from app import ogrenci_bilgileri, panel
+from app import demo, ogrenci_bilgileri, panel
 from app.basvuru_api import _hata
 from app.basvuru_islemleri import IsKuraliHatasi
 from app.bildirim.gonderim import deneme_epostasi_gonder
@@ -45,11 +45,14 @@ def _donem(db: Session, donem_id: int | None) -> Donem:
 
 
 @router.get("/panel")
-def panel_getir(donem_id: int | None = None, _: Kullanici = Depends(BASKAN),
+def panel_getir(donem_id: int | None = None, kullanici: Kullanici = Depends(BASKAN),
                 db: Session = Depends(db_oturumu)) -> dict:
     donem = _donem(db, donem_id)
     donemler = db.scalars(select(Donem).order_by(Donem.yil.desc(), Donem.staj_turu)).all()
-    return {**panel.panel_verisi(db, donem),
+    veri = panel.panel_verisi(db, donem)
+    if demo.demo_mu(kullanici):     # değişiklik geçmişinde gerçek kişilerin adı görünmez
+        veri["gecmis"] = [{**g, "kim": None} for g in veri["gecmis"]]
+    return {**veri,
             "donemler": [{"id": d.id, "yil": d.yil, "staj_turu": d.staj_turu.value} for d in donemler]}
 
 
@@ -65,6 +68,7 @@ def onizle(istek: Degisiklik, _: Kullanici = Depends(BASKAN), db: Session = Depe
 
 @router.post("/kaydet")
 def kaydet(istek: Degisiklik, kullanici: Kullanici = Depends(BASKAN), db: Session = Depends(db_oturumu)) -> dict:
+    demo.yalniz_gercek(kullanici)
     try:
         kayit = panel.kaydet(db, _donem(db, istek.donem_id), istek.tur, istek.anahtar, istek.deger, kullanici)
     except IsKuraliHatasi as e:
@@ -77,6 +81,7 @@ def kaydet(istek: Degisiklik, kullanici: Kullanici = Depends(BASKAN), db: Sessio
 
 @router.post("/maddeler")
 def madde_ekle(istek: YeniMadde, kullanici: Kullanici = Depends(BASKAN), db: Session = Depends(db_oturumu)) -> dict:
+    demo.yalniz_gercek(kullanici)
     try:
         kayit = panel.madde_ekle(db, _donem(db, istek.donem_id), istek.belge, istek.aciklama, kullanici)
     except IsKuraliHatasi as e:
@@ -107,6 +112,7 @@ def geri_al_onizle(gecmis_id: int, _: Kullanici = Depends(BASKAN), db: Session =
 @router.post("/gecmis/{gecmis_id}/geri-al")
 def geri_al(gecmis_id: int, kullanici: Kullanici = Depends(BASKAN), db: Session = Depends(db_oturumu)) -> dict:
     """Eski değere döner; geri alma da yeni bir değişiklik olarak geçmişe yazılır."""
+    demo.yalniz_gercek(kullanici)
     kayit = _gecmis_kaydi(db, gecmis_id)
     try:
         yeni = panel.kaydet(db, db.get(Donem, kayit.donem_id), kayit.tur, kayit.anahtar,
@@ -122,6 +128,7 @@ def geri_al(gecmis_id: int, kullanici: Kullanici = Depends(BASKAN), db: Session 
 @router.post("/test-eposta")
 def test_epostasi(kullanici: Kullanici = Depends(BASKAN), db: Session = Depends(db_oturumu)) -> dict:
     """E-posta ayarlarını dener: başkanın kendi adresine hemen bir deneme e-postası gönderir."""
+    demo.yalniz_gercek(kullanici)
     gonderildi, mesaj = deneme_epostasi_gonder(db, kullanici)
     return {"gonderildi": gonderildi, "alici": kullanici.eposta, "yontem": eposta_yontemi(), "mesaj": mesaj}
 
@@ -133,8 +140,9 @@ def yapay_zeka_bilgisi(_: Kullanici = Depends(BASKAN)) -> dict:
 
 
 @router.post("/yapay-zeka/dene")
-def yapay_zeka_dene(_: Kullanici = Depends(BASKAN)) -> dict:
+def yapay_zeka_dene(kullanici: Kullanici = Depends(BASKAN)) -> dict:
     """Seçili sağlayıcıya küçük bir deneme isteği atar; belge ya da kişi bilgisi gitmez."""
+    demo.yalniz_gercek(kullanici)
     return baglantiyi_dene()
 
 
@@ -159,6 +167,7 @@ def ogrenci_girisi(_: Kullanici = Depends(BASKAN), db: Session = Depends(db_otur
 def ogrenci_girisi_degistir(istek: AcikKapali, kullanici: Kullanici = Depends(BASKAN),
                             db: Session = Depends(db_oturumu)) -> dict:
     """Paneldeki değeri değiştirir; .env'de kapalıysa giriş yine kapalı kalır. Değişiklik işlem kaydına yazılır."""
+    demo.yalniz_gercek(kullanici)
     kayit = db.get(SistemAyari, KISISEL_AYAR)
     eski = True if kayit is None else kayit.acik
     if kayit is None:
@@ -171,10 +180,10 @@ def ogrenci_girisi_degistir(istek: AcikKapali, kullanici: Kullanici = Depends(BA
     return kisisel_giris_durumu(db)
 
 
-def _ogrenci_hesabi(db: Session, ogrenci_no: str) -> Kullanici:
+def _ogrenci_hesabi(db: Session, ogrenci_no: str, isteyen: Kullanici) -> Kullanici:
     numara = ogrenci_no.strip().replace(" ", "")
     kullanici = numara_hesabi(db, numara) if numara else None
-    if kullanici is None:
+    if kullanici is None or not demo.ayni_dunya(isteyen, kullanici):
         raise HTTPException(404, "Bu numarayla öğrenci hesabı yok.")
     return kullanici
 
@@ -185,8 +194,9 @@ def _hesap_bilgisi(k: Kullanici) -> dict:
 
 
 @router.get("/ogrenci-hesabi")
-def ogrenci_hesabi(ogrenci_no: str, _: Kullanici = Depends(BASKAN), db: Session = Depends(db_oturumu)) -> dict:
-    return _hesap_bilgisi(_ogrenci_hesabi(db, ogrenci_no))
+def ogrenci_hesabi(ogrenci_no: str, kullanici: Kullanici = Depends(BASKAN),
+                   db: Session = Depends(db_oturumu)) -> dict:
+    return _hesap_bilgisi(_ogrenci_hesabi(db, ogrenci_no, kullanici))
 
 
 @router.post("/ogrenci-hesabi/kisisel-eposta-sifirla")
@@ -194,7 +204,7 @@ def kisisel_eposta_sifirla(istek: NumaraIstegi, kullanici: Kullanici = Depends(B
                            db: Session = Depends(db_oturumu)) -> dict:
     """Hesaba bağlı kişisel e-postayı kaldırır: öğrenci okul e-postasıyla ya da yeni bir kişisel adresle girer.
     O adrese gönderilmiş, kullanılmamış kodlar iptal olur. Değişiklik işlem kaydına yazılır."""
-    ogrenci = _ogrenci_hesabi(db, istek.ogrenci_no)
+    ogrenci = _ogrenci_hesabi(db, istek.ogrenci_no, kullanici)
     eski = ogrenci.kisisel_eposta
     if eski is None:
         raise HTTPException(400, "Bu hesaba bağlı kişisel e-posta yok.")
@@ -217,7 +227,7 @@ def ogrenci_bilgilerini_duzelt(istek: OgrenciBilgileriIstegi, kullanici: Kullani
                                db: Session = Depends(db_oturumu)) -> dict:
     """Başkan öğrencinin ad soyadını ve telefonunu her zaman düzeltir (biçim kuralları aynı; kayda geçer).
     Öğrencideki başvurularda formlar eskiyebilir; komisyona gönderilmiş başvurular geri gönderilmez."""
-    ogrenci = _ogrenci_hesabi(db, istek.ogrenci_no)
+    ogrenci = _ogrenci_hesabi(db, istek.ogrenci_no, kullanici)
     try:
         eskiyen = ogrenci_bilgileri.bilgileri_degistir(db, ogrenci, istek.ad_soyad, istek.telefon,
                                                        degistiren=kullanici, baskan=True)
@@ -242,11 +252,11 @@ def _personel_bilgisi(k: Kullanici) -> dict:
 
 
 @router.get("/personel")
-def personel_listesi(_: Kullanici = Depends(BASKAN), db: Session = Depends(db_oturumu)) -> list[dict]:
+def personel_listesi(kullanici: Kullanici = Depends(BASKAN), db: Session = Depends(db_oturumu)) -> list[dict]:
     """Personel hesapları (başkan, üye, danışman, büro): kurum ve kişisel e-postası."""
     hesaplar = db.scalars(select(Kullanici).where(Kullanici.rol != Rol.ogrenci)
                           .order_by(Kullanici.ad_soyad, Kullanici.eposta)).all()
-    return [_personel_bilgisi(k) for k in hesaplar]
+    return [_personel_bilgisi(k) for k in hesaplar if demo.ayni_dunya(kullanici, k)]
 
 
 @router.post("/personel/kisisel-eposta")
@@ -254,6 +264,7 @@ def personel_kisisel_eposta(istek: PersonelEpostaIstegi, kullanici: Kullanici = 
                             db: Session = Depends(db_oturumu)) -> dict:
     """Personelin kişisel e-postasını yazar ya da siler (boş). Eski adrese gönderilmiş kodlar iptal olur;
     değişiklik işlem kaydına yazılır."""
+    demo.yalniz_gercek(kullanici)
     personel = db.get(Kullanici, istek.kullanici_id)
     if personel is None or personel.rol == Rol.ogrenci:
         raise HTTPException(404, "Personel hesabı bulunamadı.")
