@@ -41,7 +41,7 @@ from pydantic import BaseModel
 from sqlalchemy import func, or_, select, update
 from sqlalchemy.orm import Session
 
-from app import saat
+from app import demo, saat
 from app.bildirim.gonderim import giris_kodu_gonder
 from app.bildirim.kurallar import cikis_yapti
 from app.bildirim.zamanlayici import hemen_gonder
@@ -70,6 +70,7 @@ BASKA_ADRES = "Bu numara başka bir e-postayla kayıtlı; okul e-postanızı kul
 ADRES_BASKA_HESAPTA = "Bu e-posta adresi başka bir hesapta kayıtlı; okul e-postanızı kullanın ya da komisyona yazın."
 KISISEL_KAPALI = "Kişisel e-postayla giriş şu anda kapalı; okul e-postanızı kullanın."
 NUMARA_GEREKLI = "Bu e-posta henüz bir numaraya bağlı değil. Öğrenci numaranızı yazın."
+DEMO_OKUL = "Deneme hesabında kişisel e-posta kullanılmaz; \"Okul e-postam\" seçeneğiyle girin."
 
 router = APIRouter(prefix="/api/giris", tags=["giriş"])
 
@@ -115,6 +116,14 @@ def _kullanici_bul(db: Session, eposta: str) -> Kullanici | None:
         func.lower(Kullanici.eposta) == adres,
         (func.lower(Kullanici.kisisel_eposta) == adres) & (Kullanici.rol != Rol.ogrenci),
     )).order_by(Kullanici.id).limit(1))
+
+
+def _rastgele_kod() -> str:
+    """Rastgele 6 haneli kod. Deneme modundaki sabit kod rastgele de üretilmez: başka hesapta hiç geçmez."""
+    while True:
+        kod = f"{secrets.randbelow(10**KOD_HANE):0{KOD_HANE}d}"
+        if kod != demo.giris_kodu():
+            return kod
 
 
 def numara_adresi(numara: str) -> str:
@@ -209,6 +218,8 @@ def _hedef(db: Session, istek: "KodIstegi") -> Hedef:
     adresine; hesap kod doğrulanınca açılır) gider. Kişisel e-posta seçilince yazılan adrese; o numaraya başka bir
     kişisel adres bağlıysa ya da adres başka bir hesapta kayıtlıysa kod gönderilmez."""
     numara = _numara(istek.ogrenci_no)
+    if numara is not None and istek.kanal == KISISEL and demo.demo_mu(numara_hesabi(db, numara)):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, DEMO_OKUL)
     if numara is None and istek.kanal == KISISEL:
         return _yalniz_kisisel(db, istek)
     if numara is None:
@@ -292,7 +303,11 @@ def personel_mi(kullanici: Kullanici | None) -> bool:
 @router.get("/secenekler")
 def secenekler(db: Session = Depends(db_oturumu)) -> dict:
     """Giriş ekranının bilgileri: kişisel e-postayla öğrenci girişi açık mı, okul adresinin alan adı."""
-    return {"kisisel_eposta": kisisel_giris_acik(db), "okul_alan_adi": yapilandirma().ogrenci_numara_alan_adi}
+    cevap = {"kisisel_eposta": kisisel_giris_acik(db), "okul_alan_adi": yapilandirma().ogrenci_numara_alan_adi}
+    kod = demo.giris_kodu()
+    if kod:                 # yalnız deneme modunda: giriş ekranındaki bilgi kutusu
+        cevap["demo_kodu"] = kod
+    return cevap
 
 
 @router.post("/kod-iste")
@@ -301,8 +316,11 @@ def kod_iste(istek: KodIstegi, db: Session = Depends(db_oturumu)) -> dict:
     if hedef.numara_gerekli:
         return _numara_gerekli_cevabi(hedef)
     eposta, numara = hedef.eposta, hedef.numara
+    # Deneme hesabı: kod sabittir, e-posta gitmez (yalnızca demo modu açıkken ve yalnızca bu beş adreste)
+    deneme = not hedef.kisisel and demo.giris_hesabi_mi(eposta) and _kullanici_bul(db, eposta) is not None
     # E-postayla giriş (hocalar): alan adı izinli olmalı ya da hesap sunucuda o adresle açılmış olmalı.
-    if numara is None and not alan_adi_izinli(eposta) and not personel_mi(_kullanici_bul(db, eposta)):
+    if (numara is None and not deneme and not alan_adi_izinli(eposta)
+            and not personel_mi(_kullanici_bul(db, eposta))):
         raise HTTPException(status.HTTP_400_BAD_REQUEST,
                             "Okul e-posta adresinizle giriş yapın. Öğrenciyseniz öğrenci numaranızla girin.")
 
@@ -326,7 +344,8 @@ def kod_iste(istek: KodIstegi, db: Session = Depends(db_oturumu)) -> dict:
             and simdi <= son_kod.son_gecerlilik):
         return _kod_cevabi(hedef, bekleme)
     # Kullanılmış koddan sonra beklenmez: kodu kullanan zaten giriş yapmıştır, posta yağdıramaz.
-    if son_kod is not None and not son_kod.kullanildi and simdi - son_kod.olusturma < YENI_KOD_BEKLEME:
+    if (not deneme and son_kod is not None and not son_kod.kullanildi
+            and simdi - son_kod.olusturma < YENI_KOD_BEKLEME):
         kalan = max(1, math.ceil((YENI_KOD_BEKLEME - (simdi - son_kod.olusturma)).total_seconds()))
         # Ekran bunu kırmızı hata olarak değil, "Tekrar gönder (0:45)" geri sayımı olarak gösterir
         raise HTTPException(
@@ -340,9 +359,11 @@ def kod_iste(istek: KodIstegi, db: Session = Depends(db_oturumu)) -> dict:
         .where(GirisKodu.eposta == eposta, GirisKodu.kullanildi.is_(False))
         .values(iptal=True)
     )
-    kod = f"{secrets.randbelow(10**KOD_HANE):0{KOD_HANE}d}"
+    kod = _rastgele_kod()
     if yapilandirma().gelistirme and yapilandirma().e2e_giris_kodu:
         kod = yapilandirma().e2e_giris_kodu   # yalnızca uçtan uca testlerde (e2e/)
+    if deneme:
+        kod = demo.giris_kodu()
     kayit = GirisKodu(
         eposta=eposta,
         ogrenci_no=numara if hedef.kisisel else None,
@@ -352,6 +373,8 @@ def kod_iste(istek: KodIstegi, db: Session = Depends(db_oturumu)) -> dict:
     )
     db.add(kayit)
     db.commit()
+    if deneme:
+        return {**_kod_cevabi(hedef, bekleme), "demo_kodu": kod}   # ekran "e-posta gönderilmez" der
 
     if yapilandirma().gelistirme:
         log.warning("[GELİŞTİRME] %s için giriş kodu: %s", eposta, kod)

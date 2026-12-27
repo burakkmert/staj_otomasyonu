@@ -117,6 +117,10 @@ class Yapilandirma(BaseSettings):
     veri_klasoru: str = "../veri"
     # Yalnızca uçtan uca testlerde (e2e/): giriş kodu hep bu olur. Üretimde yok sayılır.
     e2e_giris_kodu: str = ""
+    # Deneme modu (app/demo.py): örnek demo-*@ornek.test hesapları bu 6 haneli sabit kodla girer.
+    # Kapalıyken (varsayılan) hiçbir şey değişmez. Kod başka hiçbir hesapta geçmez.
+    demo_modu: bool = False
+    demo_giris_kodu: str = ""
 
     # --- Sunucusuz yayın (Vercel; docs/vercel.md). Docker'da hepsi varsayılanında kalır. ---
     # Belgelerin yeri: yerel (veri/ klasörü) ya da blob (Vercel Blob, özel depo)

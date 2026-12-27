@@ -12,7 +12,7 @@ import smtplib
 from email.message import EmailMessage
 from email.utils import formatdate, make_msgid, parseaddr
 
-from app.bildirim.saglayici.temel import GonderimHatasi, Mesaj
+from app.bildirim.saglayici.temel import GonderimHatasi, Mesaj, demo_adresine_gonderme
 
 
 def _alan_adi(gonderen: str) -> str | None:
@@ -63,6 +63,7 @@ class SmtpGonderici:
     def __repr__(self) -> str:      # parola görünmesin
         return f"SmtpGonderici({self.sunucu}:{self.port})"
 
+    @demo_adresine_gonderme
     def gonder(self, mesaj: Mesaj) -> None:
         if not parseaddr(self.gonderen)[1]:
             raise GonderimHatasi("E-posta gönderilemedi: gönderen adresi yok (SMTP_KULLANICI)")

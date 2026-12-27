@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import okuma_isi, saat
+from app import demo, okuma_isi, saat
 from app.bildirim import push, telegram_bagla, telegram_yoklama, zamanlayici as bildirim_zamanlayici
 from app.bildirim.saglayici import sahte, telegram_gercek_mi, telegram_gondericisi, telegram_hazir, telegram_sahte
 from app.basvuru_api import router as basvuru_router
@@ -84,6 +84,10 @@ def saglik() -> dict:
 TELEGRAM_ROLLERI = (Rol.ogrenci, *KOMISYON_ROLLERI)
 
 
+def _demo_hesabi(k: Kullanici) -> bool:
+    return yapilandirma().demo_modu and demo.demo_mu(k)
+
+
 def _kullanici_bilgisi(k: Kullanici) -> dict:
     return {
         "eposta": k.eposta,
@@ -95,6 +99,7 @@ def _kullanici_bilgisi(k: Kullanici) -> dict:
         "rol": k.rol.value,
         "rol_metni": ROL_METINLERI[k.rol],
         "profil_eksik": k.profil_eksik,
+        "demo": _demo_hesabi(k),       # "Deneme sürümü — örnek hesap" şeridi
     }
 
 

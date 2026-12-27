@@ -10,6 +10,7 @@ import sys
 
 from cryptography.fernet import Fernet
 
+from app import demo
 from app.yapilandirma import Yapilandirma, uydurma_adres_mi, yapilandirma
 
 HATA, UYARI = "HATA", "UYARI"
@@ -60,7 +61,9 @@ def denetle(ayar: Yapilandirma | None = None) -> list[tuple[str, str]]:
         ekle(HATA, "BASKAN_EPOSTA boş ya da uydurma: başkan hesabı açılmaz.")
     if uydurma_adres_mi(ayar.komisyon_eposta):
         ekle(UYARI, "KOMISYON_EPOSTA uydurma: e-postalarda bu adres görünür.")
-    uydurma_alanlar = sorted(a for a in ayar.alan_adlari if uydurma_adres_mi("x@" + a))
+    # Deneme modunda demo hesaplarının alan adı (ornek.test) sorun sayılmaz
+    demo_alani = {demo.ALAN[1:]} if ayar.demo_modu else set()
+    uydurma_alanlar = sorted(a for a in ayar.alan_adlari - demo_alani if uydurma_adres_mi("x@" + a))
     if uydurma_alanlar:
         ekle(HATA, f"IZINLI_ALAN_ADLARI uydurma alan adı içeriyor: {', '.join(uydurma_alanlar)}.")
     if not ayar.site_adresi.strip().startswith("https://"):
@@ -77,6 +80,11 @@ def denetle(ayar: Yapilandirma | None = None) -> list[tuple[str, str]]:
     if ayar.bildirim_push.strip().lower() == "webpush" and not (
             ayar.vapid_genel_anahtar.strip() and ayar.vapid_gizli_anahtar.get_secret_value().strip()):
         ekle(HATA, "BILDIRIM_PUSH=webpush ama VAPID anahtarları boş.")
+    if ayar.demo_modu:
+        if demo.giris_kodu(ayar) is None:
+            ekle(HATA, "DEMO_MODU=1 ama DEMO_GIRIS_KODU 6 haneli bir sayı değil: demo hesaplarına girilemez.")
+        else:
+            ekle(UYARI, "DEMO_MODU=1: demo-*@ornek.test hesapları sabit kodla girer (yalnız demo verisini görür).")
     _sunucusuz(ayar, ekle)
     return sorunlar
 

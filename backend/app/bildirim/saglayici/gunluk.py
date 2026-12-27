@@ -9,7 +9,7 @@ ayarlanmamışsa gönderim hata sayılır ve kayda öyle geçer."""
 
 import logging
 
-from app.bildirim.saglayici.temel import GonderimHatasi, Mesaj
+from app.bildirim.saglayici.temel import GonderimHatasi, Mesaj, demo_adresine_gonderme
 
 log = logging.getLogger("uvicorn.error")
 
@@ -20,6 +20,7 @@ class GunlukGonderici:
     def __init__(self, metni_yaz: bool = True):
         self.metni_yaz = metni_yaz
 
+    @demo_adresine_gonderme
     def gonder(self, mesaj: Mesaj) -> None:
         if not self.metni_yaz:
             log.error("E-posta ayarlı değil, mesaj gönderilmedi (BILDIRIM_EPOSTA=smtp ve SMTP_* değerleri gerekli).")

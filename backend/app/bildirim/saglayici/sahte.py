@@ -5,7 +5,7 @@ Günlüğe mesajın metni değil yalnızca kanalı ve konusu yazılır."""
 
 import logging
 
-from app.bildirim.saglayici.temel import GonderimHatasi, Mesaj
+from app.bildirim.saglayici.temel import GonderimHatasi, Mesaj, demo_adresine_gonderme
 
 log = logging.getLogger("uvicorn.error")
 
@@ -28,6 +28,7 @@ class SahteGonderici:
     def __init__(self, kanal: str):
         self.kanal = kanal
 
+    @demo_adresine_gonderme
     def gonder(self, mesaj: Mesaj) -> None:
         if self.kanal in HATALI_KANALLAR:
             raise GonderimHatasi(f"Sahte {self.kanal} hata verdi.")
