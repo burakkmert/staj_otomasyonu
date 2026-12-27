@@ -263,6 +263,22 @@ test("33: işyeri telefonu elle düzeltilmiş form komisyona işaretli düşüyo
   await hoca.close();
 });
 
+test("giriş kodu erken yeniden istenince kırmızı hata yerine sayaçlı bilgi kutusu çıkıyor", async ({ page }) => {
+  await page.goto("/giris");
+  // Hiçbir senaryonun kullanmadığı uydurma numara; kod girilmediği için hesap açılmaz
+  await page.getByLabel("Okul e-postanız").fill("202313709099");
+  await page.getByRole("button", { name: "Doğrulama kodu gönder" }).click();
+  await expect(page.getByLabel("6 haneli kod")).toBeVisible();
+  await page.getByRole("button", { name: "Numarayı değiştir" }).click();
+  await page.getByRole("button", { name: "Doğrulama kodu gönder" }).click();
+  const kutu = page.locator(".kutu.bilgi").filter({ hasText: "Yeni kod için" });
+  await expect(kutu).toContainText(/Yeni kod için \d+ saniye bekleyin/);
+  await expect(page.locator(".kutu.hata")).toHaveCount(0);
+  await expect(page.getByLabel("6 haneli kod")).toBeVisible();
+  const ilk = await kutu.textContent();
+  await expect(kutu).not.toHaveText(ilk!);                       // sayaç işliyor
+});
+
 test("tema düğmesi açık ve koyu tema arasında geçiyor, seçim hatırlanıyor", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "light" });
   await page.goto("/bize-ulasin");

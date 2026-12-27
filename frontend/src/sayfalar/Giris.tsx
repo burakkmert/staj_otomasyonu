@@ -158,6 +158,8 @@ export function Giris({ girdi, uyari }: { girdi: (k: Kullanici) => void; uyari?:
   const [asama, setAsama] = useState<"kimlik" | "kod">("kimlik");
   const [bilgi, setBilgi] = useState<{ adres: string; dakika: number } | null>(null);
   const [kalan, setKalan] = useState(0);
+  // Kod çok erken yeniden istendi: hata değil, geri sayımlı nötr bilgi kutusu gösterilir
+  const [erkenIstek, setErkenIstek] = useState(false);
   const [hata, setHata] = useState("");
   const [bekle, setBekle] = useState(false);
   const [tema, temaDegistir] = useTema();
@@ -221,6 +223,7 @@ export function Giris({ girdi, uyari }: { girdi: (k: Kullanici) => void; uyari?:
       }
       setBilgi({ adres: c.adres, dakika: c.gecerlilik_dk });
       setKalan(c.tekrar_sn);
+      setErkenIstek(false);
       setAsama("kod");
     } catch (err) {
       // Bekleme süresi dolmadıysa kırmızı hata yerine geri sayım: az önce gönderilen kod hâlâ geçerli
@@ -229,6 +232,7 @@ export function Giris({ girdi, uyari }: { girdi: (k: Kullanici) => void; uyari?:
       if (!Number.isFinite(sn)) throw err;
       if (typeof a?.adres === "string") setBilgi({ adres: a.adres, dakika: Number(a.gecerlilik_dk) || 10 });
       setKalan(sn);
+      setErkenIstek(true);
       setAsama("kod");
     }
   }
@@ -286,6 +290,7 @@ export function Giris({ girdi, uyari }: { girdi: (k: Kullanici) => void; uyari?:
     setBilgi(null);
     setHata("");
     setKalan(0);
+    setErkenIstek(false);
   }
 
   const koyu = tema === "koyu";
@@ -423,6 +428,10 @@ export function Giris({ girdi, uyari }: { girdi: (k: Kullanici) => void; uyari?:
                     )}
                   </FormAlani>
                 </>
+              )}
+              {asama === "kod" && erkenIstek && kalan > 0 && (
+                // sessiz: sayaç her saniye değiştiği için ekran okuyucuya duyurulmaz
+                <Uyari tur="bilgi" sessiz>Yeni kod için {kalan} saniye bekleyin. Az önce gönderilen kod geçerli.</Uyari>
               )}
               {hata && <Kutu renk="hata">{hata}</Kutu>}
               <Dugme type="submit" boyut="buyuk" yukleniyor={bekle}>
