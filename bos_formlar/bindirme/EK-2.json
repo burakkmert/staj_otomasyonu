@@ -1,0 +1,207 @@
+{
+ "form": "EK-2",
+ "sablon_ozeti": "4ff110ab328b7a17096a9bb9edffceb98327a09e5c73add6fd8d112d4d3dc33a",
+ "oran": 0.92,
+ "sayfa": [
+  595.3,
+  841.89
+ ],
+ "yuvalar": {
+  "t0r1c1": {
+   "x": 216.1,
+   "y": 613.39,
+   "orta_x": 235.07,
+   "punto": 9,
+   "olcek": 1.0,
+   "orta": false,
+   "genislik": 321.5,
+   "yer_tutucu": null
+  },
+  "t0r2c1": {
+   "x": 216.1,
+   "y": 600.44,
+   "orta_x": 235.07,
+   "punto": 9,
+   "olcek": 1.0,
+   "orta": false,
+   "genislik": 321.5,
+   "yer_tutucu": null
+  },
+  "t0r3c1": {
+   "x": 216.1,
+   "y": 585.84,
+   "orta_x": 235.07,
+   "punto": 9,
+   "olcek": 1.0,
+   "orta": false,
+   "genislik": 321.5,
+   "yer_tutucu": null
+  },
+  "t0r4c1": {
+   "x": 216.1,
+   "y": 571.24,
+   "orta_x": 235.07,
+   "punto": 9,
+   "olcek": 1.0,
+   "orta": false,
+   "genislik": 321.5,
+   "yer_tutucu": null
+  },
+  "t0r5c1": {
+   "x": 216.1,
+   "y": 558.29,
+   "orta_x": 235.07,
+   "punto": 9,
+   "olcek": 1.0,
+   "orta": false,
+   "genislik": 321.5,
+   "yer_tutucu": null
+  },
+  "t0r6c1": {
+   "x": 213.6,
+   "y": 545.34,
+   "orta_x": 232.57,
+   "punto": 9,
+   "olcek": 1.0,
+   "orta": false,
+   "genislik": 321.5,
+   "yer_tutucu": ":                                              E-posta:"
+  },
+  "t1r0c2": {
+   "x": 257.05,
+   "y": 413.84,
+   "orta_x": 276.01,
+   "punto": 9,
+   "olcek": 1.0,
+   "orta": false,
+   "genislik": 278.65,
+   "yer_tutucu": null
+  },
+  "t1r1c2": {
+   "x": 257.05,
+   "y": 389.34,
+   "orta_x": 276.01,
+   "punto": 9,
+   "olcek": 1.0,
+   "orta": false,
+   "genislik": 278.65,
+   "yer_tutucu": null
+  },
+  "t1r2c2": {
+   "x": 257.05,
+   "y": 364.84,
+   "orta_x": 276.01,
+   "punto": 9,
+   "olcek": 1.0,
+   "orta": false,
+   "genislik": 278.65,
+   "yer_tutucu": null
+  },
+  "t1r3c2": {
+   "x": 257.05,
+   "y": 340.34,
+   "orta_x": 276.01,
+   "punto": 9,
+   "olcek": 1.0,
+   "orta": false,
+   "genislik": 278.65,
+   "yer_tutucu": null
+  },
+  "t1r4c2": {
+   "x": 257.05,
+   "y": 315.84,
+   "orta_x": 276.01,
+   "punto": 9,
+   "olcek": 1.0,
+   "orta": false,
+   "genislik": 278.65,
+   "yer_tutucu": null
+  },
+  "t1r6c2": {
+   "x": 257.05,
+   "y": 266.84,
+   "orta_x": 276.01,
+   "punto": 9,
+   "olcek": 1.0,
+   "orta": false,
+   "genislik": 278.65,
+   "yer_tutucu": null
+  },
+  "t1r7c2": {
+   "x": 257.05,
+   "y": 242.34,
+   "orta_x": 276.01,
+   "punto": 9,
+   "olcek": 1.0,
+   "orta": false,
+   "genislik": 278.65,
+   "yer_tutucu": null
+  },
+  "t1r11c2": {
+   "x": 257.05,
+   "y": 144.19,
+   "orta_x": 276.01,
+   "punto": 9,
+   "olcek": 1.0,
+   "orta": false,
+   "genislik": 278.65,
+   "yer_tutucu": null
+  },
+  "t1r5c2": {
+   "x": 257.05,
+   "y": 291.34,
+   "orta_x": 276.01,
+   "punto": 9,
+   "olcek": 1.0,
+   "orta": false,
+   "genislik": 278.65,
+   "yer_tutucu": null
+  },
+  "t1r8c2": {
+   "x": 257.05,
+   "y": 217.84,
+   "orta_x": 276.01,
+   "punto": 9,
+   "olcek": 1.0,
+   "orta": false,
+   "genislik": 278.65,
+   "yer_tutucu": "TR"
+  },
+  "t1r9c2": {
+   "x": 257.05,
+   "y": 193.29,
+   "orta_x": 276.01,
+   "punto": 9,
+   "olcek": 1.0,
+   "orta": false,
+   "genislik": 278.65,
+   "yer_tutucu": "……………………………………………………. TL (Rakamla)"
+  },
+  "t1r10c2": {
+   "x": 257.05,
+   "y": 168.74,
+   "orta_x": 276.01,
+   "punto": 9,
+   "olcek": 1.0,
+   "orta": false,
+   "genislik": 278.65,
+   "yer_tutucu": "…./…./20….        -       …./…./20…."
+  }
+ },
+ "tarihler": [
+  {
+   "x": 396.05,
+   "y": 725.64,
+   "sag": 436.01,
+   "punto": 9.0,
+   "olcek": 0.8991
+  },
+  {
+   "x": 443.21,
+   "y": 725.64,
+   "sag": 483.21,
+   "punto": 9.0,
+   "olcek": 0.8991
+  }
+ ]
+}

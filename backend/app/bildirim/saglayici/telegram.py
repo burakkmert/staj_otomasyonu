@@ -64,6 +64,18 @@ class TelegramGonderici:
                 "chat_id": int(mesaj.alici), "text": parca, "link_preview_options": {"is_disabled": True},
             }, self.zaman_asimi)
 
+    def webhook_kur(self, adres: str, gizli: str) -> None:
+        """Telegram bota gelen mesajları bu adrese göndersin (yoklama yerine). gizli, her istekte
+        X-Telegram-Bot-Api-Secret-Token başlığında gelir."""
+        self._cagir("setWebhook", {"url": adres, "secret_token": gizli,
+                                   "allowed_updates": ["message", "my_chat_member"]}, self.zaman_asimi)
+
+    def webhook_sil(self) -> None:
+        self._cagir("deleteWebhook", {}, self.zaman_asimi)
+
+    def webhook_durumu(self) -> dict:
+        return self._cagir("getWebhookInfo", {}, self.zaman_asimi) or {}
+
     def guncellemeler(self, baslangic: int | None, bekle_sn: int) -> list[dict]:
         """Yeni mesajları alır; yoksa en çok bekle_sn saniye bekler. baslangic'tan öncekiler okundu sayılır."""
         govde: dict = {"timeout": bekle_sn, "allowed_updates": ["message", "my_chat_member"]}

@@ -1,0 +1,302 @@
+{
+ "form": "EK-1A",
+ "sablon_ozeti": "2944ac735ed65b05dfba3425701ce164daf76d5f3c518139eecc1173b61a21ba",
+ "oran": 1.0,
+ "sayfa": [
+  595.3,
+  841.89
+ ],
+ "yuvalar": {
+  "t0r0c1": {
+   "x": 163.25,
+   "y": 616.34,
+   "orta_x": 182.22,
+   "punto": 9,
+   "olcek": 1.0,
+   "orta": false,
+   "genislik": 108.7,
+   "yer_tutucu": null
+  },
+  "t0r3c3": {
+   "x": 404.25,
+   "y": 564.74,
+   "orta_x": 420.04,
+   "punto": 7.5,
+   "olcek": 1.0,
+   "orta": false,
+   "genislik": 149.25,
+   "yer_tutucu": null
+  },
+  "t0r1c1": {
+   "x": 163.25,
+   "y": 601.64,
+   "orta_x": 182.22,
+   "punto": 9,
+   "olcek": 1.0,
+   "orta": false,
+   "genislik": 108.7,
+   "yer_tutucu": null
+  },
+  "t0r2c1": {
+   "x": 163.25,
+   "y": 586.94,
+   "orta_x": 182.22,
+   "punto": 9,
+   "olcek": 1.0,
+   "orta": false,
+   "genislik": 108.7,
+   "yer_tutucu": null
+  },
+  "t0r3c1": {
+   "x": 163.25,
+   "y": 563.34,
+   "orta_x": 182.22,
+   "punto": 9,
+   "olcek": 1.0,
+   "orta": false,
+   "genislik": 108.7,
+   "yer_tutucu": null
+  },
+  "t0r0c3": {
+   "x": 404.25,
+   "y": 616.79,
+   "orta_x": 422.16,
+   "punto": 8.5,
+   "olcek": 1.0,
+   "orta": false,
+   "genislik": 149.25,
+   "yer_tutucu": null
+  },
+  "t1r0c1": {
+   "x": 147.3,
+   "y": 537.04,
+   "orta_x": 165.21,
+   "punto": 8.5,
+   "olcek": 1.0,
+   "orta": false,
+   "genislik": 107.25,
+   "yer_tutucu": null
+  },
+  "t1r1c1": {
+   "x": 147.3,
+   "y": 517.69,
+   "orta_x": 166.27,
+   "punto": 9,
+   "olcek": 1.0,
+   "orta": false,
+   "genislik": 107.25,
+   "yer_tutucu": null
+  },
+  "t1r2c1": {
+   "x": 147.3,
+   "y": 502.99,
+   "orta_x": 166.27,
+   "punto": 9,
+   "olcek": 1.0,
+   "orta": false,
+   "genislik": 107.25,
+   "yer_tutucu": null
+  },
+  "t1r3c1": {
+   "x": 147.3,
+   "y": 488.29,
+   "orta_x": 166.27,
+   "punto": 9,
+   "olcek": 1.0,
+   "orta": false,
+   "genislik": 107.25,
+   "yer_tutucu": null
+  },
+  "t1r4c1": {
+   "x": 147.3,
+   "y": 473.59,
+   "orta_x": 166.27,
+   "punto": 9,
+   "olcek": 1.0,
+   "orta": false,
+   "genislik": 107.25,
+   "yer_tutucu": null
+  },
+  "t1r5c1": {
+   "x": 147.3,
+   "y": 458.89,
+   "orta_x": 166.27,
+   "punto": 9,
+   "olcek": 1.0,
+   "orta": false,
+   "genislik": 107.25,
+   "yer_tutucu": null
+  },
+  "t1r6c1": {
+   "x": 147.3,
+   "y": 444.64,
+   "orta_x": 165.21,
+   "punto": 8.5,
+   "olcek": 1.0,
+   "orta": false,
+   "genislik": 107.25,
+   "yer_tutucu": null
+  },
+  "t1r0c3": {
+   "x": 437.85,
+   "y": 536.59,
+   "orta_x": 456.82,
+   "punto": 9,
+   "olcek": 1.0,
+   "orta": false,
+   "genislik": 115.75,
+   "yer_tutucu": null
+  },
+  "t1r1c3": {
+   "x": 437.85,
+   "y": 517.69,
+   "orta_x": 456.82,
+   "punto": 9,
+   "olcek": 1.0,
+   "orta": false,
+   "genislik": 115.75,
+   "yer_tutucu": null
+  },
+  "t1r2c3": {
+   "x": 437.85,
+   "y": 502.99,
+   "orta_x": 456.82,
+   "punto": 9,
+   "olcek": 1.0,
+   "orta": false,
+   "genislik": 115.75,
+   "yer_tutucu": null
+  },
+  "t1r3c3": {
+   "x": 437.85,
+   "y": 488.29,
+   "orta_x": 456.82,
+   "punto": 9,
+   "olcek": 1.0,
+   "orta": false,
+   "genislik": 115.75,
+   "yer_tutucu": null
+  },
+  "t1r5c3": {
+   "x": 437.85,
+   "y": 458.89,
+   "orta_x": 456.82,
+   "punto": 9,
+   "olcek": 1.0,
+   "orta": false,
+   "genislik": 115.75,
+   "yer_tutucu": null
+  },
+  "t1r6c3": {
+   "x": 437.85,
+   "y": 444.19,
+   "orta_x": 456.82,
+   "punto": 9,
+   "olcek": 1.0,
+   "orta": false,
+   "genislik": 115.75,
+   "yer_tutucu": null
+  },
+  "t2r0c1": {
+   "x": 120.85,
+   "y": 406.64,
+   "orta_x": 139.82,
+   "punto": 9,
+   "olcek": 1.0,
+   "orta": false,
+   "genislik": 250.45,
+   "yer_tutucu": null
+  },
+  "t2r1c1": {
+   "x": 120.85,
+   "y": 391.94,
+   "orta_x": 139.82,
+   "punto": 9,
+   "olcek": 1.0,
+   "orta": false,
+   "genislik": 250.45,
+   "yer_tutucu": null
+  },
+  "t2r2c1": {
+   "x": 120.85,
+   "y": 377.24,
+   "orta_x": 139.82,
+   "punto": 9,
+   "olcek": 1.0,
+   "orta": false,
+   "genislik": 250.45,
+   "yer_tutucu": null
+  },
+  "t2r3c1": {
+   "x": 120.85,
+   "y": 362.54,
+   "orta_x": 139.82,
+   "punto": 9,
+   "olcek": 1.0,
+   "orta": false,
+   "genislik": 250.45,
+   "yer_tutucu": null
+  },
+  "t3r1c0": {
+   "x": 70.2,
+   "y": 324.69,
+   "orta_x": 91.27,
+   "punto": 10,
+   "olcek": 1.0,
+   "orta": true,
+   "genislik": 70.8,
+   "yer_tutucu": null
+  },
+  "t3r1c1": {
+   "x": 152.75,
+   "y": 324.69,
+   "orta_x": 173.82,
+   "punto": 10,
+   "olcek": 1.0,
+   "orta": true,
+   "genislik": 70.8,
+   "yer_tutucu": null
+  },
+  "t3r1c2": {
+   "x": 235.35,
+   "y": 324.69,
+   "orta_x": 256.42,
+   "punto": 10,
+   "olcek": 1.0,
+   "orta": true,
+   "genislik": 70.8,
+   "yer_tutucu": null
+  },
+  "t3r1c3": {
+   "x": 317.95,
+   "y": 324.69,
+   "orta_x": 339.02,
+   "punto": 10,
+   "olcek": 1.0,
+   "orta": true,
+   "genislik": 70.8,
+   "yer_tutucu": null
+  },
+  "t3r1c4": {
+   "x": 400.55,
+   "y": 324.69,
+   "orta_x": 421.62,
+   "punto": 10,
+   "olcek": 1.0,
+   "orta": true,
+   "genislik": 70.8,
+   "yer_tutucu": null
+  },
+  "t3r1c5": {
+   "x": 483.2,
+   "y": 324.69,
+   "orta_x": 504.27,
+   "punto": 10,
+   "olcek": 1.0,
+   "orta": true,
+   "genislik": 70.85,
+   "yer_tutucu": null
+  }
+ },
+ "tarihler": []
+}

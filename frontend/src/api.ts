@@ -365,7 +365,48 @@ export const vlogKaydet = (id: number, baglanti: string) =>
 export const defterItirazi = (id: number, madde: number, itiraz = true) =>
   istek<Basvuru>(`/api/basvurular/${id}/defter-itirazi`, { madde, itiraz }, "PUT");
 
-export function belgeYukle(id: number, tur: string, dosya: File, ilerleme?: (oran: number) => void) {
+// --- yükleme yolu: Docker'da form (multipart); Vercel'de dosya tarayıcıdan Blob'a doğrudan gider ---
+
+type YuklemeHedefi = { hedef: "belge" | "sicil" | "kaynak"; basvuru_id?: number; tur?: string };
+let yuklemeYontemi: Promise<"blob" | "form"> | null = null;
+
+/** Sunucu hangi yükleme yolunu kullanıyor (bir kez sorulur). */
+function yontem(): Promise<"blob" | "form"> {
+  yuklemeYontemi ??= fetch("/api/yukleme/yontem", { credentials: "include" })
+    .then((y) => (y.ok ? y.json() : { yontem: "form" }))
+    .then((v: { yontem?: string }) => (v.yontem === "blob" ? "blob" : "form"))
+    .catch(() => "form" as const);
+  return yuklemeYontemi;
+}
+
+/** Blob yolu: sunucudan kısa ömürlü izin al, dosyayı Blob'a yükle, sunucuya "tamamlandı" de.
+ *  Dosya herkese açık değildir (özel depo); sunucu dosyayı okuyup bugünkü denetimlerden geçirir. */
+async function blobaYukle<T>(hedef: YuklemeHedefi, dosya: File, ilerleme?: (oran: number) => void,
+                            ad = ""): Promise<T> {
+  const izin = await istek<{ yol: string; fis: string; en_cok_bayt: number }>("/api/yukleme/hazirla", hedef);
+  if (dosya.size > izin.en_cok_bayt) {
+    throw new ApiHatasi(413, `Dosya en çok ${Math.floor(izin.en_cok_bayt / 1024 / 1024)} MB olabilir.`);
+  }
+  const { upload } = await import("@vercel/blob/client");
+  try {
+    await upload(izin.yol, dosya, {
+      access: "private",
+      handleUploadUrl: "/api/blob/izin",
+      clientPayload: izin.fis,
+      contentType: dosya.type || undefined,
+      onUploadProgress: (e) => ilerleme?.(e.percentage / 100),
+    });
+  } catch {
+    throw new ApiHatasi(0, "Dosya yüklenemedi. Bağlantınızı denetleyip yeniden deneyin.");
+  }
+  return istek<T>("/api/yukleme/tamamla", { fis: izin.fis, ozgun_ad: dosya.name, ad });
+}
+
+export async function belgeYukle(id: number, tur: string, dosya: File, ilerleme?: (oran: number) => void) {
+  if ((await yontem()) === "blob") {
+    return blobaYukle<{ belge: BelgeBilgisi; basvuru_durumu: string }>(
+      { hedef: "belge", basvuru_id: id, tur }, dosya, ilerleme);
+  }
   const yol = `/api/basvurular/${id}/belgeler/${tur}`;
   const form = new FormData();
   form.append("dosya", dosya);
@@ -635,6 +676,7 @@ export const defterDuzeltmeIste = (id: number, gerekce: string) =>
 export const stajSonucuVer = (id: number, sonuc: "basarili" | "basarisiz", kabulGun: number | null, not: string) =>
   istek<Inceleme>(`/api/hoca/basvurular/${id}/staj-sonucu`, { sonuc, kabul_gun: kabulGun, not: not || null });
 export async function sicilYukle(id: number, dosya: File): Promise<Inceleme> {
+  if ((await yontem()) === "blob") return blobaYukle<Inceleme>({ hedef: "sicil", basvuru_id: id }, dosya);
   const form = new FormData();
   form.append("dosya", dosya);
   const yanit = await fetch(`/api/hoca/basvurular/${id}/sicil-fisi`, { method: "POST", body: form, credentials: "include" });
@@ -880,7 +922,8 @@ export function soruCevapIceAktar(dosya: File) {
 
 export type KaynakBelgesi = { id: number; ad: string; boyut: number; karakter: number; parca: number; olusturma: string };
 export const kaynakBelgeleri = () => al<KaynakBelgesi[]>("/api/hoca/kaynaklar");
-export function kaynakBelgeYukle(dosya: File, ad: string) {
+export async function kaynakBelgeYukle(dosya: File, ad: string) {
+  if ((await yontem()) === "blob") return blobaYukle<KaynakBelgesi>({ hedef: "kaynak" }, dosya, undefined, ad);
   const form = new FormData();
   form.append("dosya", dosya);
   form.append("ad", ad);

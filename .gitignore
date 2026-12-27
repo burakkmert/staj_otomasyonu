@@ -2,6 +2,7 @@
 .env.*
 !.env.example
 !.env.uretim.ornek
+!.env.vercel.ornek
 !sunucu/.env.ornek
 /veri/
 *.db

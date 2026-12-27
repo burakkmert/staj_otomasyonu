@@ -11,6 +11,7 @@ import threading
 from app.bildirim.saglayici import GonderimHatasi, Mesaj, telegram_gercek_mi, telegram_gondericisi, telegram_hazir
 from app.bildirim.telegram_bagla import guncelleme_isle
 from app.veritabani import OturumYap
+from app.yapilandirma import yapilandirma
 
 log = logging.getLogger("uvicorn.error")
 
@@ -62,6 +63,9 @@ def baslat() -> None:
     global _is, _dur
     if _is is not None or not telegram_gercek_mi():
         return
+    ayar = yapilandirma()
+    if ayar.telegram_yontemi == "webhook" or ayar.istekte_calisir:
+        return                           # mesajlar /api/telegram/webhook'a gelir (app.sunucusuz_api)
     if not telegram_hazir():
         log.warning("BILDIRIM_TELEGRAM=telegram ama TELEGRAM_BOT_TOKEN ya da TELEGRAM_BOT_ADI boş; "
                     "bildirimler e-postayla gidecek.")

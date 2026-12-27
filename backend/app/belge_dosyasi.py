@@ -1,4 +1,4 @@
-"""Yüklenen dosyaların türünü anlamak ve veri/ altında saklamak.
+"""Yüklenen dosyaların türünü anlamak ve saklamak (veri/ klasörü ya da Vercel Blob; app.depolama).
 
 Tür, dosya adına ya da uzantısına göre değil, içeriğin ilk baytlarına (imzasına) bakılarak
 anlaşılır. Adı .pdf olan bir program dosyası böylece reddedilir. Dosya rastgele bir adla
@@ -7,8 +7,10 @@ saklanır; öğrencinin verdiği ad yalnızca ekranda gösterilir.
 
 import hashlib
 import secrets
+from collections.abc import Iterator
 from pathlib import Path
 
+from app import depolama
 from app.yapilandirma import yapilandirma
 
 # (içeriğin başı, MIME türü, saklanacak uzantı)
@@ -50,20 +52,35 @@ def kok() -> Path:
     return Path(yapilandirma().veri_klasoru)
 
 
-def kaydet(icerik: bytes, uzanti: str) -> str:
-    """Dosyayı veri/belgeler/ altına rastgele adla yazar, veri/'ye göre yolunu döndürür."""
-    klasor = kok() / BELGE_KLASORU
-    klasor.mkdir(parents=True, exist_ok=True)
-    ad = f"{secrets.token_hex(16)}{uzanti}"
-    (klasor / ad).write_bytes(icerik)
-    return f"{BELGE_KLASORU}/{ad}"
+def _depo() -> depolama.Depo:
+    """Ayardaki depo; yerel depoda kök her seferinde kok()'ten okunur (testler geçici klasör verir)."""
+    d = depolama.depo()
+    return depolama.YerelDepo(kok()) if isinstance(d, depolama.YerelDepo) else d
 
 
-def yol(dosya_adi: str) -> Path:
-    yol = (kok() / dosya_adi).resolve()
-    if kok().resolve() not in yol.parents:
-        raise DosyaHatasi(404, "Belge bulunamadı.")
-    return yol
+def yeni_ad(uzanti: str) -> str:
+    return f"{BELGE_KLASORU}/{secrets.token_hex(16)}{uzanti}"
+
+
+def kaydet(icerik: bytes, uzanti: str, mime: str | None = None) -> str:
+    """Dosyayı belgeler/ altına rastgele adla yazar, adını (veri/'ye göre yolunu) döndürür."""
+    ad = yeni_ad(uzanti)
+    _depo().yaz(ad, icerik, mime)
+    return ad
+
+
+def oku(dosya_adi: str) -> bytes:
+    try:
+        return _depo().oku(dosya_adi)
+    except depolama.DosyaYok:
+        raise DosyaHatasi(404, "Belge bulunamadı.") from None
+
+
+def akis(dosya_adi: str) -> Iterator[bytes]:
+    try:
+        return _depo().akis(dosya_adi)
+    except depolama.DosyaYok:
+        raise DosyaHatasi(404, "Belge bulunamadı.") from None
 
 
 def ozgun_ad_temizle(ad: str | None) -> str | None:
