@@ -85,6 +85,9 @@ def _sunucusuz(ayar: Yapilandirma, ekle) -> None:
     """Vercel (docs/vercel.md) ayarları: yalnızca bu ayarlar kullanılıyorsa denetlenir."""
     if ayar.depolama not in ("yerel", "blob"):
         ekle(HATA, f"DEPOLAMA yerel ya da blob olmalı (şu an: {ayar.depolama}).")
+    if ayar.blob and not ayar.blob_read_write_token.get_secret_value().startswith("vercel_blob_rw_"):
+        ekle(HATA, "DEPOLAMA=blob ama BLOB_READ_WRITE_TOKEN yok: tarayıcıdan yükleme jetonu üretilemez "
+                   "(Blob deposunu projeye bağlayın).")
     if ayar.arka_plan not in ("zamanlayici", "istek"):
         ekle(HATA, f"ARKA_PLAN zamanlayici ya da istek olmalı (şu an: {ayar.arka_plan}).")
     if ayar.pdf_uretici not in ("libreoffice", "bindirme"):

@@ -133,6 +133,8 @@ class Yapilandirma(BaseSettings):
     # Telegram: yoklama (getUpdates, uygulama açıkken) ya da webhook (Telegram siteye gönderir)
     telegram_yontemi: str = "yoklama"
     telegram_webhook_gizli: SecretStr = SecretStr("")
+    # Blob deposu projeye bağlanınca Vercel ekler; tarayıcıya yükleme jetonu bununla imzalanır
+    blob_read_write_token: SecretStr = SecretStr("")
     # Tarayıcıdan Blob'a yükleme izninin (fiş) geçerlilik süresi
     yukleme_izni_dk: int = 15
 

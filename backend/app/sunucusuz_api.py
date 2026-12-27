@@ -1,6 +1,7 @@
 """Sunucusuz yayının (Vercel; docs/vercel.md) uçları. Docker kurulumunda da yüklüdür ama kullanılmaz:
 
 - /api/yukleme/*: tarayıcıdan Vercel Blob'a doğrudan yükleme (app.yukleme_izni). Yalnızca DEPOLAMA=blob.
+  hazirla (fiş) → jeton (@vercel/blob/client'ın istediği yükleme jetonu) → tarayıcı Blob'a yükler → tamamla.
 - /api/zamanlanmis/gunluk: Vercel Cron'un günde bir çağırdığı iş (hatırlatmalar, bekleyen mesajlar,
   bekleyen okumalar, yarım kalan yüklemelerin temizliği). Authorization: Bearer CRON_SECRET ister.
 - /api/telegram/webhook: Telegram'ın bota gelen mesajları gönderdiği adres (TELEGRAM_YONTEMI=webhook).
@@ -101,6 +102,39 @@ def yukleme_hazirla(istek: HazirlaIstegi, kullanici: Kullanici = Depends(gecerli
     fis, metin = yukleme_izni.olustur(kullanici.id, istek.hedef, istek.basvuru_id,
                                       istek.tur.upper() if istek.tur else None, en_cok)
     return {"yol": fis.yol, "fis": metin, "en_cok_bayt": en_cok}
+
+
+class JetonYuku(BaseModel):
+    pathname: str = Field(max_length=200)
+    clientPayload: str | None = Field(default=None, max_length=2000)
+    multipart: bool = False
+
+
+class JetonIstegi(BaseModel):
+    """@vercel/blob/client upload() fonksiyonunun handleUploadUrl'e gönderdiği gövde."""
+    type: str
+    payload: JetonYuku
+
+
+@router.post("/yukleme/jeton")
+def yukleme_jetonu(istek: JetonIstegi, kullanici: Kullanici = Depends(gecerli_kullanici)) -> dict:
+    """Tarayıcının dosyayı Blob'a yazabilmesi için kısa ömürlü jeton. Yalnızca oturumdaki kullanıcının
+    geçerli fişi için, fişteki adla ve sınırla verilir."""
+    _blob_acik()
+    if istek.type != "blob.generate-client-token":
+        raise HTTPException(400, {"mesaj": "Bilinmeyen istek."})
+    try:
+        fis = yukleme_izni.coz(istek.payload.clientPayload or "", kullanici.id, pay_sn=0)
+    except yukleme_izni.FisHatasi as e:
+        raise HTTPException(403, {"mesaj": str(e)})
+    if istek.payload.pathname != fis.yol:
+        raise HTTPException(403, {"mesaj": "Yükleme izni bu dosya adına değil."})
+    try:
+        jeton = yukleme_izni.fis_icin_jeton(fis, yapilandirma().blob_read_write_token.get_secret_value())
+    except yukleme_izni.JetonHatasi:
+        log.error("Blob yükleme jetonu üretilemedi: BLOB_READ_WRITE_TOKEN yok ya da tanınmadı")
+        raise HTTPException(503, {"mesaj": "Dosya deposu ayarlı değil."})
+    return {"type": istek.type, "clientToken": jeton}
 
 
 class TamamlaIstegi(BaseModel):

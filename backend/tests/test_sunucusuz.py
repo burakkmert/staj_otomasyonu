@@ -410,15 +410,93 @@ def test_fis_suresi_ayardan(monkeypatch):
     assert datetime.fromtimestamp(fis.bitis, timezone.utc) > datetime.now(timezone.utc)
 
 
-# Node izin işlevi (frontend/api/blob/izin.ts) aynı fişi doğrular: frontend/testler/blob_izin.test.ts
+# Fişin biçimi sabit kalmalı: tarayıcıda yarım kalmış yüklemelerin fişi sürüm değişince de çözülür
 ORNEK_FIS = ("eyJ5IjoiZ2VsZW4vYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWIiLCJrIjoxLCJoIjoiYmVsZ2UiLCJiIjozLCJ0IjoiRUstMSIsIm0iOjEwNDg1NzYwLCJzIjoyMDAwfQ.97d1f43e96344eb80538d4148fe0efc42ed061e7deb072dca63d8a93529dfa69")
 
 
-def test_fis_bicimi_node_ile_ayni(monkeypatch):
+def test_fis_bicimi_sabit(monkeypatch):
     monkeypatch.setattr(yapilandirma(), "jwt_gizli_anahtar", "uydurma-gizli-anahtar-yalnizca-test")
     monkeypatch.setattr(yapilandirma(), "yukleme_izni_dk", 0)
     monkeypatch.setattr(yukleme_izni, "gecici_ad", lambda: "gelen/" + "ab" * 16)
     assert yukleme_izni.olustur(1, "belge", 3, "EK-1", 10 * 1024 * 1024, simdi=2000)[1] == ORNEK_FIS
+
+
+# --- Blob istemci yükleme jetonu (POST /api/yukleme/jeton) ----------------------------------------
+# @vercel/blob/client upload() bu uca {type, payload:{pathname, clientPayload, multipart}} gönderir ve
+# {clientToken} bekler. Jeton biçimi kütüphaneye karşı frontend/testler/blob_jeton.test.ts'te denetlenir.
+
+OKUMA_YAZMA = "vercel_blob_rw_UydurmaDepo1_uydurmagizlideger0123456789"
+ORNEK_JETON = (
+    "vercel_blob_client_UydurmaDepo1_Njg4NDRiNDgzY2RiZTg2ZTY5YTE5YThlZmQ4ODQwZGM5OWJiZjg5NGE0Y2Y1YjE4MDY4ODU2ZmFjYmJlNGMxOS5leUpoYkd4dmQyVmtRMjl1ZEdWdWRGUjVjR1Z6SWpwYkltRndjR3hwWTJGMGFXOXVMM0JrWmlJc0ltbHRZV2RsTDJwd1pXY2lMQ0pwYldGblpTOXdibWNpWFN3aWJXRjRhVzExYlZOcGVtVkpia0o1ZEdWeklqb3hNRFE0TlRjMk1Dd2lZV1JrVW1GdVpHOXRVM1ZtWm1sNElqcG1ZV3h6WlN3aVlXeHNiM2RQZG1WeWQzSnBkR1VpT21aaGJITmxMQ0oyWVd4cFpGVnVkR2xzSWpveU1EQXdNREF3TURBd0xDSndZWFJvYm1GdFpTSTZJbWRsYkdWdUwyRmlZV0poWW1GaVlXSmhZbUZpWVdKaFltRmlZV0poWW1GaVlXSmhZbUZpSW4wPQ=="
+)
+
+
+def test_jeton_bicimi_kutuphaneyle_ayni():
+    assert yukleme_izni.istemci_jetonu(OKUMA_YAZMA, "gelen/" + "ab" * 16, yukleme_izni.TURLER["belge"],
+                                       10 * 1024 * 1024, 2_000_000_000) == ORNEK_JETON
+    for kotu in ("", "baska_bir_deger", "vercel_blob_rw__x"):
+        with pytest.raises(yukleme_izni.JetonHatasi):
+            yukleme_izni.istemci_jetonu(kotu, "gelen/a", ["text/plain"], 1, 1)
+
+
+def _jeton_yuku(jeton: str) -> dict:
+    import base64 as b64
+    import json as js
+
+    ic = b64.b64decode(jeton.split("_", 4)[4]).decode()
+    return js.loads(b64.b64decode(ic.split(".", 1)[1]))
+
+
+def _jeton_iste(c, yol, fis, tur="blob.generate-client-token"):
+    return c.post("/api/yukleme/jeton", json={"type": tur,
+                                              "payload": {"pathname": yol, "clientPayload": fis, "multipart": False}})
+
+
+def test_jeton_fisteki_ad_sinir_ve_turlerle_verilir(blob, monkeypatch):
+    from pydantic import SecretStr
+
+    monkeypatch.setattr(yapilandirma(), "blob_read_write_token", SecretStr(OKUMA_YAZMA))
+    c, bid, _ = _ogrenci_basvurusu()
+    izin = c.post("/api/yukleme/hazirla", json={"hedef": "belge", "basvuru_id": bid, "tur": "EK-1"}).json()
+    r = _jeton_iste(c, izin["yol"], izin["fis"])
+    assert r.status_code == 200, r.text
+    assert r.json()["type"] == "blob.generate-client-token"
+    jeton = r.json()["clientToken"]
+    assert jeton.startswith("vercel_blob_client_UydurmaDepo1_") and "uydurmagizli" not in jeton
+    yuk = _jeton_yuku(jeton)
+    assert yuk["pathname"] == izin["yol"] and yuk["maximumSizeInBytes"] == izin["en_cok_bayt"]
+    assert yuk["allowedContentTypes"] == ["application/pdf", "image/jpeg", "image/png"]
+    assert yuk["addRandomSuffix"] is False and yuk["allowOverwrite"] is False
+    assert yuk["validUntil"] <= (time.time() + yapilandirma().yukleme_izni_dk * 60 + 1) * 1000
+    # Başka ad, başka hesap, bozuk fiş, bilinmeyen istek türü, oturumsuz istek
+    assert _jeton_iste(c, "gelen/" + "0" * 32, izin["fis"]).status_code == 403
+    assert _jeton_iste(c, "belgeler/x.pdf", izin["fis"]).status_code == 403
+    assert _jeton_iste(istemci_ac(2), izin["yol"], izin["fis"]).status_code == 403
+    assert _jeton_iste(c, izin["yol"], izin["fis"][:-2] + "00").status_code == 403
+    assert _jeton_iste(c, izin["yol"], None).status_code == 403
+    assert _jeton_iste(c, izin["yol"], izin["fis"], tur="blob.upload-completed").status_code == 400
+    c.cookies.clear()
+    assert _jeton_iste(c, izin["yol"], izin["fis"]).status_code == 401
+
+
+def test_jeton_suresi_dolmus_fise_verilmez(blob, monkeypatch):
+    from pydantic import SecretStr
+
+    monkeypatch.setattr(yapilandirma(), "blob_read_write_token", SecretStr(OKUMA_YAZMA))
+    c, bid, _ = _ogrenci_basvurusu()
+    izin = c.post("/api/yukleme/hazirla", json={"hedef": "belge", "basvuru_id": bid, "tur": "EK-1"}).json()
+    gercek = time.time
+    monkeypatch.setattr(yukleme_izni.time, "time", lambda: gercek() + yapilandirma().yukleme_izni_dk * 60 + 5)
+    assert _jeton_iste(c, izin["yol"], izin["fis"]).status_code == 403
+
+
+def test_jeton_depo_bagli_degilse_503_yerelde_409(blob, monkeypatch, caplog):
+    c, bid, _ = _ogrenci_basvurusu()
+    izin = c.post("/api/yukleme/hazirla", json={"hedef": "belge", "basvuru_id": bid, "tur": "EK-1"}).json()
+    r = _jeton_iste(c, izin["yol"], izin["fis"])
+    assert r.status_code == 503 and "BLOB_READ_WRITE_TOKEN" in caplog.text
+    monkeypatch.setattr(yapilandirma(), "depolama", "yerel")
+    assert _jeton_iste(c, izin["yol"], izin["fis"]).status_code == 409
 
 
 def test_uretim_denetimi_vercel_ayarlarini_ister():
@@ -434,6 +512,8 @@ def test_uretim_denetimi_vercel_ayarlarini_ister():
     tam = mesajlar(arka_plan="istek", depolama="blob", veritabani_havuzu=False, cron_secret="c" * 32,
                    pdf_uretici="bindirme")
     assert "CRON_SECRET" not in tam and "VERITABANI_HAVUZU" not in tam
+    assert "BLOB_READ_WRITE_TOKEN" in tam and "BLOB_READ_WRITE_TOKEN" not in docker
+    assert "BLOB_READ_WRITE_TOKEN" not in mesajlar(depolama="blob", blob_read_write_token=OKUMA_YAZMA)
     assert "DEPOLAMA" in mesajlar(depolama="s3")
 
 
