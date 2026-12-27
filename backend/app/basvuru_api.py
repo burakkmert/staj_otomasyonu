@@ -23,7 +23,8 @@ Sicil fişini, içeriğini ve 34-37 numaralı kontrolleri yalnızca komisyon gö
 from datetime import date, timedelta
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -363,11 +364,51 @@ async def belge_yukle(
     """Belge yüklenir, okuma arka planda yapılır. Durum GET /api/belgeler/{id} ile sorulur."""
     basvuru = _kendi_basvurusu(db, basvuru_id, kullanici)
     tur = tur.upper()
+    try:
+        belge_on_denetim(db, basvuru, tur)
+        icerik = await dosya_oku(dosya, en_cok_mb(db, basvuru, tur))
+    except bi.IsKuraliHatasi as e:
+        db.rollback()
+        raise _hata(e)
+    except belge_dosyasi.DosyaHatasi as e:
+        raise HTTPException(e.durum_kodu, {"mesaj": str(e)})
+    belge = belge_isle(db, basvuru, kullanici, tur, icerik, dosya.filename)
+    return await _okut_ve_don(db, basvuru, belge)
+
+
+def en_cok_mb(db: Session, basvuru: Basvuru, tur: str) -> float:
     if tur in staj_sonu.OGRENCI_TURLERI:
-        return await _staj_sonu_yukle(db, basvuru, kullanici, tur, dosya)
+        return staj_sonu.en_cok_mb(db, basvuru, tur)
+    return ayarlar.deger(db, basvuru.donem_id, "en_buyuk_dosya_mb")
+
+
+def belge_on_denetim(db: Session, basvuru: Basvuru, tur: str) -> None:
+    """Dosya gelmeden önce: bu belge şu an yüklenebilir mi (Blob'a yükleme izni de buna bakar)."""
+    if tur in staj_sonu.OGRENCI_TURLERI:
+        staj_sonu.yuklenebilir_mi(db, basvuru, tur)
+    else:
+        bi.belge_yuklenebilir_mi(db, basvuru, tur)
+
+
+def belge_isle(db: Session, basvuru: Basvuru, kullanici: Kullanici, tur: str, icerik: bytes,
+               ozgun_ad: str | None) -> Belge:
+    """Gelen dosyayı denetler, saklar ve belgeyi kaydeder (commit edilmiş). Dosya ister forma ister
+    Blob'dan gelsin aynı yol izlenir."""
+    if tur in staj_sonu.OGRENCI_TURLERI:
+        try:
+            staj_sonu.yuklenebilir_mi(db, basvuru, tur)
+            belge_dosyasi.boyutu_denetle(icerik, en_cok_mb(db, basvuru, tur))
+            belge = staj_sonu.belge_ekle(db, basvuru, kullanici, tur, icerik, ozgun_ad)
+        except bi.IsKuraliHatasi as e:
+            db.rollback()
+            raise _hata(e)
+        except belge_dosyasi.DosyaHatasi as e:
+            raise HTTPException(e.durum_kodu, {"mesaj": str(e)})
+        db.commit()
+        return belge
     try:
         bi.belge_yuklenebilir_mi(db, basvuru, tur)
-        icerik = await dosya_oku(dosya, ayarlar.deger(db, basvuru.donem_id, "en_buyuk_dosya_mb"))
+        belge_dosyasi.boyutu_denetle(icerik, en_cok_mb(db, basvuru, tur))
         mime, uzanti = belge_dosyasi.tur_bul(icerik)
         # Belge, sistemde doldurulup indirilen formun güncel sürümüne bağlanır; başka başvurunun ya da
         # eski bilgilerin PDF'i burada reddedilir
@@ -380,17 +421,24 @@ async def belge_yukle(
         raise _hata(e)
     except belge_dosyasi.DosyaHatasi as e:
         raise HTTPException(e.durum_kodu, {"mesaj": str(e)})
-    dosya_adi = belge_dosyasi.kaydet(icerik, uzanti)
+    dosya_adi = belge_dosyasi.kaydet(icerik, uzanti, mime)
     resimler = pdf_inceleme.resimleri_bul(icerik) if mime == "application/pdf" else None
     if resimler and kimlik == "eslesti":
         # Sistemin bastığı formun kendi resmi (logo) yapıştırılmış imza ya da kaşe sayılmaz
         logo = sablon.sablon_resimleri(formlar.form_turu(basvuru, tur))
         resimler = [r for r in resimler if r["ozet"] not in logo]
-    belge = bi.belge_ekle(db, basvuru, kullanici, tur, dosya_adi, belge_dosyasi.ozgun_ad_temizle(dosya.filename),
+    belge = bi.belge_ekle(db, basvuru, kullanici, tur, dosya_adi, belge_dosyasi.ozgun_ad_temizle(ozgun_ad),
                           belge_dosyasi.ozet(icerik), mime, len(icerik), resimler=resimler,
                           form_surumu=surum, form_kimligi=kimlik)
     db.commit()
-    okuma_isi.hemen_calistir()
+    return belge
+
+
+async def _okut_ve_don(db: Session, basvuru: Basvuru, belge: Belge) -> dict:
+    """Okumayı başlatır. ARKA_PLAN=istek ise okuma bu istekte yapılır ve sonucu cevapta döner."""
+    await run_in_threadpool(okuma_isi.hemen_calistir, belge.id)
+    db.refresh(belge)
+    db.refresh(basvuru)
     return {"belge": bi.belge_bilgisi(belge), "basvuru_durumu": basvuru.durum}
 
 
@@ -399,21 +447,6 @@ async def dosya_oku(dosya: UploadFile, en_cok_mb: float) -> bytes:
     icerik = await dosya.read(int(en_cok_mb * 1024 * 1024) + 1)
     belge_dosyasi.boyutu_denetle(icerik, en_cok_mb)
     return icerik
-
-
-async def _staj_sonu_yukle(db: Session, basvuru: Basvuru, kullanici: Kullanici, tur: str, dosya: UploadFile) -> dict:
-    try:
-        staj_sonu.yuklenebilir_mi(db, basvuru, tur)
-        icerik = await dosya_oku(dosya, staj_sonu.en_cok_mb(db, basvuru, tur))
-        belge = staj_sonu.belge_ekle(db, basvuru, kullanici, tur, icerik, dosya.filename)
-    except bi.IsKuraliHatasi as e:
-        db.rollback()
-        raise _hata(e)
-    except belge_dosyasi.DosyaHatasi as e:
-        raise HTTPException(e.durum_kodu, {"mesaj": str(e)})
-    db.commit()
-    okuma_isi.hemen_calistir()
-    return {"belge": bi.belge_bilgisi(belge), "basvuru_durumu": basvuru.durum}
 
 
 class VlogIstegi(BaseModel):
@@ -483,15 +516,17 @@ def belge_ac(belge_id: int, kullanici: Kullanici = Depends(gecerli_kullanici), d
     if belge is None or not _gorebilir_mi(db, belge, kullanici):
         raise HTTPException(404, "Belge bulunamadı.")
     try:
-        yol = belge_dosyasi.yol(belge.dosya_adi)
+        parcalar = belge_dosyasi.akis(belge.dosya_adi)
     except belge_dosyasi.DosyaHatasi:
         raise HTTPException(404, "Belge bulunamadı.")
     bi.islem_yaz(db, "belge_acildi", kullanici_id=kullanici.id, basvuru_id=belge.basvuru_id, belge_id=belge.id)
     db.commit()
-    uzanti = yol.suffix
-    return FileResponse(
-        yol, media_type=belge.mime_turu, filename=f"{belge.tur}{uzanti}", content_disposition_type="inline",
-        headers={"X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store"},
+    uzanti = Path(belge.dosya_adi).suffix
+    ad = f"{belge.tur}{uzanti}"
+    return StreamingResponse(
+        parcalar, media_type=belge.mime_turu,
+        headers={"X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store",
+                 "Content-Disposition": f'inline; filename="{ad}"', "Content-Length": str(belge.boyut)},
     )
 
 

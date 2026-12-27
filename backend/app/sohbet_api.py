@@ -24,7 +24,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app import saat
+from app import depolama, saat
 from app.giris import gecerli_kullanici, istege_bagli_kullanici
 from app.hoca_api import KOMISYON
 from app.modeller import IslemKaydi, KaynakBelge, KaynakParcasi, Kullanici, SohbetSorusu, SoruDurumu
@@ -309,8 +309,7 @@ def _belge_bilgisi(db: Session, b: KaynakBelge) -> dict:
             "olusturma": b.olusturma}
 
 
-def _belge_klasoru() -> Path:
-    return Path(yapilandirma().veri_klasoru) / "kaynak_belgeler"
+KAYNAK_KLASORU = "kaynak_belgeler"
 
 
 @router.get("/api/hoca/kaynaklar")
@@ -321,21 +320,24 @@ def kaynak_belgeler(_: Kullanici = Depends(KOMISYON), db: Session = Depends(db_o
 @router.post("/api/hoca/kaynaklar")
 async def kaynak_belge_yukle(dosya: UploadFile = File(...), ad: str = Form(""),
                              kullanici: Kullanici = Depends(KOMISYON), db: Session = Depends(db_oturumu)) -> dict:
-    mime = kaynak_belge.mime_turu(dosya.filename or "")
+    icerik = await dosya.read(kaynak_belge.EN_BUYUK_BAYT + 1)
+    return kaynak_isle(db, kullanici, icerik, dosya.filename, ad)
+
+
+def kaynak_isle(db: Session, kullanici: Kullanici, icerik: bytes, dosya_adi: str | None, ad: str) -> dict:
+    """Kaynak belgeyi denetler, metnini çıkarır, saklar (veri/ ya da Blob) ve parçalarını yazar."""
+    mime = kaynak_belge.mime_turu(dosya_adi or "")
     if mime is None:
         raise HTTPException(422, "Yalnızca PDF, Word (.docx), .txt ya da .md dosyası yüklenebilir.")
-    icerik = await dosya.read(kaynak_belge.EN_BUYUK_BAYT + 1)
     try:
         metin = kaynak_belge.metin_cikar(icerik, mime)
     except kaynak_belge.BelgeOkunamadi as e:
         raise HTTPException(422, str(e)) from None
-    ad = " ".join(ad.split())[:200] or Path(dosya.filename or "Belge").stem[:200]
-    klasor = _belge_klasoru()
-    klasor.mkdir(parents=True, exist_ok=True)
-    uzanti = Path(dosya.filename or "").suffix.lower()
-    yol = klasor / f"{uuid.uuid4().hex}{uzanti}"
-    yol.write_bytes(icerik)
-    belge = KaynakBelge(ad=ad, dosya_yolu=str(yol), mime_turu=mime, boyut=len(icerik), karakter=len(metin),
+    ad = " ".join(ad.split())[:200] or Path(dosya_adi or "Belge").stem[:200]
+    uzanti = Path(dosya_adi or "").suffix.lower()
+    yol = f"{KAYNAK_KLASORU}/{uuid.uuid4().hex}{uzanti}"
+    depolama.depo().yaz(yol, icerik, mime)
+    belge = KaynakBelge(ad=ad, dosya_yolu=yol, mime_turu=mime, boyut=len(icerik), karakter=len(metin),
                         yukleyen_id=kullanici.id)
     db.add(belge)
     db.flush()
@@ -351,10 +353,16 @@ def kaynak_belge_sil(belge_id: int, kullanici: Kullanici = Depends(KOMISYON), db
     if belge is None:
         raise HTTPException(404, "Belge bulunamadı.")
     parcalar.belgeyi_guncelle(db, belge, None)
-    yol = Path(belge.dosya_yolu)
+    yol = belge.dosya_yolu
     db.delete(belge)
     db.add(IslemKaydi(kullanici_id=kullanici.id, islem="kaynak_belge_silindi",
                       ayrinti={"belge_id": belge_id, "ad": belge.ad}))
     db.commit()
-    yol.unlink(missing_ok=True)
+    if Path(yol).is_absolute():           # eski kayıtlar: tam disk yolu
+        Path(yol).unlink(missing_ok=True)
+    else:
+        try:
+            depolama.depo().sil(yol)
+        except depolama.DosyaYok:
+            pass
     return {"silindi": belge_id}

@@ -118,6 +118,42 @@ class Yapilandirma(BaseSettings):
     # Yalnızca uçtan uca testlerde (e2e/): giriş kodu hep bu olur. Üretimde yok sayılır.
     e2e_giris_kodu: str = ""
 
+    # --- Sunucusuz yayın (Vercel; docs/vercel.md). Docker'da hepsi varsayılanında kalır. ---
+    # Belgelerin yeri: yerel (veri/ klasörü) ya da blob (Vercel Blob, özel depo)
+    depolama: str = "yerel"
+    # Arka plan işleri: zamanlayici (uygulama içinde APScheduler) ya da istek (iş, isteği yapan istekte
+    # çalışır; günlük işler korumalı /api/zamanlanmis/gunluk ucundan, Vercel Cron)
+    arka_plan: str = "zamanlayici"
+    # 0: her istek yeni bağlantı açar (NullPool). Sunucusuzda havuzu Neon'un -pooler adresi tutar.
+    veritabani_havuzu: bool = True
+    # Form PDF'i: libreoffice (docx doldurup çevirir) ya da bindirme (şablonun hazır PDF'inin üzerine yazar)
+    pdf_uretici: str = "libreoffice"
+    # Vercel Cron'un Authorization: Bearer başlığında gönderdiği gizli değer (en az 16 karakter)
+    cron_secret: SecretStr = SecretStr("")
+    # Telegram: yoklama (getUpdates, uygulama açıkken) ya da webhook (Telegram siteye gönderir)
+    telegram_yontemi: str = "yoklama"
+    telegram_webhook_gizli: SecretStr = SecretStr("")
+    # Tarayıcıdan Blob'a yükleme izninin (fiş) geçerlilik süresi
+    yukleme_izni_dk: int = 15
+
+    @field_validator("database_url", mode="before")
+    @classmethod
+    def _surucu_ekle(cls, v):
+        """Neon ve Vercel adresi postgres:// ya da postgresql:// verir; SQLAlchemy'ye psycopg sürücüsü söylenir."""
+        if isinstance(v, str):
+            for onek in ("postgres://", "postgresql://"):
+                if v.startswith(onek):
+                    return "postgresql+psycopg://" + v[len(onek):]
+        return v
+
+    @property
+    def blob(self) -> bool:
+        return self.depolama == "blob"
+
+    @property
+    def istekte_calisir(self) -> bool:
+        return self.arka_plan == "istek"
+
     @field_validator("sahte_bugun", mode="before")
     @classmethod
     def _bos_ise_yok(cls, v):

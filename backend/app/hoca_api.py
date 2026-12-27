@@ -17,6 +17,7 @@ Her karar ve istisna işlem kaydına kim, ne zaman, neden bilgisiyle yazılır.
 from datetime import date
 
 from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
@@ -34,6 +35,7 @@ from app.modeller import (
     OGRENCIDE_DURUMLAR,
     Basvuru,
     BasvuruDurumu,
+    Belge,
     Bildirim,
     Donem,
     IslemKaydi,
@@ -361,13 +363,25 @@ async def sicil_fisi(basvuru_id: int, dosya: UploadFile = File(...), kullanici: 
     try:
         staj_sonu.sicil_yuklenebilir_mi(db, basvuru)
         icerik = await dosya_oku(dosya, ayarlar.deger(db, basvuru.donem_id, "en_buyuk_dosya_mb"))
-        staj_sonu.belge_ekle(db, basvuru, kullanici, staj_sonu.SICIL, icerik, dosya.filename)
+    except (bi.IsKuraliHatasi, belge_dosyasi.DosyaHatasi) as e:
+        db.rollback()
+        raise HTTPException(e.durum_kodu, str(e))
+    belge = sicil_isle(db, basvuru, kullanici, icerik, dosya.filename)
+    await run_in_threadpool(okuma_isi.hemen_calistir, belge.id)
+    return basvuru_incele(basvuru_id, kullanici, db)
+
+
+def sicil_isle(db: Session, basvuru: Basvuru, kullanici: Kullanici, icerik: bytes, ozgun_ad: str | None) -> Belge:
+    """Sicil fişini denetler, saklar, kaydeder (commit edilmiş). Form ya da Blob'dan gelen dosya için ortak."""
+    try:
+        staj_sonu.sicil_yuklenebilir_mi(db, basvuru)
+        belge_dosyasi.boyutu_denetle(icerik, ayarlar.deger(db, basvuru.donem_id, "en_buyuk_dosya_mb"))
+        belge = staj_sonu.belge_ekle(db, basvuru, kullanici, staj_sonu.SICIL, icerik, ozgun_ad)
     except (bi.IsKuraliHatasi, belge_dosyasi.DosyaHatasi) as e:
         db.rollback()
         raise HTTPException(e.durum_kodu, str(e))
     db.commit()
-    okuma_isi.hemen_calistir()
-    return basvuru_incele(basvuru_id, kullanici, db)
+    return belge
 
 
 class DefterDuzeltmeIstegi(BaseModel):

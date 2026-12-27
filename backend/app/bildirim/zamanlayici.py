@@ -34,7 +34,7 @@ def gonderimi_calistir() -> None:
 def baslat() -> None:
     global _zamanlayici
     ayar = yapilandirma()
-    if not ayar.bildirim_zamanlayici or _zamanlayici is not None:
+    if not ayar.bildirim_zamanlayici or ayar.istekte_calisir or _zamanlayici is not None:
         return
     from apscheduler.schedulers.background import BackgroundScheduler
 
@@ -52,7 +52,14 @@ def durdur() -> None:
 
 
 def hemen_gonder() -> None:
-    """Yeni mesaj yazılınca turu beklemeden gönderir (zamanlayıcı açıksa)."""
+    """Yeni mesaj yazılınca turu beklemeden gönderir (zamanlayıcı açıksa). ARKA_PLAN=istek ise (sunucusuz)
+    gönderim bu çağrının içinde yapılır; kurallar günde bir kez /api/zamanlanmis/gunluk ile çalışır."""
+    if yapilandirma().istekte_calisir:
+        try:
+            gonderimi_calistir()
+        except Exception:               # gönderilemeyen mesaj kayıtta kalır, günlük işte yeniden denenir
+            log.exception("Bekleyen mesajlar gönderilemedi")
+        return
     if _zamanlayici is not None:
         _zamanlayici.add_job(gonderimi_calistir, id="bildirim_hemen", replace_existing=True,
                              max_instances=1, next_run_time=saat.simdi())

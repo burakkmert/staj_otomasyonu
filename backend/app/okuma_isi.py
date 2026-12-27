@@ -10,6 +10,9 @@ veritabanında durduğu için hiçbir iş kaybolmaz.
 - Servis hatası (500-504, zaman aşımı) ya da günlük kota dolması: belge "okuma bekliyor"
   olur, öğrenciden yeni dosya istenmez; zamanlayıcı belirli süre sonra yeniden dener.
 - APScheduler kuyruğa belirli aralıklarla bakar; yükleme olunca da hemen bir tur çalıştırır.
+- Sunucusuzda (ARKA_PLAN=istek; Vercel) zamanlayıcı yoktur: yüklenen belge yükleme isteğinin içinde okunur.
+  İstek süre sınırında kesilirse belge "okunuyor"da kalır; KESILEN_OKUMA_DK sonra günlük iş (ya da sonraki
+  yükleme) onu yeniden sıraya alır.
 """
 
 import hashlib
@@ -24,7 +27,7 @@ from sqlalchemy.orm import Session
 
 from app import ayarlar, saat, sifreleme, staj_sonu
 from app.basvuru_islemleri import belge_esigi, islem_yaz, yeniden_kontrol
-from app.belge_dosyasi import yol
+from app.belge_dosyasi import DosyaHatasi, oku as dosya_oku
 from app.modeller import Belge, Okuma, OkumaDurumu
 from app.okuma import defter, ikinci_bakis, okuyucu_olustur
 from app.okuma.alanlar import BelgeTanimi, belge_tanimi, dogrulama_tanimi
@@ -36,6 +39,8 @@ from app.yapilandirma import yapilandirma
 
 gunluk = logging.getLogger("okuma_isi")
 _kilit = threading.Lock()
+# Sunucusuzda: "okunuyor" durumunda bu kadar dakikadan uzun kalan belge kesilmiş sayılır (fonksiyon en çok 5 dk)
+KESILEN_OKUMA_DK = 10
 
 
 def onbellek_anahtari(ozet: str, tanim: BelgeTanimi, okuyucu: Okuyucu) -> str:
@@ -78,17 +83,34 @@ def yarim_kalanlari_kurtar(oturum_yap: Callable[[], Session] = OturumYap) -> int
         return sonuc.rowcount or 0
 
 
-def _siradaki(db: Session) -> Belge | None:
-    """Sıradaki belgeyi alır ve "okunuyor" yapar. Aynı belgeyi iki iş birden almaz."""
-    belge = db.scalar(
-        select(Belge).where(or_(
-            Belge.okuma_durumu == OkumaDurumu.sirada.value,
-            (Belge.okuma_durumu == OkumaDurumu.okuma_bekliyor.value) & (Belge.sonraki_deneme <= saat.simdi()),
-        )).order_by(Belge.id).limit(1).with_for_update(skip_locked=True)
-    )
+def kesilenleri_kurtar(oturum_yap: Callable[[], Session] = OturumYap) -> int:
+    """Sunucusuzda: okunurken istek süresi dolan (uzun süredir "okunuyor") belgeleri yeniden sıraya koyar.
+    "okunuyor" yapılırken sonraki_deneme'ye kesilme sınırı yazılır (_siradaki)."""
+    with oturum_yap() as db:
+        sonuc = db.execute(
+            update(Belge).where(Belge.okuma_durumu == OkumaDurumu.okunuyor.value,
+                                Belge.sonraki_deneme <= saat.simdi())
+            .values(okuma_durumu=OkumaDurumu.sirada.value)
+        )
+        db.commit()
+        return sonuc.rowcount or 0
+
+
+def _siradaki(db: Session, belge_id: int | None = None) -> Belge | None:
+    """Sıradaki belgeyi alır ve "okunuyor" yapar. Aynı belgeyi iki iş birden almaz.
+    belge_id verilirse yalnızca o belge (sıradaysa) alınır."""
+    sorgu = select(Belge).where(or_(
+        Belge.okuma_durumu == OkumaDurumu.sirada.value,
+        (Belge.okuma_durumu == OkumaDurumu.okuma_bekliyor.value) & (Belge.sonraki_deneme <= saat.simdi()),
+    ))
+    if belge_id is not None:
+        sorgu = sorgu.where(Belge.id == belge_id)
+    belge = db.scalar(sorgu.order_by(Belge.id).limit(1).with_for_update(skip_locked=True))
     if belge is not None:
         belge.okuma_durumu = OkumaDurumu.okunuyor.value
         belge.okuma_denemesi += 1
+        if yapilandirma().istekte_calisir:
+            belge.sonraki_deneme = saat.simdi() + timedelta(minutes=KESILEN_OKUMA_DK)
         db.commit()
     return belge
 
@@ -130,7 +152,7 @@ def bir_belge_oku(db: Session, belge: Belge, okuyucu: Okuyucu) -> None:
 
     yeniden_dk = yapilandirma().okuma_yeniden_deneme_dk
     try:
-        icerik = yol(belge.dosya_adi).read_bytes()
+        icerik = dosya_oku(belge.dosya_adi)
         okunacak = OkunacakBelge(icerik, belge.mime_turu)
         sonuc = okuyucu.defter_oku(okunacak) if tanim is None else ikinci_bakis.iki_bakisla_oku(
             okuyucu, okunacak, tanim, belge_esigi(db, belge.basvuru))
@@ -141,7 +163,7 @@ def bir_belge_oku(db: Session, belge: Belge, okuyucu: Okuyucu) -> None:
         islem_yaz(db, "okuma_bekliyor", kullanici_id=None, basvuru_id=belge.basvuru_id, belge_id=belge.id,
                   neden=f"Okuma servisine ulaşılamadı; {yeniden_dk} dakika sonra yeniden denenecek.")
         return
-    except (OkumaHatasi, OSError) as e:
+    except (OkumaHatasi, OSError, DosyaHatasi) as e:
         belge.okuma_durumu = OkumaDurumu.hata.value
         belge.okuma_hatasi = str(e)[:500]
         islem_yaz(db, "okuma_hatasi", kullanici_id=None, basvuru_id=belge.basvuru_id, belge_id=belge.id,
@@ -171,16 +193,21 @@ def bekleyenleri_isle(
     okuyucu: Okuyucu | None = None,
     oturum_yap: Callable[[], Session] = OturumYap,
     en_cok: int = 50,
+    yalniz: int | None = None,
+    son_an=None,
 ) -> int:
-    """Sıradaki belgeleri okur. Kaç belge işlendiğini döndürür."""
+    """Sıradaki belgeleri okur. Kaç belge işlendiğini döndürür.
+    yalniz: yalnızca bu numaralı belge. son_an: bu andan (saat.simdi()) sonra yeni belgeye başlanmaz."""
     if not _kilit.acquire(blocking=False):
         return 0                       # başka bir tur zaten çalışıyor
     try:
         islenen = 0
         okuyucu = okuyucu or okuyucu_olustur()
         while islenen < en_cok:
+            if son_an is not None and saat.simdi() >= son_an:
+                break
             with oturum_yap() as db:
-                belge = _siradaki(db)
+                belge = _siradaki(db, yalniz)
                 if belge is None:
                     break
                 belge_id = belge.id
@@ -219,7 +246,7 @@ def zamanlayiciyi_baslat() -> None:
     """Uygulama açılınca çalışır: yarım kalanları kurtarır, kuyruğa düzenli bakar."""
     global _zamanlayici
     ayar = yapilandirma()
-    if not ayar.okuma_zamanlayici or _zamanlayici is not None:
+    if not ayar.okuma_zamanlayici or ayar.istekte_calisir or _zamanlayici is not None:
         return
     from apscheduler.schedulers.background import BackgroundScheduler
 
@@ -241,8 +268,13 @@ def zamanlayiciyi_durdur() -> None:
         _zamanlayici = None
 
 
-def hemen_calistir() -> None:
-    """Yeni belge yüklenince kuyruğu beklemeden bir tur çalıştırır (zamanlayıcı açıksa)."""
+def hemen_calistir(belge_id: int | None = None) -> None:
+    """Yeni belge yüklenince kuyruğu beklemeden bir tur çalıştırır (zamanlayıcı açıksa).
+    ARKA_PLAN=istek ise (zamanlayıcı yok) yüklenen belge bu çağrının içinde okunur."""
+    if yapilandirma().istekte_calisir:
+        if belge_id is not None:
+            bekleyenleri_isle(en_cok=1, yalniz=belge_id)
+        return
     if _zamanlayici is not None:
         _zamanlayici.add_job(bekleyenleri_isle, id="okuma_hemen", replace_existing=True,
                              max_instances=1, next_run_time=saat.simdi())

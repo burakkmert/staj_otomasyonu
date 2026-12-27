@@ -77,7 +77,28 @@ def denetle(ayar: Yapilandirma | None = None) -> list[tuple[str, str]]:
     if ayar.bildirim_push.strip().lower() == "webpush" and not (
             ayar.vapid_genel_anahtar.strip() and ayar.vapid_gizli_anahtar.get_secret_value().strip()):
         ekle(HATA, "BILDIRIM_PUSH=webpush ama VAPID anahtarları boş.")
+    _sunucusuz(ayar, ekle)
     return sorunlar
+
+
+def _sunucusuz(ayar: Yapilandirma, ekle) -> None:
+    """Vercel (docs/vercel.md) ayarları: yalnızca bu ayarlar kullanılıyorsa denetlenir."""
+    if ayar.depolama not in ("yerel", "blob"):
+        ekle(HATA, f"DEPOLAMA yerel ya da blob olmalı (şu an: {ayar.depolama}).")
+    if ayar.arka_plan not in ("zamanlayici", "istek"):
+        ekle(HATA, f"ARKA_PLAN zamanlayici ya da istek olmalı (şu an: {ayar.arka_plan}).")
+    if ayar.pdf_uretici not in ("libreoffice", "bindirme"):
+        ekle(HATA, f"PDF_URETICI libreoffice ya da bindirme olmalı (şu an: {ayar.pdf_uretici}).")
+    if ayar.istekte_calisir:
+        gizli = ayar.cron_secret.get_secret_value()
+        if len(gizli) < 16:
+            ekle(HATA, "ARKA_PLAN=istek ama CRON_SECRET en az 16 karakter değil: günlük iş çalışmaz.")
+        if ayar.veritabani_havuzu:
+            ekle(UYARI, "ARKA_PLAN=istek (sunucusuz) ama VERITABANI_HAVUZU=1: Neon'da 0 olmalı.")
+        if ayar.telegram_yontemi != "webhook" and ayar.bildirim_telegram.strip().lower() == "telegram":
+            ekle(HATA, "Sunucusuzda Telegram yoklaması çalışmaz: TELEGRAM_YONTEMI=webhook olmalı.")
+    if ayar.telegram_yontemi == "webhook" and len(ayar.telegram_webhook_gizli.get_secret_value()) < 16:
+        ekle(HATA, "TELEGRAM_YONTEMI=webhook ama TELEGRAM_WEBHOOK_GIZLI en az 16 karakter değil.")
 
 
 def yazdir(sorunlar: list[tuple[str, str]]) -> None:

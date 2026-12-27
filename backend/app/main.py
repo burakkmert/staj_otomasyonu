@@ -20,6 +20,7 @@ from app.toplu_api import router as toplu_router
 from app.panel_api import router as panel_router
 from app.portal_api import router as portal_router
 from app.sohbet_api import router as sohbet_router
+from app.sunucusuz_api import router as sunucusuz_router
 from app.modeller import KOMISYON_ROLLERI, Donem, Kullanici, Rol
 from app import ogrenci_bilgileri
 from app.basvuru_api import _hata as kural_hatasi
@@ -71,6 +72,7 @@ app.include_router(toplu_router)
 app.include_router(panel_router)
 app.include_router(portal_router)
 app.include_router(sohbet_router)
+app.include_router(sunucusuz_router)
 
 
 @app.get("/api/saglik")
