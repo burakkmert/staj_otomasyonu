@@ -26,7 +26,8 @@ export function Dugme({ tur, boyut, simge, sagSimge, yukleniyor = false, classNa
       disabled={disabled || yukleniyor}
       aria-busy={yukleniyor || undefined}
     >
-      {yukleniyor ? <Simge ad="donen" className="donuyor" /> : simge && <Simge ad={simge} />}
+      {/* key: dönen çizim yerinde değiştirilmez, yeni simge sıfırdan çizilir */}
+      {yukleniyor ? <Simge key="donen" ad="donen" className="donuyor" /> : simge && <Simge key={simge} ad={simge} />}
       {children}
       {sagSimge && !yukleniyor && <Simge ad={sagSimge} />}
     </button>

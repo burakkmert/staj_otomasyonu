@@ -37,6 +37,9 @@ export function YapayZekaBilgisi() {
     }
   }
 
+  // Düğmedeki simge sonucu da gösterir: denemeden önce gönder, sonra başarılı ya da başarısız
+  const simge = hata || sonuc?.basarili === false ? "carpi" : sonuc ? "tamam" : "gonder";
+
   return (
     <Kart baslik="Yapay zekâ" aciklama="Belge okuma ve soru-cevapta kullanılan sağlayıcı. Değiştirmek için .env dosyasındaki OKUMA_SAGLAYICI satırı düzenlenir (docs/kurulum.md).">
       {bilgi && (
@@ -51,7 +54,7 @@ export function YapayZekaBilgisi() {
         </dl>
       )}
       <div>
-        <Dugme tur="ikincil" simge="gonder" yukleniyor={bekle} onClick={() => void dene()}>Bağlantıyı dene</Dugme>
+        <Dugme tur="ikincil" simge={simge} yukleniyor={bekle} onClick={() => void dene()}>Bağlantıyı dene</Dugme>
       </div>
       <div aria-live="polite">
         {hata && <Uyari tur="hata">{hata}</Uyari>}

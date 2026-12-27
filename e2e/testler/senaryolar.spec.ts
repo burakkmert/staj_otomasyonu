@@ -574,6 +574,8 @@ test.describe("komisyon başkanı", () => {
     await bolum.getByRole("button", { name: "Bağlantıyı dene" }).click();
     await expect(bolum.getByText("Bağlantı çalışıyor")).toBeVisible();
     await expect(bolum.getByText(/Model cevap verdi/)).toBeVisible();
+    // Sonuç gelince düğmede dönen simge kalmaz
+    await expect(bolum.getByRole("button", { name: "Bağlantıyı dene" }).locator(".donuyor")).toHaveCount(0);
   });
 
   test("başkan düzeltme isteyince öğrenciye gerekçeyle mesaj gider, incelemede görünür", async ({ request }) => {
