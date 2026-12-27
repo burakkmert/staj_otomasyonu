@@ -193,7 +193,8 @@ def istenenler(db: Session, basvuru: Basvuru) -> Istenen:
     belgeler = bi.gecerli_belgeler(basvuru)
     dekont = False
     if "EK-2" in belgeler and "EK-1" in belgeler and ayarlar.acik_mi(db, d, "banka_dekontu"):
-        dekont = bi.ucretli_mi(gecerli_belge(belgeler["EK-1"], bi.belge_esigi(db, basvuru)))
+        # Sistemden indirilen formda değerler girilen bilgilerdedir: bi._gecerli onları da alır
+        dekont = bi.ucretli_mi(bi._gecerli(db, basvuru, belgeler["EK-1"], bi.belge_esigi(db, basvuru)))
     return Istenen(defter=ayarlar.acik_mi(db, d, "staj_defteri"), vlog=ayarlar.acik_mi(db, d, "vlog"),
                    sicil=ayarlar.acik_mi(db, d, "sicil_fisi"), dekont=dekont)
 
@@ -266,7 +267,7 @@ class StajSonuKontrolcu(Kontrolcu):
         self._calisti(34)
         sicil, b = self.s.sicil, self.s.basvuru
         ek1_belgesi = bi.gecerli_belgeler(b).get("EK-1")
-        ek1 = gecerli_belge(ek1_belgesi, bi.belge_esigi(self.db, b)) if ek1_belgesi else None
+        ek1 = bi._gecerli(self.db, b, ek1_belgesi, bi.belge_esigi(self.db, b))
 
         def ek1_deger(alan: str) -> str | None:
             return ek1.deger(alan) if ek1 else None
