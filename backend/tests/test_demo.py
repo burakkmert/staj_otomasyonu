@@ -193,6 +193,19 @@ def test_numara_gercek_hesaptaysa_kurulmaz(db):
         demo_verisi.kur(db)
 
 
+# --- canlıdaki alan adı ayarlarıyla (ornek.test izinli değil) ---------------
+
+@pytest.mark.parametrize("govde", [{"eposta": a} for a in ADRESLER] + [{"ogrenci_no": "202313709991"}])
+def test_canli_alan_adlariyla_da_girilir(istemci, ayarlar_, veri, monkeypatch, govde):
+    monkeypatch.setenv("IZINLI_ALAN_ADLARI", "balikesir.edu.tr,ogr.balikesir.edu.tr")
+    monkeypatch.setenv("OGRENCI_ALAN_ADLARI", "ogr.balikesir.edu.tr")
+    ayarlar_(True)
+    assert istemci.post("/api/giris/kod-iste", json=govde).status_code == 200
+    y = istemci.post("/api/giris/kod-gir", json={**govde, "kod": KOD})
+    assert y.status_code == 200, y.text
+    assert istemci.get("/api/ben").json()["demo"] is True
+
+
 # --- üretim denetimi --------------------------------------------------------
 
 def test_uretim_denetimi_demo_alani(ayarlar_, monkeypatch):
