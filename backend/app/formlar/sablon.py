@@ -16,6 +16,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+from contextvars import ContextVar
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -65,16 +66,27 @@ def _yaz(paragraf, metin: str, punto: float = 9) -> None:
     parca.font.bold = parca.font.italic = False
 
 
-def _hucreye(hucre, metin: str, punto: float = 9) -> None:
+# Bindirme (app.formlar.bindirme) doldurmayı izler: hangi hücreye hangi yazı hangi puntoyla yazılıyor.
+# Ayarlıysa yazılacak yazıyı o belirler (ölçüm için işaret, boş şablon için hiçbir şey). İş parçacığına özgüdür.
+izleyici: ContextVar = ContextVar("form_izleyici", default=None)
+
+
+def _hucreye(hucre, metin: str, punto: float = 9, degistir: bool = False) -> None:
+    iz = izleyici.get()
+    if iz is not None:
+        metin = iz.hucre(hucre, metin, punto, degistir)
     if metin:
         _yaz(hucre.paragraphs[0], metin, punto)
 
 
 def _degistir(hucre, metin: str, punto: float = 9) -> None:
     """Hücrenin ilk paragrafındaki yer tutucuyu (ör. 'TR', noktalar) silip yerine metni yazar."""
+    iz = izleyici.get()
+    if iz is not None:
+        iz.yer_tutucu(hucre, "".join(p.text for p in hucre.paragraphs[0].runs))
     for parca in hucre.paragraphs[0].runs:
         parca.text = ""
-    _hucreye(hucre, metin, punto)
+    _hucreye(hucre, metin, punto, degistir=True)
 
 
 def _bolum_adi(belge, bolum: str) -> None:
@@ -115,10 +127,12 @@ def ek1_doldur(belge, a: dict) -> None:
 def ek2_doldur(belge, a: dict) -> None:
     ogrenci, firma = belge.tables
     tarihler = f"{a.get('staj_baslama', '')} - {a.get('staj_bitis', '')}"
+    iz = izleyici.get()
+    paragraf_tarihi = iz.tarih(a.get("staj_baslama", ""), a.get("staj_bitis", "")) if iz is not None else tarihler
     for p in belge.paragraphs:
         if "staj tarihleri arasında" in p.text:
             for parca in p.runs:
-                parca.text = re.sub(r"[….]+/[….]+/202[….]+\s*-\s*[….]+/[….]+/202[….]+", f" {tarihler}", parca.text)
+                parca.text = re.sub(r"[….]+/[….]+/202[….]+\s*-\s*[….]+/[….]+/202[….]+", f" {paragraf_tarihi}", parca.text)
     for alan, satir in EK2_OGRENCI.items():
         _hucreye(ogrenci.cell(satir, 1), " " + (a.get(alan) or ""))
     _degistir(ogrenci.cell(6, 1), f": {a.get('telefon', '')}          E-posta: {a.get('eposta', '')}")
@@ -239,15 +253,31 @@ def sablon_resimleri(tur: str) -> frozenset[str]:
         from app import pdf_inceleme
 
         try:
-            pdf = docx_pdf(docx_doldur(tur, {}))
+            if _bindirme():
+                from app.formlar import bindirme
+
+                pdf = bindirme.bos_pdf(tur)
+            else:
+                pdf = docx_pdf(docx_doldur(tur, {}))
         except (SablonHatasi, OSError):
             return frozenset()          # bu kez bilinmiyor; sonraki yüklemede yeniden denenir
         _SABLON_RESIMLERI[tur] = frozenset(r["ozet"] for r in pdf_inceleme.resimleri_bul(pdf) or [])
     return _SABLON_RESIMLERI[tur]
 
 
+def _bindirme() -> bool:
+    from app.yapilandirma import yapilandirma
+
+    return yapilandirma().pdf_uretici == "bindirme"
+
+
 def pdf_uret(tur: str, basilacak: dict, kimlik: Kimlik, baslik: str, sablon: Path | None = None) -> bytes:
-    """Formu doldurur, tek sayfaya sığdırır, PDF'e çevirir ve kimliği yazar."""
+    """Formu doldurur, tek sayfaya sığdırır, PDF'e çevirir ve kimliği yazar.
+    PDF_URETICI=bindirme ise LibreOffice yerine hazır şablon PDF'inin üzerine yazılır (app.formlar.bindirme)."""
+    if _bindirme() and sablon is None:
+        from app.formlar import bindirme
+
+        return kimlik_yaz(bindirme.pdf_uret(tur, basilacak), kimlik, baslik)
     pdf = b""
     for oran in (1.0, 0.92, 0.84, 0.76):
         pdf = docx_pdf(docx_doldur(tur, basilacak, oran, sablon))
