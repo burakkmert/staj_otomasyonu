@@ -7,6 +7,7 @@ kullanılan işlevleriyle aynı imzalar). Bütün veriler uydurmadır.
 
 import time
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 import pytest
 from sqlalchemy import select
@@ -434,3 +435,38 @@ def test_uretim_denetimi_vercel_ayarlarini_ister():
                    pdf_uretici="bindirme")
     assert "CRON_SECRET" not in tam and "VERITABANI_HAVUZU" not in tam
     assert "DEPOLAMA" in mesajlar(depolama="s3")
+
+
+# --- Vercel bağımlılıkları (kökteki requirements.txt) --------------------------------------------
+
+KOK_GEREKSINIMLER = Path("/vercel_requirements.txt")   # docker-compose.yml bağlar
+# Kökte fazladan bulunabilecekler: vercel-blob (yalnız Vercel) ve psycopg[binary] ekinin açılmış hâli
+YALNIZ_VERCEL = {"vercel-blob", "psycopg-binary"}
+
+
+def _paket_adlari(metin: str) -> set[str]:
+    import re
+
+    adlar = set()
+    for satir in metin.splitlines():
+        satir = satir.split("#", 1)[0].strip()
+        if satir:
+            adlar.add(re.split(r"[\[<>=!~;\s]", satir, 1)[0].lower().replace("_", "-"))
+    return adlar
+
+
+@pytest.mark.skipif(not KOK_GEREKSINIMLER.exists(), reason="kökteki requirements.txt bağlı değil")
+def test_vercel_gereksinimleri_backend_ile_ayni():
+    """Vercel kökteki düz listeyi kullanır, Docker backend/requirements.txt'i: ikisi ayrışmasın."""
+    from packaging.requirements import Requirement
+
+    kok = KOK_GEREKSINIMLER.read_bytes()
+    assert kok.isascii(), "Vercel ASCII dışı karakteri ayrıştıramıyor"
+    satirlar = [s.strip() for s in kok.decode().splitlines() if s.strip()]
+    for satir in satirlar:
+        assert not satir.startswith(("-", "#")), satir          # -r, -e, --index-url, yorum yok
+        istek = Requirement(satir)
+        assert not istek.extras and istek.marker is None and not istek.url, satir
+        assert all(s.operator in ("==", ">=", "<") and "*" not in s.version for s in istek.specifier), satir
+    backend = _paket_adlari((Path(__file__).parents[1] / "requirements.txt").read_text(encoding="utf-8"))
+    assert _paket_adlari(kok.decode()) == backend | YALNIZ_VERCEL

@@ -41,6 +41,7 @@ services:
       - ./ornek_formlar:/ornek_formlar:ro
       - ./bos_formlar:/bos_formlar:ro
       - ./docs:/docs:ro              # chatbot kaynağı: docs/güncel_ayarlar.md
+      - ./requirements.txt:/vercel_requirements.txt:ro   # yalnız test: Vercel bağımlılıkları backend'le aynı mı
     depends_on:
       db:
         condition: service_healthy

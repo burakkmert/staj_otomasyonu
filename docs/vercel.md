@@ -146,7 +146,13 @@ Onaylanan yol: **A-1** (günde bir Cron + istekte çalıştırma), **B-1** (Node
   gider. Tek adres: CORS yok, çerez aynı kökende. Günlük Cron: her gün 04:00 UTC (07:00 TR) civarı.
 - `vercel_giris.py`: arka ucun Vercel'deki girişi. `backend/`'i Python yoluna ekler, `bos_formlar/` ve
   `docs/güncel_ayarlar.md` yollarını verir. Docker kullanmaz.
-- `requirements.txt` (kökte): yalnız Vercel için; `backend/requirements.txt` + `vercel-blob`.
+- `requirements.txt` (kökte): yalnız Vercel için; `backend/requirements.txt`'deki paketlerin **düz kopyası** +
+  `vercel-blob`. Vercel'in ayrıştırıcısı `-r` ile dahil etmeyi ve ASCII dışı yorumu kabul etmedi
+  (`PYTHON_REQUIREMENTS_PARSE_ERROR ... at position 110`: 110. bayt `-r` satırının başıydı). Bu yüzden kök
+  dosyada `-r`, yorum, `[ek]`, ortam işareti ve `==x.*` yok: `uvicorn[standard]` → `uvicorn`, `psycopg[binary]`
+  → `psycopg` + `psycopg-binary`, `==0.115.*` → `>=0.115,<0.116`. **`backend/requirements.txt`'e paket
+  eklenir ya da sürümü değişirse kök dosya da elle güncellenir**; `test_vercel_gereksinimleri_backend_ile_ayni`
+  paket adları ayrışırsa düşer (sürümleri denetlemez).
 - `frontend/api/blob/izin.ts`: tarayıcının Blob'a doğrudan yükleyebilmesi için kısa ömürlü jeton veren
   Node işlevi (Blob'un bu jetonunu yalnız JavaScript kütüphanesi üretebiliyor).
 - `backend/app/depolama.py`: dosya saklama katmanı (`YerelDepo` / `BlobDepo`).
@@ -262,6 +268,7 @@ dönmek için).
 | Belirti | Neden / ne yapılır |
 |---|---|
 | Dağıtım "services" hatası veriyor | Services Beta. Build günlüğündeki iletiyi okuyun; `vercel.json` belgeye göre yazıldı ama Vercel'de denenmedi, Beta değişebilir. |
+| `PYTHON_REQUIREMENTS_PARSE_ERROR` | Kökteki `requirements.txt`'de `-r`, yorum, `[ek]` ya da ASCII dışı karakter var; yalnız düz `paket>=x,<y` satırları olmalı (3. bölüm, Dosyalar). |
 | Ana sayfa açılıyor, `/api/...` 404 | Arka uç servisi kurulmamış: build günlüğünde `arka_uc` servisinin Python kurulumuna bakın. `requirements.txt` kökte olmalı. |
 | Arka uç açılışta "No module named app" | `vercel_giris.py` `backend/`'i yola ekler; `excludeFiles` `backend/app`'i dışlamamalı. |
 | Giriş kodu gelmiyor | Vercel → Logs (1 saat saklanır) → SMTP satırları. Gmail uygulama şifresi 16 harf, boşluksuz; `SMTP_KULLANICI` tam adres. Gereksiz klasörüne bakın. |
