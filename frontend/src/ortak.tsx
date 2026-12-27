@@ -131,6 +131,7 @@ export function Cerceve({ kullanici, cikisYap, children }: { kullanici: Kullanic
           </div>
         </nav>
         <div className="sag-kolon">
+          {kullanici?.demo && <div className="demo-serit">Deneme sürümü — örnek hesap</div>}
           <header className="ust">
             <button
               ref={menuDugmesi}

@@ -14,6 +14,8 @@ export type Kullanici = {
   /** Menüde görünen rol: Öğrenci, Komisyon başkanı, Danışman, Staj bürosu */
   rol_metni: string;
   profil_eksik: boolean;
+  /** Deneme modunda örnek hesapla girilmiş: üstte şerit gösterilir */
+  demo?: boolean;
 };
 
 export const HOCA_ROLLERI = ["baskan", "uye", "danisman", "buro"];
@@ -260,12 +262,13 @@ export type GirisKimligi = {
 };
 
 /** Giriş ekranının bilgileri: kişisel e-postayla öğrenci girişi açık mı, okul adresinin alan adı */
-export type GirisSecenekleri = { kisisel_eposta: boolean; okul_alan_adi: string };
+export type GirisSecenekleri = { kisisel_eposta: boolean; okul_alan_adi: string; demo_kodu?: string | null };
 export const girisSecenekleri = () => al<GirisSecenekleri>("/api/giris/secenekler");
 
 export type KodCevabi = {
   mesaj: string; adres: string; gecerlilik_dk: number; tekrar_sn: number;
   numara_gerekli: boolean;   // kişisel e-posta bir numaraya bağlı değil: kod gönderilmedi, numara istenir
+  demo_kodu?: string;        // örnek hesap: e-posta gönderilmedi, sabit kod
 };
 
 export const kodIste = (kimlik: GirisKimligi) => istek<KodCevabi>("/api/giris/kod-iste", kimlik);

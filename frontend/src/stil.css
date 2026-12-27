@@ -96,6 +96,11 @@ h3 { font-size: 17px; line-height: 1.35; font-weight: 700; }
 .cikis-dugme:hover { background: var(--panel-ustu); color: var(--panel-metin); }
 
 .sag-kolon { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+/* Deneme modunda örnek hesapla girilince en üstte ince bilgi şeridi */
+.demo-serit {
+  padding: 4px 16px; text-align: center; font-size: 13px; line-height: 1.4;
+  background: var(--uyari-acik); color: var(--uyari); border-bottom: 1px solid var(--uyari-kenar);
+}
 .ust {
   position: sticky; top: 0; z-index: 20;
   min-height: var(--ust-yukseklik); padding: 10px 32px;
@@ -1008,6 +1013,7 @@ img.belge-gorunum { height: auto; min-height: 0; }
   display: flex; align-items: center; padding: 0 12px; background: var(--yuzey-2); color: var(--soluk);
   border-left: 1px solid var(--cizgi); font-size: 15px; white-space: nowrap; user-select: none;
 }
+.ekli-girdi span[hidden] { display: none; }
 .giris-form .tek-kutu input[type="email"] { height: 52px; min-height: 52px; }
 
 /* Kişisel e-posta henüz bağlı değil: kutunun yerinde numara adımı */

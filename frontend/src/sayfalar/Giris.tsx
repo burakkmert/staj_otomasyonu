@@ -64,7 +64,20 @@ function Tanitim() {
 }
 
 /** Kod gönderildikten sonraki sakin bilgi kutusu: adres, nereye bakılacağı, geçerlilik süresi. */
-function KodBilgisi({ adres, dakika, kisisel }: { adres: string; dakika: number; kisisel: boolean }) {
+function KodBilgisi({ adres, dakika, kisisel, demoKodu }: {
+  adres: string; dakika: number; kisisel: boolean; demoKodu?: string;
+}) {
+  if (demoKodu) {
+    return (
+      <div className="kod-bilgi" role="status" aria-live="polite">
+        <Simge ad="posta" boyut={20} />
+        <div>
+          <p className="kod-bilgi-baslik">Bu örnek hesaba e-posta gönderilmez.</p>
+          <p>Giriş kodu: <b>{demoKodu}</b></p>
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="kod-bilgi" role="status" aria-live="polite">
       <Simge ad="posta" boyut={20} />
@@ -135,6 +148,7 @@ function KanalSecimi({ kanal, sec, kilitli, okulYazisi }: {
   );
 }
 
+const DEMO_ADRESI = /^demo-[a-z]+@ornek\.test$/i;
 const EPOSTA_BICIMI = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 // Kurum kutusuna tam adres yapıştırılırsa sabit ek ayıklanır; boşluk yazılmaz
 const KURUM_EKI = new RegExp(`@${KURUM_ALAN_ADI.replace(/\./g, "\\.")}$`, "i");
@@ -156,7 +170,7 @@ export function Giris({ girdi, uyari }: { girdi: (k: Kullanici) => void; uyari?:
   const [secenekler, setSecenekler] = useState<GirisSecenekleri | null>(null);
   const [kod, setKod] = useState("");
   const [asama, setAsama] = useState<"kimlik" | "kod">("kimlik");
-  const [bilgi, setBilgi] = useState<{ adres: string; dakika: number } | null>(null);
+  const [bilgi, setBilgi] = useState<{ adres: string; dakika: number; demoKodu?: string } | null>(null);
   const [kalan, setKalan] = useState(0);
   // Kod çok erken yeniden istendi: hata değil, geri sayımlı nötr bilgi kutusu gösterilir
   const [erkenIstek, setErkenIstek] = useState(false);
@@ -173,6 +187,8 @@ export function Giris({ girdi, uyari }: { girdi: (k: Kullanici) => void; uyari?:
   const kurumKutusu = rol === "ogretmen" && kanal === "okul";
   const personelKisisel = rol === "ogretmen" && kanal === "kisisel";
   const okulAlanAdi = secenekler?.okul_alan_adi ?? "ogr.balikesir.edu.tr";
+  // Deneme modunda örnek personel adresi kurum kutusuna tam yazılabilir (sabit ek gizlenir)
+  const demoAdresi = kurumKutusu && !!secenekler?.demo_kodu && DEMO_ADRESI.test(kimlik.trim());
 
   // "Tekrar gönder (0:45)" geri sayımı
   useEffect(() => {
@@ -182,7 +198,7 @@ export function Giris({ girdi, uyari }: { girdi: (k: Kullanici) => void; uyari?:
   }, [kalan]);
 
   const kimlikBilgisi = (): GirisKimligi => {
-    if (rol !== "ogrenci") return { eposta: kurumKutusu ? `${kimlik.trim()}@${KURUM_ALAN_ADI}` : kimlik.trim() };
+    if (rol !== "ogrenci") return { eposta: kurumKutusu && !demoAdresi ? `${kimlik.trim()}@${KURUM_ALAN_ADI}` : kimlik.trim() };
     if (!kisiselSecili) return { ogrenci_no: kimlik.trim(), kanal: "okul" };
     return numaraAdimi
       ? { ogrenci_no: kisiselNumara.trim(), kanal: "kisisel", kisisel_eposta: kimlik.trim() }
@@ -221,7 +237,7 @@ export function Giris({ girdi, uyari }: { girdi: (k: Kullanici) => void; uyari?:
         setNumaraAdimi(true);
         return;
       }
-      setBilgi({ adres: c.adres, dakika: c.gecerlilik_dk });
+      setBilgi({ adres: c.adres, dakika: c.gecerlilik_dk, demoKodu: c.demo_kodu });
       setKalan(c.tekrar_sn);
       setErkenIstek(false);
       setAsama("kod");
@@ -244,7 +260,7 @@ export function Giris({ girdi, uyari }: { girdi: (k: Kullanici) => void; uyari?:
       setHata("Öğrenci numarası 12 haneli olmalıdır.");
       return;
     }
-    if (asama === "kimlik" && kurumKutusu && (!kimlik.trim() || kimlik.includes("@"))) {
+    if (asama === "kimlik" && kurumKutusu && !demoAdresi && (!kimlik.trim() || kimlik.includes("@"))) {
       setHata(kimlik.includes("@")
         ? "Kutuya yalnızca adresin @ işaretinden önceki kısmını yazın. Başka bir adres için Kişisel e-postam'ı seçin."
         : "Kurum e-postanızın ad.soyad kısmını yazın.");
@@ -319,6 +335,9 @@ export function Giris({ girdi, uyari }: { girdi: (k: Kullanici) => void; uyari?:
               </p>
             </div>
             {uyari && asama === "kimlik" && <Kutu renk="uyari">{uyari}</Kutu>}
+            {secenekler?.demo_kodu && asama === "kimlik" && (
+              <Uyari tur="bilgi" sessiz>Deneme sürümü: örnek hesaplarla giriş kodu {secenekler.demo_kodu}.</Uyari>
+            )}
             <form onSubmit={gonder} noValidate={false}>
               <fieldset className="rol-secim" data-secim={rol} disabled={asama === "kod"}>
                 <legend>Giriş türü</legend>
@@ -386,7 +405,7 @@ export function Giris({ girdi, uyari }: { girdi: (k: Kullanici) => void; uyari?:
                           required
                           autoFocus
                         />
-                        <span id={ekId}>@{okulKutusu ? okulAlanAdi : KURUM_ALAN_ADI}</span>
+                        <span id={ekId} hidden={demoAdresi}>@{okulKutusu ? okulAlanAdi : KURUM_ALAN_ADI}</span>
                       </div>
                     ) : (
                       <input
@@ -410,7 +429,8 @@ export function Giris({ girdi, uyari }: { girdi: (k: Kullanici) => void; uyari?:
               )}
               {asama === "kod" && bilgi && (
                 <>
-                  <KodBilgisi adres={bilgi.adres} dakika={bilgi.dakika} kisisel={kisiselSecili || personelKisisel} />
+                  <KodBilgisi adres={bilgi.adres} dakika={bilgi.dakika} kisisel={kisiselSecili || personelKisisel}
+                    demoKodu={bilgi.demoKodu} />
                   <FormAlani etiket="6 haneli kod">
                     {(b) => (
                       <input
