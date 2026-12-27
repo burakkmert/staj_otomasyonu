@@ -10,7 +10,8 @@ export const destekleniyor = () =>
 export async function isciyiKaydet(): Promise<ServiceWorkerRegistration | null> {
   if (!("serviceWorker" in navigator)) return null;
   try {
-    return await navigator.serviceWorker.register("/sw.js");
+    // updateViaCache "none": yeni sürüm aranırken sw.js HTTP önbelleğinden okunmaz
+    return await navigator.serviceWorker.register("/sw.js", { updateViaCache: "none" });
   } catch {
     return null;
   }

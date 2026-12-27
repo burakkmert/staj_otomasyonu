@@ -10,6 +10,7 @@ import { Formlar } from "./sayfalar/Formlar";
 import { BizeUlasin } from "./sayfalar/BizeUlasin";
 import { Ek3Onayi } from "./sayfalar/Ek3";
 import { Giris, IlkGiris } from "./sayfalar/Giris";
+import { YeniSurum } from "./surum";
 import { HocaBasvurular } from "./sayfalar/hoca/Basvurular";
 import { Inceleme } from "./sayfalar/hoca/Inceleme";
 import { HocaSorular } from "./sayfalar/hoca/Sorular";
@@ -190,6 +191,7 @@ createRoot(document.getElementById("kok")!).render(
     <TostSaglayici>
       <Uygulama />
       <SohbetPenceresi />
+      <YeniSurum />
     </TostSaglayici>
   </StrictMode>,
 );

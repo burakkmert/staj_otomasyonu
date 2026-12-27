@@ -1027,3 +1027,9 @@ img.belge-gorunum { height: auto; min-height: 0; }
 .bilgi-formu input[readonly] { background: transparent; border-style: dashed; }
 .ogrenci-duzelt { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--cizgi, #d8dde3); }
 .ogrenci-duzelt h3 { margin: 0; font-size: 16px; }
+
+/* Yeni sürüm yayınlanınca çıkan kutu (src/surum.tsx) */
+.yeni-surum {
+  position: fixed; left: 50%; top: 12px; transform: translateX(-50%); z-index: 55; width: min(440px, calc(100vw - 24px));
+}
+.yeni-surum > .kutu { background: var(--yuzey); border-color: var(--cizgi); box-shadow: var(--golge-yuksek); }

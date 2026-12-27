@@ -3,10 +3,16 @@
 //   Mesajda yalnızca konu ve sayfa adresi bulunur; belge içeriği ve kişisel bilgi gelmez.
 // - Önbellek: yalnızca uygulamanın kabuğu (ana sayfa) çevrimdışıyken açılsın diye saklanır;
 //   /api istekleri hiçbir zaman önbelleğe alınmaz.
-const KABUK = "staj-kabuk-v1";
+// - Güncelleme: derleme sırasında "__SURUM__" yerine sürüm yazılır (vite.config.ts). Böylece her yayında bu
+//   dosya değişir; tarayıcı yeni işçiyi kurar, eski önbellekler silinir ve açık sayfalara haber gider.
+const SURUM = "__SURUM__";
+const KABUK = `staj-kabuk-${SURUM}`;
 
 self.addEventListener("install", (olay) => {
-  olay.waitUntil(caches.open(KABUK).then((c) => c.addAll(["/"])).catch(() => undefined));
+  // "reload": kabuk tarayıcının HTTP önbelleğinden değil sunucudan alınır
+  olay.waitUntil(
+    caches.open(KABUK).then((c) => c.add(new Request("/", { cache: "reload" }))).catch(() => undefined),
+  );
   self.skipWaiting();
 });
 
@@ -22,10 +28,18 @@ self.addEventListener("fetch", (olay) => {
   const istek = olay.request;
   if (istek.method !== "GET" || new URL(istek.url).origin !== self.location.origin) return;
   if (new URL(istek.url).pathname.startsWith("/api/")) return;
-  // Sayfa gezintisi: önce ağ; ağ yoksa saklanan kabuk
+  // Sayfa gezintisi: önce ağ (HTML her seferinde sunucuda doğrulanır); ağ yoksa saklanan kabuk
   if (istek.mode === "navigate") {
-    olay.respondWith(fetch(istek).catch(() => caches.match("/").then((y) => y || Response.error())));
+    olay.respondWith(
+      fetch(istek.url, { cache: "no-cache", credentials: "same-origin" })
+        .catch(() => caches.match("/").then((y) => y || Response.error())),
+    );
   }
+});
+
+// Açık sayfa, devreye giren işçinin kendisiyle aynı sürümde olup olmadığını sorar (src/surum.ts).
+self.addEventListener("message", (olay) => {
+  if (olay.data === "surum" && olay.ports[0]) olay.ports[0].postMessage(SURUM);
 });
 
 self.addEventListener("push", (olay) => {
