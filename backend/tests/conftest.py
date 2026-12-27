@@ -2,16 +2,28 @@
 
 Testler ayrı bir veritabanı (staj_test) kullanır; gerçek verilere dokunmaz.
 Her testten önce tablolar boşaltılır. Bütün veriler uydurmadır (@ornek.test).
+
+Geliştiricinin .env dosyası testleri etkilemez: uygulama ayarlarının ortam değişkenleri önce silinir,
+testin gerektirdikleri aşağıda yazılır, gerisi koddaki varsayılanda kalır.
 """
 
 import os
+
+from app.yapilandirma import Yapilandirma
+
+# docker-compose.yml'in verdiği yollar .env tercihi değil, kapsayıcının düzenidir; onlar kalır.
+KAPSAYICI_AYARLARI = {"ornek_formlar_klasoru", "bos_formlar_klasoru", "veri_klasoru", "sohbet_kaynak_dosyasi"}
+for _ad in list(os.environ):
+    if _ad.lower() in Yapilandirma.model_fields and _ad.lower() not in KAPSAYICI_AYARLARI:
+        del os.environ[_ad]
+Yapilandirma.model_config["env_file"] = None     # testler kapsayıcı dışında çalışırsa da .env okunmaz
 
 # Uygulama içe aktarılmadan önce test veritabanına yönlendir.
 os.environ["DATABASE_URL"] = os.environ.get(
     "TEST_DATABASE_URL", "postgresql+psycopg://staj:staj@localhost:5433/staj_test"
 )
 os.environ["ORTAM"] = "gelistirme"
-os.environ.setdefault("JWT_GIZLI_ANAHTAR", "yalnizca-test-icin-anahtar-" + "x" * 32)
+os.environ["JWT_GIZLI_ANAHTAR"] = "yalnizca-test-icin-anahtar-" + "x" * 32
 os.environ["BASKAN_EPOSTA"] = "baskan@ornek.test"
 os.environ["IZINLI_ALAN_ADLARI"] = "balikesir.edu.tr,ogr.balikesir.edu.tr,ornek.test"
 os.environ["OGRENCI_ALAN_ADLARI"] = "ogr.balikesir.edu.tr,ornek.test"
