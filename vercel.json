@@ -1,0 +1,55 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "services": {
+    "arka_uc": {
+      "root": ".",
+      "framework": "fastapi",
+      "entrypoint": "vercel_giris:app",
+      "functions": {
+        "vercel_giris.py": {
+          "maxDuration": 300,
+          "excludeFiles": "{frontend,e2e,veri,ornek_formlar,sunucu,araclar,docker,node_modules,goruntu,backend/tests,docs/arayuz}/**"
+        }
+      }
+    },
+    "on_yuz": {
+      "root": "frontend/",
+      "framework": "vite",
+      "installCommand": "npm ci",
+      "buildCommand": "npm run build",
+      "outputDirectory": "dist",
+      "rewrites": [
+        {
+          "source": "/(.*)",
+          "destination": "/index.html"
+        }
+      ]
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/api/blob/(.*)",
+      "destination": {
+        "service": "on_yuz"
+      }
+    },
+    {
+      "source": "/api/(.*)",
+      "destination": {
+        "service": "arka_uc"
+      }
+    },
+    {
+      "source": "/(.*)",
+      "destination": {
+        "service": "on_yuz"
+      }
+    }
+  ],
+  "crons": [
+    {
+      "path": "/api/zamanlanmis/gunluk",
+      "schedule": "0 4 * * *"
+    }
+  ]
+}
