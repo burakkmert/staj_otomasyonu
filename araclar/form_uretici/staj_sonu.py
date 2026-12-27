@@ -210,9 +210,13 @@ def dekont(d: dict) -> None:
 
 
 def main() -> None:
+    global KLASOR
+    secilen = set(sys.argv[1:])
+    if "--demo" in secilen:          # deneme (demo) verisinin defteri ve sicil fişi
+        secilen.discard("--demo")
+        KLASOR = KLASOR.parent / "demo" / "staj_sonu"
     veri = json.loads((KLASOR / "beklenen.json").read_text(encoding="utf-8"))
     kaseler = json.loads((KLASOR.parent / "beklenen.json").read_text(encoding="utf-8"))["kaseler"]
-    secilen = set(sys.argv[1:])
     with tempfile.TemporaryDirectory() as g:
         for tur, uret in (("defterler", lambda x: defter(x, kaseler)),
                           ("sicil_fisleri", lambda x: sicil(x, kaseler, Path(g))), ("dekontlar", dekont)):

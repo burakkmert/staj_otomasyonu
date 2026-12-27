@@ -79,7 +79,10 @@ def kaydet(kayit: dict, sayfa: Image.Image) -> Path:
 def main() -> None:
     ap = argparse.ArgumentParser(description="Sistemden indirilmiş sayılan örnek formları üretir")
     ap.add_argument("--vaka", help="Yalnızca bu numaralı vakanın formları (ör. 33)")
+    ap.add_argument("--klasor", default="", help="ornek_formlar altındaki alt klasör (demo verisi için: demo)")
     args = ap.parse_args()
+    global FORMLAR
+    FORMLAR = FORMLAR / args.klasor
     veri = json.loads((FORMLAR / "beklenen.json").read_text(encoding="utf-8"))
     kayitlar = [k for k in veri.get("sistemden", []) if not args.vaka or k["vaka"] == args.vaka]
     if not kayitlar:

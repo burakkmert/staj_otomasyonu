@@ -1,0 +1,253 @@
+{
+ "defterler": [
+  {
+   "dosya": "defter_tamamlanan.pdf",
+   "anahtar": "tamamlanan",
+   "vlog": "https://video.ornek.test/izle/ece-staj",
+   "ogrenci": "Ece Örneksoy",
+   "ogrenci_no": "202313709996",
+   "firma": "Çınaraltı Yazılım Ltd. Şti.",
+   "yetkili": "Ferit Örnekoğlu",
+   "tarihler": "06.07.2026 - 03.08.2026",
+   "sayfalar": [
+    {
+     "tur": "diger",
+     "tarih": null,
+     "imza": "var",
+     "kase": "var",
+     "baglanti": null,
+     "karekod": "yok"
+    },
+    {
+     "tur": "gunluk",
+     "tarih": "2026-07-06",
+     "imza": "var",
+     "kase": "var",
+     "baglanti": null,
+     "karekod": "yok"
+    },
+    {
+     "tur": "gunluk",
+     "tarih": "2026-07-07",
+     "imza": "var",
+     "kase": "var",
+     "baglanti": null,
+     "karekod": "yok"
+    },
+    {
+     "tur": "gunluk",
+     "tarih": "2026-07-08",
+     "imza": "var",
+     "kase": "var",
+     "baglanti": null,
+     "karekod": "yok"
+    },
+    {
+     "tur": "gunluk",
+     "tarih": "2026-07-09",
+     "imza": "var",
+     "kase": "var",
+     "baglanti": null,
+     "karekod": "yok"
+    },
+    {
+     "tur": "gunluk",
+     "tarih": "2026-07-10",
+     "imza": "var",
+     "kase": "var",
+     "baglanti": null,
+     "karekod": "yok"
+    },
+    {
+     "tur": "gunluk",
+     "tarih": "2026-07-13",
+     "imza": "var",
+     "kase": "var",
+     "baglanti": null,
+     "karekod": "yok"
+    },
+    {
+     "tur": "gunluk",
+     "tarih": "2026-07-14",
+     "imza": "var",
+     "kase": "var",
+     "baglanti": null,
+     "karekod": "yok"
+    },
+    {
+     "tur": "gunluk",
+     "tarih": "2026-07-16",
+     "imza": "var",
+     "kase": "var",
+     "baglanti": null,
+     "karekod": "yok"
+    },
+    {
+     "tur": "gunluk",
+     "tarih": "2026-07-17",
+     "imza": "var",
+     "kase": "var",
+     "baglanti": null,
+     "karekod": "yok"
+    },
+    {
+     "tur": "gunluk",
+     "tarih": "2026-07-20",
+     "imza": "var",
+     "kase": "var",
+     "baglanti": null,
+     "karekod": "yok"
+    },
+    {
+     "tur": "gunluk",
+     "tarih": "2026-07-21",
+     "imza": "var",
+     "kase": "var",
+     "baglanti": null,
+     "karekod": "yok"
+    },
+    {
+     "tur": "gunluk",
+     "tarih": "2026-07-22",
+     "imza": "var",
+     "kase": "var",
+     "baglanti": null,
+     "karekod": "yok"
+    },
+    {
+     "tur": "gunluk",
+     "tarih": "2026-07-23",
+     "imza": "var",
+     "kase": "var",
+     "baglanti": null,
+     "karekod": "yok"
+    },
+    {
+     "tur": "gunluk",
+     "tarih": "2026-07-24",
+     "imza": "var",
+     "kase": "var",
+     "baglanti": null,
+     "karekod": "yok"
+    },
+    {
+     "tur": "gunluk",
+     "tarih": "2026-07-27",
+     "imza": "var",
+     "kase": "var",
+     "baglanti": null,
+     "karekod": "yok"
+    },
+    {
+     "tur": "gunluk",
+     "tarih": "2026-07-28",
+     "imza": "var",
+     "kase": "var",
+     "baglanti": null,
+     "karekod": "yok"
+    },
+    {
+     "tur": "gunluk",
+     "tarih": "2026-07-29",
+     "imza": "var",
+     "kase": "var",
+     "baglanti": null,
+     "karekod": "yok"
+    },
+    {
+     "tur": "gunluk",
+     "tarih": "2026-07-30",
+     "imza": "var",
+     "kase": "var",
+     "baglanti": null,
+     "karekod": "yok"
+    },
+    {
+     "tur": "gunluk",
+     "tarih": "2026-07-31",
+     "imza": "var",
+     "kase": "var",
+     "baglanti": null,
+     "karekod": "yok"
+    },
+    {
+     "tur": "gunluk",
+     "tarih": "2026-08-03",
+     "imza": "var",
+     "kase": "var",
+     "baglanti": null,
+     "karekod": "yok"
+    },
+    {
+     "tur": "diger",
+     "tarih": null,
+     "imza": "var",
+     "kase": "var",
+     "baglanti": "https://video.ornek.test/izle/ece-staj",
+     "karekod": "var"
+    }
+   ]
+  }
+ ],
+ "sicil_fisleri": [
+  {
+   "dosya": "sicil_tamamlanan.pdf",
+   "anahtar": "tamamlanan",
+   "alanlar": {
+    "ad_soyad": {
+     "durum": "dolu",
+     "deger": "Ece Örneksoy"
+    },
+    "ogrenci_no": {
+     "durum": "dolu",
+     "deger": "202313709996"
+    },
+    "isletme_adi": {
+     "durum": "dolu",
+     "deger": "Çınaraltı Yazılım Ltd. Şti."
+    },
+    "staj_baslama": {
+     "durum": "dolu",
+     "deger": "2026-07-06"
+    },
+    "staj_bitis": {
+     "durum": "dolu",
+     "deger": "2026-08-03"
+    },
+    "not_devam": {
+     "durum": "dolu",
+     "deger": "A"
+    },
+    "not_sorumluluk": {
+     "durum": "dolu",
+     "deger": "A"
+    },
+    "not_vaktinde": {
+     "durum": "dolu",
+     "deger": "B"
+    },
+    "not_grup": {
+     "durum": "dolu",
+     "deger": "A"
+    },
+    "not_gelistirme": {
+     "durum": "dolu",
+     "deger": "B"
+    },
+    "amir_ad": {
+     "durum": "dolu",
+     "deger": "Ferit Örnekoğlu"
+    },
+    "amir_unvan": {
+     "durum": "dolu",
+     "deger": "Yazılım Müdürü"
+    }
+   },
+   "amir_imzasi": "var",
+   "amir_kasesi": "var",
+   "fotograf": "var",
+   "ogrenci_isleri_muhru": "var"
+  }
+ ],
+ "dekontlar": []
+}

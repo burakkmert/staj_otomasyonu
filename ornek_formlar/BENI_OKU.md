@@ -64,5 +64,16 @@ Yeniden üretmek (internete çıkmadan, uygulamanın şablon kodu ile):
 docker compose -f docker-compose.araclar.yml run --rm --build sistemden-uretici
 ```
 
+`demo/` klasörü deneme modunun (`python -m app.demo_verisi`) belgeleridir; beklenen değerleri
+`demo/beklenen.json` ve `demo/staj_sonu/beklenen.json` içindedir. Yeniden üretmek:
+
+```powershell
+docker compose -f docker-compose.araclar.yml run --rm sistemden-uretici --klasor demo
+```
+
+```powershell
+docker compose -f docker-compose.araclar.yml run --rm --entrypoint python form-uretici staj_sonu.py --demo
+```
+
 Eski (elle doldurulmuş) örnekler de yeni akışta kullanılır: öğrenci aynı bilgileri sistemde yazıp formu
 indirir, taranmış örnek girilen bilgilerle karşılaştırılır.
