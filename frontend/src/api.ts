@@ -1,6 +1,8 @@
 // Arka uçla konuşan küçük yardımcılar. Çerez tarayıcı tarafından otomatik gönderilir;
 // JWT'yi JavaScript hiç görmez (httpOnly).
 
+import { blobHatasiAgdanMi } from "./yuklemeHatasi";
+
 export type Kullanici = {
   eposta: string;
   ad_soyad: string | null;
@@ -206,6 +208,7 @@ const DURUM_MESAJI: Record<number, string> = {
   415: "Bu dosya türü yüklenemez. PDF, JPG ya da PNG yükleyin.",
 };
 
+const BLOB_SUNUCU_HATASI = "Yükleme sunucuda başarısız oldu. Biraz sonra yeniden deneyin; sürerse yöneticiye bildirin.";
 const BAGLANTI_YOK = "Sunucuya ulaşılamadı. İnternet bağlantınızı kontrol edip yeniden deneyin.";
 
 /** Sunucunun hata cevabından kullanıcıya gösterilecek ApiHatasi'ni kurar. */
@@ -391,13 +394,13 @@ async function blobaYukle<T>(hedef: YuklemeHedefi, dosya: File, ilerleme?: (oran
   try {
     await upload(izin.yol, dosya, {
       access: "private",
-      handleUploadUrl: "/api/blob/izin",
+      handleUploadUrl: "/api/yukleme/jeton",
       clientPayload: izin.fis,
       contentType: dosya.type || undefined,
       onUploadProgress: (e) => ilerleme?.(e.percentage / 100),
     });
-  } catch {
-    throw new ApiHatasi(0, "Dosya yüklenemedi. Bağlantınızı denetleyip yeniden deneyin.");
+  } catch (hata) {
+    throw new ApiHatasi(0, blobHatasiAgdanMi(hata) ? BAGLANTI_YOK : BLOB_SUNUCU_HATASI);
   }
   return istek<T>("/api/yukleme/tamamla", { fis: izin.fis, ozgun_ad: dosya.name, ad });
 }

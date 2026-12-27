@@ -28,12 +28,6 @@
   },
   "rewrites": [
     {
-      "source": "/api/blob/(.*)",
-      "destination": {
-        "service": "on_yuz"
-      }
-    },
-    {
       "source": "/api/(.*)",
       "destination": {
         "service": "arka_uc"

@@ -108,7 +108,8 @@ Seçenekler:
    der; FastAPI Blob'dan okur, doğrular (PDF, boyut, özet), kendi adıyla yeniden yazar, ham dosyayı
    siler. Services Beta.
 2. İzin jetonunu Python'da üretmek (JS SDK'nın HMAC biçimini taklit). Belgelenmemiş biçim; SDK değişirse kırılır.
-   Önermem.
+   İlk tercih 1'di; canlıda 1 çalışmadığı için (aşağıda "Neden B-2'ye geçildi") **şimdi bu yol kullanılıyor**,
+   biçim kütüphanenin kendisine karşı testle denetleniyor.
 3. Yüklemeyi arka uçtan geçirmek: 4,5 MB üstü dosyalar (ayar 10 MB, defter 50 MB) yüklenemez.
 
 ### C. LibreOffice
@@ -129,8 +130,8 @@ bağlantı yok). Arka uç Blob'dan okur, akıtır; erişim kaydı bugünkü gibi
 
 ## 3. Seçilen yol ve nasıl çalıştığı
 
-Onaylanan yol: **A-1** (günde bir Cron + istekte çalıştırma), **B-1** (Node izin işlevi), **C** (PDF bindirme),
-**D** ve **E**. Docker yolu hiç değişmedi: yeni ayarların hepsinin varsayılanı bugünkü davranıştır.
+Onaylanan yol: **A-1** (günde bir Cron + istekte çalıştırma), **B-1** (Node izin işlevi; canlıda çalışmadı,
+**B-2**'ye geçildi), **C** (PDF bindirme), **D** ve **E**. Docker yolu hiç değişmedi: yeni ayarların hepsinin varsayılanı bugünkü davranıştır.
 
 | Ayar | Docker (varsayılan) | Vercel | Ne değişir |
 |---|---|---|---|
@@ -142,8 +143,7 @@ Onaylanan yol: **A-1** (günde bir Cron + istekte çalıştırma), **B-1** (Node
 
 ### Dosyalar
 - `vercel.json`: iki "servis". `arka_uc` (Python, depo kökü, giriş `vercel_giris.py`) ve `on_yuz` (Vite,
-  `frontend/`). `/api/blob/...` ön yüz servisindeki Node işlevine, kalan `/api/...` arka uca, gerisi ön yüze
-  gider. Tek adres: CORS yok, çerez aynı kökende. Günlük Cron: her gün 04:00 UTC (07:00 TR) civarı.
+  `frontend/`). `/api/...` arka uca, gerisi ön yüze gider. Tek adres: CORS yok, çerez aynı kökende. Günlük Cron: her gün 04:00 UTC (07:00 TR) civarı.
 - `vercel_giris.py`: arka ucun Vercel'deki girişi. `backend/`'i Python yoluna ekler, `bos_formlar/` ve
   `docs/güncel_ayarlar.md` yollarını verir. Docker kullanmaz.
 - `requirements.txt` (kökte): yalnız Vercel için; `backend/requirements.txt`'deki paketlerin **düz kopyası** +
@@ -153,11 +153,9 @@ Onaylanan yol: **A-1** (günde bir Cron + istekte çalıştırma), **B-1** (Node
   → `psycopg` + `psycopg-binary`, `==0.115.*` → `>=0.115,<0.116`. **`backend/requirements.txt`'e paket
   eklenir ya da sürümü değişirse kök dosya da elle güncellenir**; `test_vercel_gereksinimleri_backend_ile_ayni`
   paket adları ayrışırsa düşer (sürümleri denetlemez).
-- `frontend/api/blob/izin.ts`: tarayıcının Blob'a doğrudan yükleyebilmesi için kısa ömürlü jeton veren
-  Node işlevi (Blob'un bu jetonunu yalnız JavaScript kütüphanesi üretebiliyor).
 - `backend/app/depolama.py`: dosya saklama katmanı (`YerelDepo` / `BlobDepo`).
-- `backend/app/yukleme_izni.py`, `backend/app/sunucusuz_api.py`: yükleme izni (fiş), yüklemeyi tamamlama,
-  günlük iş, Telegram webhook uçları.
+- `backend/app/yukleme_izni.py`, `backend/app/sunucusuz_api.py`: yükleme izni (fiş), Blob yükleme jetonu,
+  yüklemeyi tamamlama, günlük iş, Telegram webhook uçları.
 - `backend/app/formlar/bindirme.py` ve `bos_formlar/bindirme/`: LibreOffice'siz form PDF'i.
 - `.env.vercel.ornek`: Vercel panelinde girilecek değişkenlerin listesi (gerçek değer yok).
 
@@ -165,9 +163,10 @@ Onaylanan yol: **A-1** (günde bir Cron + istekte çalıştırma), **B-1** (Node
 1. Ön yüz `POST /api/yukleme/hazirla` ile izin ister. Arka uç oturumu ve iş kurallarını (bu öğrenci bu
    başvuruya bu belgeyi şimdi yükleyebilir mi, en çok kaç MB) bugünkü kodla denetler; rastgele geçici bir ad
    (`gelen/…`) ve imzalı bir **fiş** verir (`JWT_GIZLI_ANAHTAR`'dan türetilen anahtarla HMAC).
-2. Tarayıcı dosyayı `@vercel/blob/client` ile doğrudan Blob'a yükler (4,5 MB sınırı yok). Jetonu
-   `frontend/api/blob/izin.ts` verir: yalnız fiş geçerliyse, fişteki adla, fişteki boyut sınırıyla ve izin
-   verilen türlerle (PDF, JPEG, PNG; kaynak belgede ayrıca DOCX/TXT/MD).
+2. Tarayıcı dosyayı `@vercel/blob/client` ile doğrudan Blob'a yükler (4,5 MB sınırı yok). Kütüphanenin
+   istediği kısa ömürlü jetonu arka uç verir (`POST /api/yukleme/jeton`): yalnız oturumdaki kullanıcının
+   geçerli fişi için, fişteki adla, fişteki boyut sınırıyla ve izin verilen türlerle (PDF, JPEG, PNG; kaynak
+   belgede ayrıca DOCX/TXT/MD). Jeton `BLOB_READ_WRITE_TOKEN` ile imzalanır; bu değer tarayıcıya gitmez.
 3. Ön yüz `POST /api/yukleme/tamamla` ile fişi geri gönderir. Arka uç dosyayı Blob'dan okur ve **bugünkü
    denetimlerin aynısından** geçirir (içerik imzası, boyut, form kimliği, okuma), kalıcı adıyla saklar,
    geçici dosyayı siler. Okuma aynı istekte yapılır (en çok 300 sn).
@@ -177,6 +176,25 @@ Belgeyi açmak bugünkü gibi `GET /api/belgeler/{id}/dosya` ile, yetki denetimi
 arka uçtan **akış** olarak gelir (4,5 MB cevap sınırı akışta yok). Dosyalar bugün Docker'da da diskte
 şifresiz durur (TC ve IBAN veritabanında şifreli); Blob'da da öyle, Vercel depoyu kendisi şifreler.
 Hiçbir belgenin herkese açık adresi yoktur.
+
+### Neden B-2'ye geçildi (Node işlevi kaldırıldı)
+Canlıda EK-1 yüklemesi `POST /api/blob/izin` → **405** verdi. Nedeni: `vercel.json` `/api/blob/...`'yu ön yüz
+servisine (`on_yuz`, Vite) yönlendiriyordu; ön yüz servisinin kendi `/(.*)` → `/index.html` kuralı isteği
+durağan `index.html`'e çevirdi, durağan dosyaya POST 405 döner. Node işlevi (`frontend/api/blob/izin.ts`) o
+serviste hiç işlev olarak kurulmamıştı. Vercel'in Services belgesi (vercel.com/docs/services,
+…/services/routing, …/services/config-reference) bir Vite servisinin kendi kökündeki `api/` klasörünü işlev
+olarak kurduğunu **söylemiyor**; yalnız "seçilen servis 404 ya da 405 dönerse Vercel bunu istemciye döner,
+sonraki yönlendirmeyi denemez" diyor. FastAPI'ye hiç gitmedi (FastAPI bilinmeyen yola 404 döner, 405 değil).
+
+Seçenekler: (a) Node işlevini ayrı bir servis yapmak: belgede yalnız `express` gibi çatılar örnekleniyor,
+tek dosyalık Node işlevi için giriş kuralı yazılı değil, Beta içinde bir belirsizlik daha; (b) yolu taşımak:
+sorun yol değil, işlevin kurulmaması; (c) jetonu Python'da üretmek. **(c) seçildi**: tek çalışma zamanı, tek
+servis, belgelenmemiş bir Services davranışına dayanmıyor; jeton ucu oturum çerezini doğrudan görüyor (fiş
+başka hesaba verilmişse reddedilir); Node tarafının `JWT_GIZLI_ANAHTAR`'ı bilmesi gerekmiyor. Riski: jeton
+biçimi Python SDK'da resmî bir işlev değil, `@vercel/blob`'un kodundan alındı. Bu yüzden
+`frontend/testler/blob_jeton.test.ts` Python'un ürettiği örnek jetonu kütüphanenin kendi `handleUpload`'ının
+ürettiğiyle **bayt bayt** karşılaştırır; `@vercel/blob` yükseltilince bu test çalıştırılmalı
+(`cd frontend; node --test testler/blob_jeton.test.ts`).
 
 ### Günlük iş (Vercel Cron)
 `GET /api/zamanlanmis/gunluk`: `Authorization: Bearer <CRON_SECRET>` ister (yanlışsa 401; `CRON_SECRET` boşsa
@@ -274,7 +292,9 @@ dönmek için).
 | Giriş kodu gelmiyor | Vercel → Logs (1 saat saklanır) → SMTP satırları. Gmail uygulama şifresi 16 harf, boşluksuz; `SMTP_KULLANICI` tam adres. Gereksiz klasörüne bakın. |
 | Her istek 500, günlükte veritabanı hatası | `DATABASE_URL` havuzlu adres (`-pooler`), `VERITABANI_HAVUZU=0` olmalı. Şema kurulmadıysa 4.4. |
 | "prepared statement already exists" | `VERITABANI_HAVUZU=0` girilmemiş (havuzsuz kipte hazır sorgu kapalıdır). |
-| Yüklemede "Yükleme izni verilmedi" | `JWT_GIZLI_ANAHTAR` Production'da var mı (iki servis de aynı değişkeni kullanır)? Blob deposu bağlı mı (`BLOB_READ_WRITE_TOKEN`)? |
+| Yüklemede `POST /api/blob/izin` → 405 | Eski sürüm: o yol artık yok, jetonu arka uç verir (`/api/yukleme/jeton`). Son sürümü dağıtın; tarayıcıda sayfayı yenileyin (eski JavaScript önbellekte kalmış olabilir). |
+| Yüklemede "Yükleme sunucuda başarısız oldu" | Tarayıcı Ağ sekmesinde `POST /api/yukleme/jeton`'a bakın. **503**: `BLOB_READ_WRITE_TOKEN` yok, Blob deposu projeye bağlı değil (4.2) ya da bağlandıktan sonra yeniden dağıtılmadı. **403**: fiş süresi doldu ya da başka hesabın; dosyayı yeniden seçin. **405/404**: `vercel.json`'daki `/api/(.*)` yönlendirmesi arka uca gitmiyor. Jeton 200 ama Blob'a `PUT` hata veriyorsa depo Private değil ya da dosya türü/boyutu izin dışında. |
+| Yüklemede "Sunucuya ulaşılamadı" | Gerçekten ağ hatası (tarayıcı çevrimdışı ya da istek hiç gitmedi); sunucu reddederse bu ileti çıkmaz. |
 | Yükleme %100, sonra "dosya bulunamadı" | Blob deposu Private değil ya da başka bir depo bağlı. Private depo oluşturup bağlayın. |
 | Belge "okuma bekliyor"da kalıyor | Gemini kotası ya da yavaşlığı. Günlük iş yeniden dener; hemen denemek için 4.6'daki komut. |
 | Form PDF'inde "yeniden hazırlanmalı" hatası | `bos_formlar/*.docx` değişmiş. Docker'da `docker compose run --rm --no-deps backend python -m app.formlar.bindirme hazirla /veri/bindirme_cikti`, çıkanları `bos_formlar/bindirme/`'ye koyup commit'leyin. |
