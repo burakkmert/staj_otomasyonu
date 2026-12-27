@@ -33,6 +33,23 @@ giriş ekranına kurum ya da kişisel adres yazılır, kod yazılan adrese gider
 
 Başkan kişisel e-postayı yönetim panelindeki "Personel e-postaları" kartından da değiştirir.
 
+### Deneme modu (örnek hesaplar)
+
+`DEMO_MODU=1` ve `DEMO_GIRIS_KODU` ayarlanınca aşağıdaki hesaplara e-posta beklemeden bu kodla girilir
+(yayındaki sitede kod `101010`, giriş ekranında yazar). Hesaplar ve örnek başvurular
+`python -m app.demo_verisi` ile kurulur; kurulum adımları `docs/vercel.md` 4.8 bölümünde.
+
+| Rol | Adres | Nasıl girilir |
+|---|---|---|
+| Komisyon başkanı | `demo-baskan@ornek.test` | Akademik / İdari personel |
+| Komisyon üyesi | `demo-uye@ornek.test` | Akademik / İdari personel |
+| Danışman | `demo-danisman@ornek.test` | Akademik / İdari personel |
+| Staj bürosu | `demo-buro@ornek.test` | Akademik / İdari personel |
+| Öğrenci | `demo-ogrenci@ornek.test`, numara `202313709991` | Öğrenci sekmesinde numarayla |
+
+Akademik / İdari personel sekmesinde adresin tamamını yazın. Demo hesapları yalnız demo kayıtlarını görür
+ve sistem ayarlarını değiştiremez.
+
 ### Neden kişisel e-posta?
 
 Okulun Microsoft 365 e-posta filtresi dışarıdan gelen doğrulama kodlarını bazı öğrencilerde Gereksiz klasörüne

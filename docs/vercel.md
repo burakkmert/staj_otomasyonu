@@ -281,6 +281,43 @@ docker compose run --rm --no-deps -e "TELEGRAM_BOT_TOKEN=<bot jetonu>" -e "TELEG
 Aynı komutun sonu `durum` olursa son hatayı gösterir, `sil` olursa webhook'u kaldırır (Docker'daki yoklamaya
 dönmek için).
 
+### 4.8 Deneme modu (örnek hesaplar)
+
+Sistemi e-posta kutusu olmadan her rolle denemek içindir. Vercel'de iki değişken ekleyip yeniden dağıtın:
+
+| Değişken | Değer |
+|---|---|
+| `DEMO_MODU` | `1` |
+| `DEMO_GIRIS_KODU` | `101010` (6 hane) |
+
+Sonra demo verisini Neon'a kurun (kendi bilgisayarınızda, depo klasöründe; kod güncel olmalı). Adres,
+`DATABASE_URL_UNPOOLED` değeridir; şifreleme anahtarı ve Blob jetonu Vercel'dekiyle **aynı** olmalıdır.
+
+```powershell
+docker compose run --build --rm --no-deps -e ORTAM=uretim -e DEPOLAMA=blob -e "DATABASE_URL=<Neon doğrudan adres>" -e "BLOB_READ_WRITE_TOKEN=<Blob jetonu>" -e "STAJ_SIFRELEME_ANAHTARI=<Vercel'deki anahtar>" backend python -m app.demo_verisi
+```
+
+Komut tekrar çalıştırılabilir: demo hesaplarının başvurularını, belgelerini ve sorularını silip yeniden
+kurar; gerçek hesaplara ve başvurulara dokunmaz. Denemeler veriyi karıştırınca yeniden çalıştırmak yeter.
+
+| Rol | Adres | Nasıl girilir |
+|---|---|---|
+| Komisyon başkanı | `demo-baskan@ornek.test` | Akademik / İdari personel |
+| Komisyon üyesi | `demo-uye@ornek.test` | Akademik / İdari personel |
+| Danışman | `demo-danisman@ornek.test` | Akademik / İdari personel |
+| Staj bürosu | `demo-buro@ornek.test` | Akademik / İdari personel |
+| Öğrenci | `demo-ogrenci@ornek.test`, numara `202313709991` | Öğrenci sekmesinde numarayla |
+
+Bilinmesi gerekenler:
+
+- Kod giriş ekranında herkese görünür. Bu yüzden demo hesapları yalnız demo kayıtlarını görür; ayarları,
+  duyuruları, personel ve gerçek öğrenci hesaplarını değiştiremez. Sabit kod başka hiçbir hesapta geçmez.
+- `demo-*@ornek.test` adreslerine hiçbir e-posta gönderilmez.
+- Demo hesabıyla yüklenen belgeler gerçek okuma servisine gider (kota ve Blob alanı harcar).
+- Kurulum, yoksa 2026 yaz dönemini, 2026 tatillerini ve iki **örnek** takvim tarihini (2025-2026 bahar
+  bütünlemesi, 2026-2027 güz yarıyılı başlangıcı) ekler; bunlar komisyonun takvim ekranında görünür.
+- Deneme bitince `DEMO_MODU` değişkenini silin ya da `0` yapıp yeniden dağıtın.
+
 ## 5. Sorun giderme
 
 | Belirti | Neden / ne yapılır |
